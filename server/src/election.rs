@@ -24,4 +24,3 @@ pub struct Candidate {
     pub name: String,
     pub description: String,
 }
-

@@ -1,5 +1,6 @@
 import { Send } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useLoaderData } from "react-router";
 import init, { add } from "vote-secure-js";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -13,7 +14,19 @@ import {
 } from "~/components/ui/card";
 import { Progress } from "~/components/ui/progress";
 import { Separator } from "~/components/ui/separator";
+import type { Election } from "~/types/election";
 import type { Route } from "./+types/election";
+
+export async function loader() {
+	try {
+		const apiUrl = process.env.ELECTION_API_URL ?? "http://localhost:3001";
+		const res = await fetch(`${apiUrl}/election`);
+		if (!res.ok) return null;
+		return (await res.json()) as Election;
+	} catch {
+		return null;
+	}
+}
 
 export function meta(_: Route.MetaArgs) {
 	return [
@@ -25,18 +38,19 @@ export function meta(_: Route.MetaArgs) {
 	];
 }
 
-interface Candidate {
-	id: number;
+interface CandidateWithVotes {
+	id: string;
 	name: string;
 	votes: number;
 }
 
-export default function MockElection() {
-	const [candidates, setCandidates] = useState<Candidate[]>([
-		{ id: 1, name: "Candidate Alpha", votes: 0 },
-		{ id: 2, name: "Candidate Beta", votes: 0 },
-		{ id: 3, name: "Candidate Gamma", votes: 0 },
-	]);
+export default function ElectionPage() {
+	const election = useLoaderData<typeof loader>();
+
+	const [candidates, setCandidates] = useState<CandidateWithVotes[]>(
+		election?.candidates.map((c) => ({ id: c.id, name: c.name, votes: 0 })) ??
+			[],
+	);
 	const [isWasmLoaded, setIsWasmLoaded] = useState(false);
 	const [totalVotes, setTotalVotes] = useState(0);
 
@@ -46,7 +60,24 @@ export default function MockElection() {
 			.catch(console.error);
 	}, []);
 
-	const handleVote = (id: number) => {
+	if (!election) {
+		return (
+			<main className="min-h-screen bg-slate-50 py-12 dark:bg-slate-950">
+				<div className="container mx-auto px-6 max-w-4xl">
+					<div className="text-center py-24">
+						<h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50 mb-3">
+							Election Unavailable
+						</h1>
+						<p className="text-slate-500 dark:text-slate-400">
+							Could not connect to the election server. Please try again later.
+						</p>
+					</div>
+				</div>
+			</main>
+		);
+	}
+
+	const handleVote = (id: string) => {
 		setCandidates(
 			candidates.map((c) => {
 				if (c.id === id) {
@@ -67,7 +98,7 @@ export default function MockElection() {
 				<header className="mb-12">
 					<div className="flex items-center gap-3 mb-4">
 						<h1 className="text-4xl font-bold text-slate-900 dark:text-slate-50">
-							Election Dashboard
+							{election.title}
 						</h1>
 						{isWasmLoaded ? (
 							<Badge
@@ -83,7 +114,7 @@ export default function MockElection() {
 						)}
 					</div>
 					<p className="text-slate-600 dark:text-slate-400">
-						This is a research environment for testing election integrity.
+						{election.description}
 					</p>
 				</header>
 
@@ -163,7 +194,7 @@ export default function MockElection() {
 										Status
 									</div>
 									<Badge className="bg-green-500 hover:bg-green-500 text-slate-950 font-bold">
-										ACTIVE
+										{election.status.toUpperCase()}
 									</Badge>
 								</div>
 							</CardFooter>
