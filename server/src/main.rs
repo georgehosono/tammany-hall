@@ -1,3 +1,5 @@
+mod election;
+
 use axum::{Router, routing::get};
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
@@ -10,7 +12,9 @@ async fn main() {
         .with(tracing_subscriber::fmt::layer())
         .init();
 
-    let app = Router::new().route("/health", get(|| async { "ok" }));
+    let app = Router::new()
+        .route("/health", get(|| async { "ok" }))
+        .route("/election", get(election::get_election));
 
     let port = std::env::var("PORT").unwrap_or_else(|_| "3001".into());
     let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{port}"))
