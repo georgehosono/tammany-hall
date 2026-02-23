@@ -27,14 +27,14 @@ export function SiteNav() {
 						Home
 					</NavLink>
 					<NavLink
-						to="/mock-election"
+						to="/election"
 						className={({ isActive }) =>
 							isActive
 								? "text-blue-600 font-medium"
 								: "text-slate-500 hover:text-blue-600 transition-colors"
 						}
 					>
-						Mock Election
+						Election
 					</NavLink>
 				</div>
 			</div>

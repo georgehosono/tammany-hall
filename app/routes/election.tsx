@@ -13,14 +13,14 @@ import {
 } from "~/components/ui/card";
 import { Progress } from "~/components/ui/progress";
 import { Separator } from "~/components/ui/separator";
-import type { Route } from "./+types/mock-election";
+import type { Route } from "./+types/election";
 
 export function meta(_: Route.MetaArgs) {
 	return [
-		{ title: "Mock Election | Vote Insecure Research" },
+		{ title: "Election | Vote Insecure Research" },
 		{
 			name: "description",
-			content: "Run a mock digital election to test security protocols.",
+			content: "Run a digital election to test security protocols.",
 		},
 	];
 }
@@ -67,7 +67,7 @@ export default function MockElection() {
 				<header className="mb-12">
 					<div className="flex items-center gap-3 mb-4">
 						<h1 className="text-4xl font-bold text-slate-900 dark:text-slate-50">
-							Mock Election Dashboard
+							Election Dashboard
 						</h1>
 						{isWasmLoaded ? (
 							<Badge
