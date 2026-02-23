@@ -1,3 +1,4 @@
+import { Send } from "lucide-react";
 import { useEffect, useState } from "react";
 import init, { add } from "vote-secure-js";
 import { Badge } from "~/components/ui/badge";
@@ -105,7 +106,7 @@ export default function MockElection() {
 								>
 									{candidate.name}
 									<div className="bg-slate-100 dark:bg-slate-800 p-2 rounded-lg group-hover:bg-blue-100 dark:group-hover:bg-blue-900 transition-colors">
-										<VoteIcon />
+										<Send className="w-5 h-5" />
 									</div>
 								</Button>
 							))}
@@ -189,22 +190,3 @@ export default function MockElection() {
 	);
 }
 
-function VoteIcon() {
-	return (
-		<svg
-			xmlns="http://www.w3.org/2000/svg"
-			fill="none"
-			viewBox="0 0 24 24"
-			strokeWidth={2}
-			stroke="currentColor"
-			className="w-5 h-5"
-		>
-			<title>a paper airplane</title>
-			<path
-				strokeLinecap="round"
-				strokeLinejoin="round"
-				d="M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 59.77 0 013.27 20.876L5.999 12zm0 0h7.5"
-			/>
-		</svg>
-	);
-}

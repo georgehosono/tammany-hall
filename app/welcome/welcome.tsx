@@ -1,3 +1,4 @@
+import { Globe, Lock, ShieldCheck } from "lucide-react";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 
@@ -63,7 +64,7 @@ export function Welcome() {
 						<CardContent className="p-8 space-y-6">
 							<div className="flex items-start gap-4">
 								<div className="w-12 h-12 bg-blue-100 text-blue-600 dark:bg-blue-900/50 dark:text-blue-400 rounded-lg flex items-center justify-center shrink-0">
-									<ShieldCheckIcon />
+									<ShieldCheck className="w-6 h-6" />
 								</div>
 								<div>
 									<h3 className="text-xl font-bold mb-1">
@@ -77,7 +78,7 @@ export function Welcome() {
 							</div>
 							<div className="flex items-start gap-4">
 								<div className="w-12 h-12 bg-green-100 text-green-600 dark:bg-green-900/50 dark:text-green-400 rounded-lg flex items-center justify-center shrink-0">
-									<LockClosedIcon />
+									<Lock className="w-6 h-6" />
 								</div>
 								<div>
 									<h3 className="text-xl font-bold mb-1">
@@ -91,7 +92,7 @@ export function Welcome() {
 							</div>
 							<div className="flex items-start gap-4">
 								<div className="w-12 h-12 bg-purple-100 text-purple-600 dark:bg-purple-900/50 dark:text-purple-400 rounded-lg flex items-center justify-center shrink-0">
-									<GlobeAltIcon />
+									<Globe className="w-6 h-6" />
 								</div>
 								<div>
 									<h3 className="text-xl font-bold mb-1">
@@ -198,62 +199,3 @@ export function Welcome() {
 	);
 }
 
-function ShieldCheckIcon() {
-	return (
-		<svg
-			xmlns="http://www.w3.org/2000/svg"
-			fill="none"
-			viewBox="0 0 24 24"
-			strokeWidth={1.5}
-			stroke="currentColor"
-			className="w-6 h-6"
-		>
-			<title>shield</title>
-			<path
-				strokeLinecap="round"
-				strokeLinejoin="round"
-				d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.744c0 5.051 3.11 9.38 7.456 11.185a11.95 11.95 0 009.088 0c4.346-1.805 7.456-6.134 7.456-11.185 0-1.332-.218-2.611-.621-3.808A11.959 11.959 0 0112 2.714z"
-			/>
-		</svg>
-	);
-}
-
-function LockClosedIcon() {
-	return (
-		<svg
-			xmlns="http://www.w3.org/2000/svg"
-			fill="none"
-			viewBox="0 0 24 24"
-			strokeWidth={1.5}
-			stroke="currentColor"
-			className="w-6 h-6"
-		>
-			<title>lock</title>
-			<path
-				strokeLinecap="round"
-				strokeLinejoin="round"
-				d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H6.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z"
-			/>
-		</svg>
-	);
-}
-
-function GlobeAltIcon() {
-	return (
-		<svg
-			xmlns="http://www.w3.org/2000/svg"
-			fill="none"
-			viewBox="0 0 24 24"
-			strokeWidth={1.5}
-			stroke="currentColor"
-			className="w-6 h-6"
-		>
-			<title>globe</title>
-			<path
-				strokeLinecap="round"
-				strokeLinejoin="round"
-				d="M12 21a9.004 9.004 0 008.716-6.747M12 21a9.004 9.004 0 01-8.716-6.747M12 21c2.485 0 4.5-4.03 4.5-9S14.485 3 12 3m0 18c-2.485 0-4.5-4.03-4.5-9S9.515 3 12 3m0 0a8.997 8.997 0 017.843 4.582M12 3a8.997 8.997 0 00-7.843 4.582m15.686 0A11.953 11.953 0 0112 10.5c-2.998 0-5.74-1.1-7.843-2.918m15.686 0A8.959 8.959 0 0121 12c0 .778-.099 1.533-.284 2.253m0 0A17.919 17.919 0 0112 16.5c-3.162 0-6.133-.815-8.716-2.247m0 0A9.015 9.015 0 013 12c0-1.605.42-3.113 1.157-4.418"
-			/>
-		</svg>
-	);
-}
