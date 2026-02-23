@@ -1,4 +1,3 @@
-use axum::Json;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -26,28 +25,3 @@ pub struct Candidate {
     pub description: String,
 }
 
-pub async fn get_election() -> Json<Election> {
-    Json(Election {
-        id: "general-2026".into(),
-        title: "General Election 2026".into(),
-        description: "Annual research mock election for testing security protocols.".into(),
-        status: ElectionStatus::Active,
-        candidates: vec![
-            Candidate {
-                id: "alpha".into(),
-                name: "Candidate Alpha".into(),
-                description: "Platform focuses on digital infrastructure.".into(),
-            },
-            Candidate {
-                id: "beta".into(),
-                name: "Candidate Beta".into(),
-                description: "Platform focuses on privacy and civil liberties.".into(),
-            },
-            Candidate {
-                id: "gamma".into(),
-                name: "Candidate Gamma".into(),
-                description: "Platform focuses on electoral transparency.".into(),
-            },
-        ],
-    })
-}
