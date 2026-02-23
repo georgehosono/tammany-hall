@@ -162,8 +162,6 @@ export function Welcome() {
 					</div>
 				</div>
 			</section>
-
-			</main>
+		</main>
 	);
 }
-

@@ -8,8 +8,8 @@
 		"start": "react-router-serve ./build/server/index.js",
 		"typecheck": "react-router typegen && tsc",
 		"codegen": "cargo run --bin schema && json2ts -i schema/election.schema.json -o app/types/election.ts",
-		"lint": "biome check . && cargo clippy --manifest-path rust/Cargo.toml",
-		"format": "biome check --write . && cargo fmt --manifest-path rust/Cargo.toml"
+		"lint": "biome check . && cargo clippy",
+		"format": "biome check --write . && cargo fmt"
 	},
 	"dependencies": {
 		"@react-router/node": "7.12.0",

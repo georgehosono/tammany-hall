@@ -8,16 +8,16 @@
 export type ElectionStatus = "pending" | "active" | "closed";
 
 export interface Election {
-  candidates: Candidate[];
-  description: string;
-  id: string;
-  status: ElectionStatus;
-  title: string;
-  [k: string]: unknown;
+	candidates: Candidate[];
+	description: string;
+	id: string;
+	status: ElectionStatus;
+	title: string;
+	[k: string]: unknown;
 }
 export interface Candidate {
-  description: string;
-  id: string;
-  name: string;
-  [k: string]: unknown;
+	description: string;
+	id: string;
+	name: string;
+	[k: string]: unknown;
 }
