@@ -1,5 +1,17 @@
 import { useEffect, useState } from "react";
 import init, { add } from "vote-secure-js";
+import { Badge } from "~/components/ui/badge";
+import { Button } from "~/components/ui/button";
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardFooter,
+	CardHeader,
+	CardTitle,
+} from "~/components/ui/card";
+import { Progress } from "~/components/ui/progress";
+import { Separator } from "~/components/ui/separator";
 import type { Route } from "./+types/mock-election";
 
 export function meta(_: Route.MetaArgs) {
@@ -37,8 +49,6 @@ export default function MockElection() {
 		setCandidates(
 			candidates.map((c) => {
 				if (c.id === id) {
-					// Demonstrate Wasm integration using the 'add' function from Rust
-					// Even though it's overkill for +1, it proves the pipeline works.
 					const newCount = isWasmLoaded
 						? Number(add(BigInt(c.votes), BigInt(1)))
 						: c.votes + 1;
@@ -51,85 +61,96 @@ export default function MockElection() {
 	};
 
 	return (
-		<main className="min-h-screen bg-slate-50 py-12">
+		<main className="min-h-screen bg-slate-50 py-12 dark:bg-slate-950">
 			<div className="container mx-auto px-6 max-w-4xl">
 				<header className="mb-12">
-					<h1 className="text-4xl font-bold text-slate-900 mb-4">
-						Mock Election Dashboard
-					</h1>
-					<p className="text-slate-600">
-						This is a research environment for testing election integrity.
+					<div className="flex items-center gap-3 mb-4">
+						<h1 className="text-4xl font-bold text-slate-900 dark:text-slate-50">
+							Mock Election Dashboard
+						</h1>
 						{isWasmLoaded ? (
-							<span className="ml-2 inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
+							<Badge
+								variant="secondary"
+								className="bg-green-100 text-green-800 hover:bg-green-100 dark:bg-green-900 dark:text-green-100"
+							>
 								Wasm Module Active
-							</span>
+							</Badge>
 						) : (
-							<span className="ml-2 inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800">
+							<Badge variant="outline" className="animate-pulse">
 								Loading Wasm...
-							</span>
+							</Badge>
 						)}
+					</div>
+					<p className="text-slate-600 dark:text-slate-400">
+						This is a research environment for testing election integrity.
 					</p>
 				</header>
 
 				<div className="grid md:grid-cols-2 gap-8">
 					{/* Voting Interface */}
-					<div className="bg-white p-8 rounded-2xl shadow-sm border border-slate-200">
-						<h2 className="text-xl font-bold mb-6">Cast Your Ballot</h2>
-						<div className="space-y-4">
+					<Card>
+						<CardHeader>
+							<CardTitle>Cast Your Ballot</CardTitle>
+							<CardDescription>
+								Select a candidate to record your vote.
+							</CardDescription>
+						</CardHeader>
+						<CardContent className="space-y-4">
 							{candidates.map((candidate) => (
-								<button
-									type="submit"
+								<Button
 									key={candidate.id}
+									variant="outline"
+									className="w-full justify-between h-14 text-lg font-medium hover:bg-blue-50 hover:text-blue-700 hover:border-blue-200 dark:hover:bg-blue-900/20 dark:hover:text-blue-400 dark:hover:border-blue-800"
 									onClick={() => handleVote(candidate.id)}
-									className="w-full flex justify-between items-center p-4 rounded-xl border border-slate-200 hover:border-blue-500 hover:bg-blue-50 transition-all group"
 								>
-									<span className="font-medium text-slate-700 group-hover:text-blue-700">
-										{candidate.name}
-									</span>
-									<div className="bg-slate-100 group-hover:bg-blue-100 p-2 rounded-lg transition-colors">
+									{candidate.name}
+									<div className="bg-slate-100 dark:bg-slate-800 p-2 rounded-lg group-hover:bg-blue-100 dark:group-hover:bg-blue-900 transition-colors">
 										<VoteIcon />
 									</div>
-								</button>
+								</Button>
 							))}
-						</div>
-						<p className="mt-6 text-xs text-slate-400 italic">
-							Note: In this research mock-up, votes are counted locally. In a
-							real-world scenario, these would be cryptographically signed and
-							sent to a secure ledger.
-						</p>
-					</div>
+						</CardContent>
+						<CardFooter>
+							<p className="text-xs text-slate-400 italic">
+								Note: In this research mock-up, votes are counted locally. In a
+								real-world scenario, these would be cryptographically signed and
+								sent to a secure ledger.
+							</p>
+						</CardFooter>
+					</Card>
 
 					{/* Results Sidebar */}
 					<div className="space-y-6">
-						<div className="bg-slate-900 text-white p-8 rounded-2xl shadow-xl">
-							<h2 className="text-xl font-bold mb-6 text-blue-400">
-								Live Audit Trail
-							</h2>
-							<div className="space-y-4">
+						<Card className="bg-slate-900 text-white border-slate-800 shadow-xl">
+							<CardHeader>
+								<CardTitle className="text-blue-400">
+									Live Audit Trail
+								</CardTitle>
+							</CardHeader>
+							<CardContent className="space-y-6">
 								{candidates.map((candidate) => {
 									const percentage =
 										totalVotes > 0 ? (candidate.votes / totalVotes) * 100 : 0;
 									return (
-										<div key={candidate.id}>
-											<div className="flex justify-between text-sm mb-1">
-												<span>{candidate.name}</span>
-												<span className="font-mono">
+										<div key={candidate.id} className="space-y-2">
+											<div className="flex justify-between text-sm">
+												<span className="font-medium">{candidate.name}</span>
+												<span className="font-mono text-slate-400">
 													{candidate.votes} votes
 												</span>
 											</div>
-											<div className="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
-												<div
-													className="bg-blue-500 h-full transition-all duration-500"
-													style={{ width: `${percentage}%` }}
-												></div>
-											</div>
+											<Progress
+												value={percentage}
+												className="h-2 bg-slate-800"
+											/>
 										</div>
 									);
 								})}
-							</div>
-							<div className="mt-8 pt-6 border-t border-slate-800 flex justify-between items-end">
+							</CardContent>
+							<Separator className="bg-slate-800" />
+							<CardFooter className="flex justify-between items-end pt-6">
 								<div>
-									<div className="text-slate-400 text-xs uppercase tracking-wider">
+									<div className="text-slate-400 text-xs uppercase tracking-wider mb-1">
 										Total Ballots
 									</div>
 									<div className="text-3xl font-bold font-mono">
@@ -137,24 +158,30 @@ export default function MockElection() {
 									</div>
 								</div>
 								<div className="text-right">
-									<div className="text-slate-400 text-xs uppercase tracking-wider">
+									<div className="text-slate-400 text-xs uppercase tracking-wider mb-1">
 										Status
 									</div>
-									<div className="text-green-400 font-bold">ACTIVE</div>
+									<Badge className="bg-green-500 hover:bg-green-500 text-slate-950 font-bold">
+										ACTIVE
+									</Badge>
 								</div>
-							</div>
-						</div>
+							</CardFooter>
+						</Card>
 
-						<div className="bg-blue-50 p-6 rounded-2xl border border-blue-100">
-							<h3 className="font-bold text-blue-800 mb-2 text-sm uppercase tracking-wide">
-								Security Analytics
-							</h3>
-							<p className="text-blue-700 text-sm">
-								Each vote is being processed through our Rust-based WebAssembly
-								layer to demonstrate high-performance, verifiable tallying
-								logic.
-							</p>
-						</div>
+						<Card className="bg-blue-50 dark:bg-blue-950/30 border-blue-100 dark:border-blue-900">
+							<CardHeader className="pb-2">
+								<CardTitle className="text-sm font-bold text-blue-800 dark:text-blue-300 uppercase tracking-wide">
+									Security Analytics
+								</CardTitle>
+							</CardHeader>
+							<CardContent>
+								<p className="text-blue-700 dark:text-blue-400 text-sm leading-relaxed">
+									Each vote is being processed through our Rust-based
+									WebAssembly layer to demonstrate high-performance, verifiable
+									tallying logic.
+								</p>
+							</CardContent>
+						</Card>
 					</div>
 				</div>
 			</div>
