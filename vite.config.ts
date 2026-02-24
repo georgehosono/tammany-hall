@@ -11,7 +11,7 @@ export default defineConfig({
 		reactRouter(),
 		tsconfigPaths(),
 		wasm(),
-		wasmPack("./rust"),
+		wasmPack("./vote-secure-js"),
 	],
 	build: {
 		target: "esnext",
