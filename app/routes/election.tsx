@@ -1,6 +1,6 @@
 import { Send } from "lucide-react";
 import { Controller, useForm } from "react-hook-form";
-import { useFetcher, useLoaderData } from "react-router";
+import { useLoaderData } from "react-router";
 import { Button } from "~/components/ui/button";
 import {
 	Card,
@@ -30,13 +30,6 @@ export async function loader() {
 	}
 }
 
-export async function action({ request }: Route.ActionArgs) {
-	const formData = await request.formData();
-	const candidateId = formData.get("candidateId");
-	// TODO: submit ballot to Axum server
-	return { candidateId };
-}
-
 export function meta(_: Route.MetaArgs) {
 	return [
 		{ title: "Election | Vote Insecure Research" },
@@ -53,7 +46,6 @@ type BallotForm = {
 
 export default function ElectionPage() {
 	const election = useLoaderData<typeof loader>();
-	const fetcher = useFetcher();
 	const {
 		control,
 		handleSubmit,
@@ -78,7 +70,7 @@ export default function ElectionPage() {
 	}
 
 	const onSubmit = (data: BallotForm) => {
-		fetcher.submit(data, { method: "post" });
+		console.log("ballot submitted", data);
 	};
 
 	return (
