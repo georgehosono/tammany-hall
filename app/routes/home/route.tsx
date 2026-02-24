@@ -1,8 +1,16 @@
 import { Globe, Lock, ShieldCheck } from "lucide-react";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
+import type { Route } from "./+types/route";
 
-export function Welcome() {
+export function meta(_: Route.MetaArgs) {
+	return [
+		{ title: "New React Router App" },
+		{ name: "description", content: "Welcome to React Router!" },
+	];
+}
+
+export default function Home() {
 	return (
 		<main className="min-h-screen bg-slate-50 text-slate-900 font-sans dark:bg-slate-950 dark:text-slate-50">
 			{/* Hero Section */}
@@ -37,7 +45,7 @@ export function Welcome() {
 					</div>
 				</div>
 				{/* Abstract Background Element */}
-				<div className="absolute top-0 right-0 -translate-y-1/2 translate-x-1/4 w-[800px] h-[800px] bg-blue-500/10 rounded-full blur-3xl"></div>
+				<div className="absolute top-0 right-0 -translate-y-1/2 translate-x-1/4 w-[800px] h-[800px] bg-blue-500/10 rounded-full blur-3xl" />
 			</section>
 
 			{/* Mission Section */}
@@ -45,7 +53,7 @@ export function Welcome() {
 				<div className="grid md:grid-cols-2 gap-16 items-center">
 					<div>
 						<h2 className="text-3xl font-bold mb-6 flex items-center gap-3 text-slate-800 dark:text-slate-100">
-							<span className="w-8 h-1 bg-blue-600"></span>
+							<span className="w-8 h-1 bg-blue-600" />
 							Our Mission
 						</h2>
 						<p className="text-lg text-slate-600 mb-6 dark:text-slate-400">
