@@ -1,8 +1,11 @@
-mod election;
+use common::election;
 
 use axum::{Json, Router, routing::get};
 use election::{Candidate, Election, ElectionStatus};
+use tower_http::cors::CorsLayer;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
+use votesecure::cryptography::{Context, CryptographyContext};
+use votesecure::cryptography::{Digest, generate_election_keypair};
 
 #[tokio::main]
 async fn main() {
@@ -15,7 +18,8 @@ async fn main() {
 
     let app = Router::new()
         .route("/health", get(|| async { "ok" }))
-        .route("/election", get(get_election));
+        .route("/election", get(get_election))
+        .layer(CorsLayer::permissive());
 
     let port = std::env::var("PORT").unwrap_or_else(|_| "3001".into());
     let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{port}"))
@@ -26,6 +30,13 @@ async fn main() {
 }
 
 async fn get_election() -> Json<Election> {
+    let mut hasher = CryptographyContext::get_hasher();
+    hasher.update("election!");
+    let election_hash = hasher.finalize();
+    let eas_verifying_key = CryptographyContext::gen_signing_key().verifying_key();
+    let dbb_verifying_key = CryptographyContext::gen_signing_key().verifying_key();
+    let election_public_key = generate_election_keypair(b"election!").unwrap().pkey;
+
     Json(Election {
         id: "general-2026".into(),
         title: "General Election 2026".into(),
@@ -48,5 +59,9 @@ async fn get_election() -> Json<Election> {
                 description: "Platform focuses on electoral transparency.".into(),
             },
         ],
+        election_hash,
+        eas_verifying_key,
+        dbb_verifying_key,
+        election_public_key,
     })
 }

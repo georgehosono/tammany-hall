@@ -1,0 +1,21 @@
+[package]
+name = "vote-secure-js"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+wasm-bindgen = { workspace = true }
+wasm-bindgen-futures = { workspace = true }
+js-sys = { workspace = true }
+gloo-net = { workspace = true, features = ["http", "json"] }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+votesecure = { workspace = true }
+common = { workspace = true }
+getrandom_03_04 = { package = "getrandom", version = "0.3.4", features = ["wasm_js"] }
+getrandom_02_17 = { package = "getrandom", version = "0.2.17", features = ["js"] }
+anyhow = { workspace = true }
+http = { workspace = true }
