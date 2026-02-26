@@ -1,6 +1,7 @@
 import { Send } from "lucide-react";
+import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { useLoaderData } from "react-router";
+import type { VotingApplication } from "votesecure-js";
 import { Button } from "~/components/ui/button";
 import {
 	Card,
@@ -16,19 +17,7 @@ import {
 	FieldLegend,
 	FieldSet,
 } from "~/components/ui/field";
-import type { Election } from "~/types/election";
-import type { Route } from "./+types/election";
-
-export async function loader() {
-	try {
-		const apiUrl = process.env.ELECTION_API_URL ?? "http://localhost:3001";
-		const res = await fetch(`${apiUrl}/election`);
-		if (!res.ok) return null;
-		return (await res.json()) as Election;
-	} catch {
-		return null;
-	}
-}
+import type { Route } from "./+types/route";
 
 export function meta(_: Route.MetaArgs) {
 	return [
@@ -40,12 +29,29 @@ export function meta(_: Route.MetaArgs) {
 	];
 }
 
-type BallotForm = {
-	candidateId: string;
-};
+type BallotForm = { candidateId: string };
+
+const wasmReady =
+	typeof window !== "undefined"
+		? import("votesecure-js").then(({ default: init }) => init())
+		: Promise.resolve();
 
 export default function ElectionPage() {
-	const election = useLoaderData<typeof loader>();
+	const [votingApp, setVotingApp] = useState<VotingApplication | null>(null);
+	useEffect(() => {
+		(async () => {
+			const { VotingApplication } = await import("votesecure-js");
+			await wasmReady;
+			const va = await VotingApplication.builder()
+				.election_authority_url("http://localhost:3001")
+				.digital_ballot_box_url("TODO")
+				.connect();
+			setVotingApp(va);
+
+			await va.authenticate();
+		})();
+	}, []);
+
 	const {
 		control,
 		handleSubmit,
@@ -54,17 +60,10 @@ export default function ElectionPage() {
 	} = useForm<BallotForm>();
 	const selectedId = watch("candidateId");
 
-	if (!election) {
+	if (!votingApp) {
 		return (
 			<main className="flex-1 bg-slate-50 dark:bg-slate-950 flex items-center justify-center">
-				<div className="text-center">
-					<h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50 mb-3">
-						Election Unavailable
-					</h1>
-					<p className="text-slate-500 dark:text-slate-400">
-						Could not connect to the election server. Please try again later.
-					</p>
-				</div>
+				<p className="text-slate-500 dark:text-slate-400">Loading election…</p>
 			</main>
 		);
 	}
@@ -78,10 +77,10 @@ export default function ElectionPage() {
 			<div className="w-full max-w-2xl">
 				<header className="mb-8 text-center">
 					<h1 className="text-4xl font-bold text-slate-900 dark:text-slate-50 mb-2">
-						{election.title}
+						{votingApp?.election.title}
 					</h1>
 					<p className="text-slate-600 dark:text-slate-400">
-						{election.description}
+						{votingApp?.election.description}
 					</p>
 				</header>
 
@@ -102,7 +101,7 @@ export default function ElectionPage() {
 									rules={{ required: "Please select a candidate" }}
 									render={({ field }) => (
 										<FieldGroup>
-											{election.candidates.map((candidate) => {
+											{votingApp?.election.candidates.map((candidate) => {
 												const isSelected = candidate.id === field.value;
 												return (
 													<label

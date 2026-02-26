@@ -54,9 +54,6 @@ importers:
       tailwind-merge:
         specifier: ^3.5.0
         version: 3.5.0
-      vote-secure-js:
-        specifier: link:vote-secure-js/pkg
-        version: link:vote-secure-js/pkg
     devDependencies:
       '@biomejs/biome':
         specifier: 2.3.15

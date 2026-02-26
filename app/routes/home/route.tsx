@@ -5,8 +5,11 @@ import type { Route } from "./+types/route";
 
 export function meta(_: Route.MetaArgs) {
 	return [
-		{ title: "New React Router App" },
-		{ name: "description", content: "Welcome to React Router!" },
+		{ title: "VoteInsecure" },
+		{
+			name: "description",
+			content: "A demonstration of election vulnerabilities",
+		},
 	];
 }
 

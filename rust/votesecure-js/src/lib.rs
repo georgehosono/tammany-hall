@@ -1,9 +1,9 @@
-use common::Election;
+use common::{Election, election::Candidate};
 use gloo_net::http;
 use votesecure::{
-    TopLevelActor,
-    cryptography::{ElectionKey, VDeserializable, VerifyingKey},
-    elections::ElectionHash,
+    ActorInput as VAInput, Ballot, Command, SubprotocolOutput, TopLevelActor,
+    cryptography::VSerializable, messages::ProtocolMessage,
+    participants::voting_application::sub_actors::submission::SubmissionOutput,
 };
 use wasm_bindgen::prelude::*;
 
@@ -24,7 +24,9 @@ impl VotingApplicationBuilder {
         self.digital_ballot_box_url = Some(url.into());
         self
     }
-    pub async fn init(self) -> Result<VotingApplication, JsError> {
+
+    /// Connect to the election server and download the election schema
+    pub async fn connect(self) -> Result<VotingApplication, JsError> {
         let eas_url = self
             .election_authority_url
             .ok_or(JsError::new("no election authority url"))?;
@@ -41,9 +43,13 @@ impl VotingApplicationBuilder {
         let va = VotingApplication {
             eas_url,
             dbb_url,
+            va: TopLevelActor::new(
+                election.election_hash,
+                election.eas_verifying_key,
+                election.dbb_verifying_key,
+                election.election_public_key.clone(),
+            ),
             election,
-            va: todo!(),
-            // va: TopLevelActor::new(todo!()),
         };
         Ok(va)
     }
@@ -58,31 +64,49 @@ pub struct VotingApplication {
     va: TopLevelActor,
 }
 
-// #[wasm_bindgen]
+#[wasm_bindgen]
 impl VotingApplication {
     pub fn builder() -> VotingApplicationBuilder {
         VotingApplicationBuilder::default()
     }
 
-    pub fn new(
-        eas_url: &str,
-        dbb_url: &str,
-        election: Election,
-        election_hash: &[u8],
-        eas_verifying_key: &[u8],
-        dbb_verifying_key: &[u8],
-        election_public_key: &[u8],
-    ) -> Result<VotingApplication, JsError> {
-        Ok(VotingApplication {
-            eas_url: eas_url.into(),
-            dbb_url: dbb_url.into(),
-            election,
-            va: TopLevelActor::new(
-                ElectionHash::deser(election_hash)?,
-                VerifyingKey::deser(eas_verifying_key)?,
-                VerifyingKey::deser(dbb_verifying_key)?,
-                ElectionKey::deser(election_public_key)?,
-            ),
-        })
+    #[wasm_bindgen(getter)]
+    pub fn election(&self) -> Election {
+        self.election.clone()
+    }
+
+    #[wasm_bindgen]
+    pub async fn authenticate(&self) -> Result<(), JsError> {
+        Err(JsError::new("TODO: Implement auth"))
+    }
+
+    #[wasm_bindgen]
+    pub async fn submit_ballot(&mut self, choice: Candidate) -> Result<(), JsError> {
+        // TODO
+        let b = Ballot {
+            ballot_style: 0,
+            rank: 0,
+        };
+
+        // Sign ballot (yes this is the only way)
+        let signed_ballot = match self
+            .va
+            .process_input(VAInput::Command(Command::StartSubmission(b)))
+        {
+            Ok(SubprotocolOutput::Submission(SubmissionOutput::SendMessage(
+                ProtocolMessage::SubmitSignedBallot(signed_ballot),
+            ))) => signed_ballot,
+            Err(s) => return Err(JsError::new(&s)),
+            _ => return Err(JsError::new("invalid protocol output")),
+        };
+
+        // Send ballot to Digital Ballot Box
+        http::Request::get(&self.dbb_url)
+            .method(http::Method::POST)
+            .body(signed_ballot.ser())?
+            .send()
+            .await?;
+
+        Err(JsError::new("todo"))
     }
 }
