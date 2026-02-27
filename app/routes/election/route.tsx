@@ -1,7 +1,7 @@
 import { Send } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import type { VotingApplication } from "votesecure-js";
+import type { Candidate, VotingApplication } from "votesecure-js";
 import { Button } from "~/components/ui/button";
 import {
 	Card,
@@ -68,8 +68,8 @@ export default function ElectionPage() {
 		);
 	}
 
-	const onSubmit = (data: BallotForm) => {
-		console.log("ballot submitted", data);
+	const onSubmit = async (data: BallotForm) => {
+		await votingApp.submit_ballot(data.candidateId);
 	};
 
 	return (

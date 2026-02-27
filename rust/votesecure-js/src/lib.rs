@@ -1,9 +1,14 @@
 use common::{Election, election::Candidate};
 use gloo_net::http;
+use tracing::{error, info};
 use votesecure::{
-    ActorInput as VAInput, Ballot, Command, SubprotocolOutput, TopLevelActor,
-    cryptography::VSerializable, messages::ProtocolMessage,
-    participants::voting_application::sub_actors::submission::SubmissionOutput,
+    ActorInput as VAInput, AuthenticationInput, Ballot, Command, SubprotocolInput,
+    SubprotocolOutput, TopLevelActor,
+    cryptography::VSerializable,
+    messages::ProtocolMessage,
+    participants::voting_application::sub_actors::{
+        authentication::AuthenticationOutput, submission::SubmissionOutput,
+    },
 };
 use wasm_bindgen::prelude::*;
 
@@ -76,12 +81,77 @@ impl VotingApplication {
     }
 
     #[wasm_bindgen]
-    pub async fn authenticate(&self) -> Result<(), JsError> {
-        Err(JsError::new("TODO: Implement auth"))
+    pub async fn authenticate(&mut self) -> Result<(), JsError> {
+        // Start Authentication
+        let auth_msg = match self
+            .va
+            .process_input(VAInput::Command(Command::StartAuthentication))
+        {
+            Ok(SubprotocolOutput::Authentication(AuthenticationOutput::SendMessage(
+                ProtocolMessage::AuthReq(auth_req),
+            ))) => auth_req,
+            Err(_) => todo!(),
+            Ok(x) => {
+                error!("invalid auth protocol output: {x:#?}");
+                return Err(JsError::new("invalid auth output"));
+            }
+        };
+
+        // TODO send auth_msg to auth service
+
+        let token = ();
+        self.va
+            .process_input(VAInput::SubprotocolInput(SubprotocolInput::Authentication(
+                AuthenticationInput::NetworkMessage(ProtocolMessage::HandToken(token)),
+            )))
+            .map_err(|s| {
+                error!("VA did not accept token: {s}");
+                JsError::new(&s)
+            })?;
+
+        info!("external authenticaion complete");
+
+        // Finish auth
+        let finish_msg = match self.va.process_input(VAInput::SubprotocolInput(
+            SubprotocolInput::Authentication(AuthenticationInput::Finish),
+        )) {
+            Ok(SubprotocolOutput::Authentication(AuthenticationOutput::SendMessage(
+                ProtocolMessage::AuthFinish(msg),
+            ))) => msg,
+            _ => todo!(),
+        };
+
+        // TODO send finish msg to EAS
+
+        let confirm_auth_msg = ();
+
+        if let Err(s) =
+            self.va
+                .process_input(VAInput::SubprotocolInput(SubprotocolInput::Authentication(
+                    AuthenticationInput::NetworkMessage(ProtocolMessage::ConfirmAuthorization(
+                        confirm_auth_msg,
+                    )),
+                )))
+        {
+            error!("auth confirmation failed: {s}");
+            return Err(JsError::new(&s));
+        }
+
+        Ok(())
     }
 
     #[wasm_bindgen]
-    pub async fn submit_ballot(&mut self, choice: Candidate) -> Result<(), JsError> {
+    pub async fn submit_ballot(&mut self, candidate_id: &str) -> Result<(), JsError> {
+        info!("Submiting ballot for {candidate_id}");
+        let candidate = self
+            .election
+            .candidates
+            .iter()
+            .find(|&c| c.id == candidate_id)
+            .ok_or(JsError::new(&format!(
+                "could not find candidate {candidate_id}"
+            )))?;
+
         // TODO
         let b = Ballot {
             ballot_style: 0,
@@ -97,7 +167,10 @@ impl VotingApplication {
                 ProtocolMessage::SubmitSignedBallot(signed_ballot),
             ))) => signed_ballot,
             Err(s) => return Err(JsError::new(&s)),
-            _ => return Err(JsError::new("invalid protocol output")),
+            Ok(x) => {
+                error!("invalid protocol output: {x:#?}");
+                return Err(JsError::new("invalid protocol output"));
+            }
         };
 
         // Send ballot to Digital Ballot Box
@@ -109,4 +182,10 @@ impl VotingApplication {
 
         Err(JsError::new("todo"))
     }
+}
+
+#[wasm_bindgen(start)]
+pub fn start() -> Result<(), JsError> {
+    tracing_wasm::set_as_global_default();
+    Ok(())
 }
