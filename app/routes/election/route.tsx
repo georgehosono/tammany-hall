@@ -1,7 +1,7 @@
 import { Send } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import type { Candidate, VotingApplication } from "votesecure-js";
+import type { VotingApplication } from "votesecure-js";
 import { Button } from "~/components/ui/button";
 import {
 	Card,
