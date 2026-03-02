@@ -99,7 +99,7 @@ impl VotingApplication {
 
         // TODO send auth_msg to auth service
 
-        let token = ();
+        let token = todo!();
         self.va
             .process_input(VAInput::SubprotocolInput(SubprotocolInput::Authentication(
                 AuthenticationInput::NetworkMessage(ProtocolMessage::HandToken(token)),
@@ -123,7 +123,7 @@ impl VotingApplication {
 
         // TODO send finish msg to EAS
 
-        let confirm_auth_msg = ();
+        let confirm_auth_msg = todo!();
 
         if let Err(s) =
             self.va

@@ -1,3 +1,5 @@
+mod election_authority;
+
 use common::election;
 
 use axum::{Json, Router, routing::get};
@@ -20,6 +22,8 @@ async fn main() {
         .route("/health", get(|| async { "ok" }))
         .route("/election", get(get_election))
         .layer(CorsLayer::permissive());
+
+    let _app2 = election_authority::router();
 
     let port = std::env::var("PORT").unwrap_or_else(|_| "3001".into());
     let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{port}"))

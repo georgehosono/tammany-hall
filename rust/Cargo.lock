@@ -1468,7 +1468,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "server"
+name = "services"
 version = "0.1.0"
 dependencies = [
  "axum",
