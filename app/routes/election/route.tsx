@@ -1,4 +1,4 @@
-import { Send } from "lucide-react";
+import { CheckCircle, ClipboardCopy, Send } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import type { Election, VotingApplication } from "votesecure-js";
@@ -39,6 +39,9 @@ const wasmReady =
 export default function ElectionPage() {
 	const [election, setElection] = useState<Election | null>(null);
 	const [votingApp, setVotingApp] = useState<VotingApplication | null>(null);
+	const [ballotTracker, setBallotTracker] = useState<string | null>(null);
+	const [copied, setCopied] = useState(false);
+
 	useEffect(() => {
 		(async () => {
 			const { VotingApplication } = await import("votesecure-js");
@@ -74,7 +77,72 @@ export default function ElectionPage() {
 
 	const onSubmit = async (data: BallotForm) => {
 		await votingApp.submit_ballot(data.candidateId);
+		// ballot_tracker is set by the WASM object after a successful submit
+		setBallotTracker(votingApp.ballot_tracker ?? null);
 	};
+
+	const copyTracker = () => {
+		if (!ballotTracker) return;
+		navigator.clipboard.writeText(ballotTracker);
+		setCopied(true);
+		setTimeout(() => setCopied(false), 2000);
+	};
+
+	if (ballotTracker) {
+		return (
+			<main className="flex-1 bg-slate-50 dark:bg-slate-950 flex items-center justify-center px-6">
+				<div className="w-full max-w-2xl">
+					<header className="mb-8 text-center">
+						<div className="flex justify-center mb-4">
+							<CheckCircle className="w-16 h-16 text-green-500" />
+						</div>
+						<h1 className="text-4xl font-bold text-slate-900 dark:text-slate-50 mb-2">
+							Ballot Submitted
+						</h1>
+						<p className="text-slate-600 dark:text-slate-400">
+							Your vote has been recorded on the digital ballot box. It has{" "}
+							<em>not</em> been cast yet.
+						</p>
+					</header>
+
+					<Card>
+						<CardHeader>
+							<CardTitle>Your Ballot Tracker</CardTitle>
+							<CardDescription>
+								Save this tracker — you can use it to verify your ballot was
+								counted correctly without revealing how you voted.
+							</CardDescription>
+						</CardHeader>
+						<CardContent>
+							<div className="flex items-center gap-2 p-3 bg-slate-100 dark:bg-slate-800 rounded-lg font-mono text-sm break-all">
+								<span className="flex-1 text-slate-900 dark:text-slate-100">
+									{ballotTracker}
+								</span>
+								<button
+									type="button"
+									onClick={copyTracker}
+									className="shrink-0 p-1.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
+									aria-label="Copy tracker"
+								>
+									<ClipboardCopy className="w-4 h-4 text-slate-500" />
+								</button>
+							</div>
+							{copied && (
+								<p className="mt-2 text-xs text-green-600 dark:text-green-400">
+									Copied to clipboard
+								</p>
+							)}
+						</CardContent>
+						<CardFooter>
+							<Button className="w-full h-12 text-base font-semibold">
+								Begin Ballot Checking
+							</Button>
+						</CardFooter>
+					</Card>
+				</div>
+			</main>
+		);
+	}
 
 	return (
 		<main className="flex-1 bg-slate-50 dark:bg-slate-950 flex items-center justify-center px-6">
