@@ -1,7 +1,7 @@
 import { Send } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import type { VotingApplication } from "votesecure-js";
+import type { Election, VotingApplication } from "votesecure-js";
 import { Button } from "~/components/ui/button";
 import {
 	Card,
@@ -37,18 +37,22 @@ const wasmReady =
 		: Promise.resolve();
 
 export default function ElectionPage() {
+	const [election, setElection] = useState<Election | null>(null);
 	const [votingApp, setVotingApp] = useState<VotingApplication | null>(null);
 	useEffect(() => {
 		(async () => {
 			const { VotingApplication } = await import("votesecure-js");
 			await wasmReady;
 			const va = await VotingApplication.builder()
-				.election_authority_url("http://localhost:3001")
-				.digital_ballot_box_url("TODO")
+				.services_url("http://localhost:3001")
 				.connect();
-			setVotingApp(va);
-
+			// Capture election data before authenticate() takes a &mut self borrow
+			// on the WASM object. Reading it during render while auth is in-flight
+			// would cause a "recursive use of an object" panic.
+			const electionData = va.election;
 			await va.authenticate();
+			setElection(electionData);
+			setVotingApp(va);
 		})();
 	}, []);
 
@@ -60,7 +64,7 @@ export default function ElectionPage() {
 	} = useForm<BallotForm>();
 	const selectedId = watch("candidateId");
 
-	if (!votingApp) {
+	if (!election || !votingApp) {
 		return (
 			<main className="flex-1 bg-slate-50 dark:bg-slate-950 flex items-center justify-center">
 				<p className="text-slate-500 dark:text-slate-400">Loading election…</p>
@@ -77,10 +81,10 @@ export default function ElectionPage() {
 			<div className="w-full max-w-2xl">
 				<header className="mb-8 text-center">
 					<h1 className="text-4xl font-bold text-slate-900 dark:text-slate-50 mb-2">
-						{votingApp?.election.title}
+						{election.title}
 					</h1>
 					<p className="text-slate-600 dark:text-slate-400">
-						{votingApp?.election.description}
+						{election.description}
 					</p>
 				</header>
 
@@ -101,7 +105,7 @@ export default function ElectionPage() {
 									rules={{ required: "Please select a candidate" }}
 									render={({ field }) => (
 										<FieldGroup>
-											{votingApp?.election.candidates.map((candidate) => {
+											{election.candidates.map((candidate) => {
 												const isSelected = candidate.id === field.value;
 												return (
 													<label

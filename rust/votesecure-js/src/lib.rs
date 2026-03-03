@@ -1,4 +1,4 @@
-use common::{Election, election::Candidate};
+use common::Election;
 use gloo_net::http;
 use tracing::{error, info};
 use votesecure::{
@@ -15,39 +15,30 @@ use wasm_bindgen::prelude::*;
 #[wasm_bindgen]
 #[derive(Default)]
 pub struct VotingApplicationBuilder {
-    election_authority_url: Option<String>,
-    digital_ballot_box_url: Option<String>,
+    services_url: Option<String>,
 }
 
 #[wasm_bindgen]
 impl VotingApplicationBuilder {
-    pub fn election_authority_url(mut self, url: &str) -> VotingApplicationBuilder {
-        self.election_authority_url = Some(url.into());
-        self
-    }
-    pub fn digital_ballot_box_url(mut self, url: &str) -> VotingApplicationBuilder {
-        self.digital_ballot_box_url = Some(url.into());
+    pub fn services_url(mut self, url: &str) -> VotingApplicationBuilder {
+        self.services_url = Some(url.into());
         self
     }
 
     /// Connect to the election server and download the election schema
     pub async fn connect(self) -> Result<VotingApplication, JsError> {
-        let eas_url = self
-            .election_authority_url
-            .ok_or(JsError::new("no election authority url"))?;
-        let dbb_url = self
-            .digital_ballot_box_url
-            .ok_or(JsError::new("no digital ballot box url"))?;
+        console_error_panic_hook::set_once();
 
-        let election: Election = http::Request::get(&format!("{eas_url}/election"))
+        let services_url = self.services_url.ok_or(JsError::new("no services url"))?;
+
+        let election: Election = http::Request::get(&format!("{services_url}/authority/election"))
             .send()
             .await?
             .json()
             .await?;
 
         let va = VotingApplication {
-            eas_url,
-            dbb_url,
+            services_url,
             va: TopLevelActor::new(
                 election.election_hash,
                 election.eas_verifying_key,
@@ -62,8 +53,7 @@ impl VotingApplicationBuilder {
 
 #[wasm_bindgen]
 pub struct VotingApplication {
-    eas_url: String,
-    dbb_url: String,
+    services_url: String,
     election: Election,
     // The wrapped voting application
     va: TopLevelActor,
@@ -174,8 +164,7 @@ impl VotingApplication {
         };
 
         // Send ballot to Digital Ballot Box
-        http::Request::get(&self.dbb_url)
-            .method(http::Method::POST)
+        http::Request::post(&format!("{}/ballotbox", &self.services_url))
             .body(signed_ballot.ser())?
             .send()
             .await?;
