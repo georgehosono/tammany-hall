@@ -1,16 +1,70 @@
+use base64::{Engine as _, engine::general_purpose::STANDARD as B64};
 use common::Election;
 use gloo_net::http;
+use serde::{Deserialize, Serialize};
 use tracing::{error, info};
 use votesecure::{
     ActorInput as VAInput, AuthenticationInput, Ballot, Command, SubprotocolInput,
     SubprotocolOutput, TopLevelActor,
-    cryptography::VSerializable,
+    cryptography::{VDeserializable, VSerializable},
     messages::ProtocolMessage,
     participants::voting_application::sub_actors::{
-        authentication::AuthenticationOutput, submission::SubmissionOutput,
+        authentication::AuthenticationOutput,
+        submission::{SubmissionInput, SubmissionOutput},
     },
 };
 use wasm_bindgen::prelude::*;
+
+// ---------------------------------------------------------------------------
+// HTTP wire types for EAS endpoints
+// ---------------------------------------------------------------------------
+
+#[derive(Serialize)]
+struct AuthRequestBody {
+    message: String, // base64 AuthReqMsg
+}
+
+#[derive(Deserialize)]
+struct AuthRequestResponse {
+    auth_req_id: u64,
+    hand_token: String, // base64 HandTokenMsg
+}
+
+#[derive(Serialize)]
+struct AuthFinishBody {
+    auth_req_id: u64,
+    message: String, // base64 AuthFinishMsg
+}
+
+#[derive(Deserialize)]
+struct AuthFinishResponse {
+    confirm_authorization: String, // base64 ConfirmAuthorizationMsg
+}
+
+// Shared wire type for DBB binary endpoints
+#[derive(Serialize)]
+struct BinaryBody {
+    message: String, // base64-encoded protocol message
+}
+
+#[derive(Deserialize)]
+struct SubmitResponse {
+    connection_id: u64,
+    tracker_message: String, // base64 TrackerMsg
+}
+
+// ---------------------------------------------------------------------------
+// Helper
+// ---------------------------------------------------------------------------
+
+fn deser_b64<T: VDeserializable>(s: &str) -> Result<T, JsError> {
+    let bytes = B64.decode(s).map_err(|e| JsError::new(&e.to_string()))?;
+    T::deser(&bytes).map_err(|e| JsError::new(&format!("{e:?}")))
+}
+
+// ---------------------------------------------------------------------------
+// Builder
+// ---------------------------------------------------------------------------
 
 #[wasm_bindgen]
 #[derive(Default)]
@@ -39,6 +93,7 @@ impl VotingApplicationBuilder {
 
         let va = VotingApplication {
             services_url,
+            ballot_tracker: None,
             va: TopLevelActor::new(
                 election.election_hash,
                 election.eas_verifying_key,
@@ -51,10 +106,15 @@ impl VotingApplicationBuilder {
     }
 }
 
+// ---------------------------------------------------------------------------
+// VotingApplication
+// ---------------------------------------------------------------------------
+
 #[wasm_bindgen]
 pub struct VotingApplication {
     services_url: String,
     election: Election,
+    ballot_tracker: Option<String>,
     // The wrapped voting application
     va: TopLevelActor,
 }
@@ -70,62 +130,90 @@ impl VotingApplication {
         self.election.clone()
     }
 
+    #[wasm_bindgen(getter)]
+    pub fn ballot_tracker(&self) -> Option<String> {
+        self.ballot_tracker.clone()
+    }
+
     #[wasm_bindgen]
     pub async fn authenticate(&mut self) -> Result<(), JsError> {
-        // Start Authentication
-        let auth_msg = match self
+        // Step 1: start authentication, produce AuthReq
+        let auth_req = match self
             .va
             .process_input(VAInput::Command(Command::StartAuthentication))
         {
             Ok(SubprotocolOutput::Authentication(AuthenticationOutput::SendMessage(
                 ProtocolMessage::AuthReq(auth_req),
             ))) => auth_req,
-            Err(_) => todo!(),
+            Err(e) => return Err(JsError::new(&e)),
             Ok(x) => {
                 error!("invalid auth protocol output: {x:#?}");
                 return Err(JsError::new("invalid auth output"));
             }
         };
 
-        // TODO send auth_msg to auth service
+        // Step 2: POST AuthReq to EAS → HandToken
+        let auth_resp: AuthRequestResponse =
+            http::Request::post(&format!("{}/authority/auth/request", self.services_url))
+                .json(&AuthRequestBody {
+                    message: B64.encode(auth_req.ser()),
+                })?
+                .send()
+                .await?
+                .json()
+                .await?;
 
-        let token = todo!();
+        // Step 3: feed HandToken into the VA
+        let hand_token = deser_b64(&auth_resp.hand_token)?;
         self.va
             .process_input(VAInput::SubprotocolInput(SubprotocolInput::Authentication(
-                AuthenticationInput::NetworkMessage(ProtocolMessage::HandToken(token)),
+                AuthenticationInput::NetworkMessage(ProtocolMessage::HandToken(hand_token)),
             )))
             .map_err(|s| {
-                error!("VA did not accept token: {s}");
+                error!("VA did not accept HandToken: {s}");
                 JsError::new(&s)
             })?;
 
-        info!("external authenticaion complete");
+        info!("external authentication complete");
 
-        // Finish auth
+        // Step 4: finish auth inside the VA, produce AuthFinish
         let finish_msg = match self.va.process_input(VAInput::SubprotocolInput(
             SubprotocolInput::Authentication(AuthenticationInput::Finish),
         )) {
             Ok(SubprotocolOutput::Authentication(AuthenticationOutput::SendMessage(
                 ProtocolMessage::AuthFinish(msg),
             ))) => msg,
-            _ => todo!(),
+            Ok(x) => {
+                error!("unexpected VA output for Finish: {x:#?}");
+                return Err(JsError::new("unexpected VA output for AuthFinish"));
+            }
+            Err(e) => return Err(JsError::new(&e)),
         };
 
-        // TODO send finish msg to EAS
+        // Step 5: POST AuthFinish to EAS → ConfirmAuthorization
+        let finish_resp: AuthFinishResponse =
+            http::Request::post(&format!("{}/authority/auth/finish", self.services_url))
+                .json(&AuthFinishBody {
+                    auth_req_id: auth_resp.auth_req_id,
+                    message: B64.encode(finish_msg.ser()),
+                })?
+                .send()
+                .await?
+                .json()
+                .await?;
 
-        let confirm_auth_msg = todo!();
-
-        if let Err(s) =
-            self.va
-                .process_input(VAInput::SubprotocolInput(SubprotocolInput::Authentication(
-                    AuthenticationInput::NetworkMessage(ProtocolMessage::ConfirmAuthorization(
-                        confirm_auth_msg,
-                    )),
-                )))
-        {
-            error!("auth confirmation failed: {s}");
-            return Err(JsError::new(&s));
-        }
+        // Step 6: feed ConfirmAuthorization into the VA
+        let confirm_auth = deser_b64(&finish_resp.confirm_authorization)?;
+        self.va
+            .process_input(VAInput::SubprotocolInput(SubprotocolInput::Authentication(
+                AuthenticationInput::NetworkMessage(ProtocolMessage::ConfirmAuthorization(
+                    confirm_auth,
+                )),
+            )))
+            .map_err(|s| {
+                error!("auth confirmation failed: {s}");
+                JsError::new(&s)
+            })?;
 
         Ok(())
     }
@@ -163,13 +251,42 @@ impl VotingApplication {
             }
         };
 
-        // Send ballot to Digital Ballot Box
-        http::Request::post(&format!("{}/ballotbox", &self.services_url))
-            .body(signed_ballot.ser())?
-            .send()
-            .await?;
+        // Step 1: submit signed ballot → get tracker + connection_id
+        let submit_resp: SubmitResponse =
+            http::Request::post(&format!("{}/ballotbox/submit", &self.services_url))
+                .json(&BinaryBody {
+                    message: B64.encode(signed_ballot.ser()),
+                })?
+                .send()
+                .await?
+                .json()
+                .await?;
 
-        Err(JsError::new("todo"))
+        // Step 2: feed ReturnBallotTracker into the VA → get FetchBulletin
+        let tracker_msg = deser_b64(&submit_resp.tracker_message)?;
+        let tracker =
+            match self
+                .va
+                .process_input(VAInput::SubprotocolInput(SubprotocolInput::Submission(
+                    SubmissionInput::NetworkMessage(ProtocolMessage::ReturnBallotTracker(
+                        tracker_msg,
+                    )),
+                ))) {
+                Ok(SubprotocolOutput::Submission(SubmissionOutput::FetchBulletin(tracker))) => {
+                    tracker
+                }
+                Ok(x) => {
+                    error!("unexpected VA output after tracker: {x:#?}");
+                    return Err(JsError::new("unexpected VA output after tracker"));
+                }
+                Err(e) => return Err(JsError::new(&e)),
+            };
+
+        info!("submitted ballot and got tracker: {tracker}");
+
+        self.ballot_tracker = Some(tracker);
+
+        Ok(())
     }
 }
 
