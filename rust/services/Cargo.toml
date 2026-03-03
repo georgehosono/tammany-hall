@@ -18,5 +18,5 @@ ed25519-dalek = { workspace = true, features = ["serde"] }
 generic-array = { workspace = true, features = ["serde"] }
 rand = { workspace = true }
 common = { workspace = true }
-reqwest = { version = "0.12", features = ["json"] }
-base64 = "0.22"
+reqwest = { workspace = true, features = ["json"] }
+base64 = { workspace = true }

@@ -6,9 +6,9 @@
 //!   POST /auth/finish    – VA sends AuthFinishMsg; EAS talks to AS, sends AuthVoter
 //!                          to DBB, returns ConfirmAuthorization
 //!
-//! The EASActor is a synchronous state machine. Between its steps we make async
-//! HTTP calls to AS and DBB, so we use tokio::sync::Mutex and release the lock
-//! before each outbound request.
+//! The EASActor is a synchronous state machine. Between its steps we make
+//! in-memory calls to the AS and DBB (held as cloned Arc state), releasing the
+//! EAS tokio mutex before each call to avoid lock-ordering issues.
 
 use axum::{
     Json, Router,
@@ -20,8 +20,9 @@ use base64::{Engine as _, engine::general_purpose::STANDARD as B64};
 use serde::{Deserialize, Serialize};
 use std::{sync::Arc, time::Duration};
 use tokio::sync::Mutex;
-use tower_http::cors::CorsLayer;
 
+use crate::authentication_service::AsState;
+use crate::digital_ballot_box::DbbState;
 use common::election::{Candidate, Election, ElectionStatus};
 use votesecure::{
     auth_service::{AuthServiceMessage, AuthServiceReportMsg, TokenReturnMsg},
@@ -31,9 +32,8 @@ use votesecure::{
     participants::election_admin_server::{
         sub_actors::voter_authentication::{VoterAuthenticationInput, VoterAuthenticationOutput},
         top_level_actor::{
-            ActorInput as EasInput, Command as EasCommand,
-            SubprotocolInput as EasSubprotocolInput, SubprotocolOutput as EasSubprotocolOutput,
-            TopLevelActor as EasActor,
+            ActorInput as EasInput, Command as EasCommand, SubprotocolInput as EasSubprotocolInput,
+            SubprotocolOutput as EasSubprotocolOutput, TopLevelActor as EasActor,
         },
     },
 };
@@ -44,9 +44,8 @@ use votesecure::{
 
 struct EasInner {
     actor: EasActor,
-    as_base_url: String,
-    dbb_base_url: String,
-    http: reqwest::Client,
+    as_state: AsState,
+    dbb_state: DbbState,
     election_hash: ElectionHash,
     eas_verifying_key: VerifyingKey,
     dbb_verifying_key: VerifyingKey,
@@ -82,39 +81,6 @@ struct AuthFinishResponse {
     confirm_authorization: String, // base64 ConfirmAuthorizationMsg
 }
 
-// DTOs for inter-service calls to the AS
-#[derive(Serialize)]
-struct InitAuthDto {
-    project_id: String,
-    api_key: String,
-}
-
-#[derive(Deserialize)]
-struct TokenReturnDto {
-    token: String,
-    session_id: String,
-}
-
-#[derive(Serialize)]
-struct AuthQueryDto {
-    session_id: String,
-    api_key: String,
-}
-
-#[derive(Deserialize)]
-struct AuthReportDto {
-    token: String,
-    session_id: String,
-    biographical_info: Option<String>,
-    authenticated: bool,
-}
-
-// DTO for sending AuthVoterMsg to the DBB
-#[derive(Serialize)]
-struct AuthVoterDto {
-    message: String, // base64 AuthVoterMsg
-}
-
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
@@ -127,8 +93,12 @@ fn decode<T: VDeserializable>(s: &str) -> Result<T, (StatusCode, String)> {
     let bytes = B64
         .decode(s)
         .map_err(|e| (StatusCode::BAD_REQUEST, format!("base64 decode: {e}")))?;
-    T::deser(&bytes)
-        .map_err(|e| (StatusCode::BAD_REQUEST, format!("message deserialize: {e:?}")))
+    T::deser(&bytes).map_err(|e| {
+        (
+            StatusCode::BAD_REQUEST,
+            format!("message deserialize: {e:?}"),
+        )
+    })
 }
 
 fn internal(msg: impl ToString) -> (StatusCode, String) {
@@ -177,8 +147,8 @@ async fn auth_request(
 ) -> Result<Json<AuthRequestResponse>, (StatusCode, String)> {
     let auth_req = decode(&body.message)?;
 
-    // Lock: start voter authentication, get InitAuthReq to send to AS
-    let (init_req, auth_req_id, as_url, http) = {
+    // Lock: start voter authentication, verify we get the expected InitAuthReq output.
+    let (auth_req_id, as_state) = {
         let mut inner = state.0.lock().await;
         let output = inner
             .actor
@@ -190,43 +160,27 @@ async fn auth_request(
         let EasSubprotocolOutput::VoterAuthentication(va_out, id) = output else {
             return Err(internal("unexpected EAS output after AuthReq"));
         };
-        let VoterAuthenticationOutput::AuthServiceMessage(AuthServiceMessage::InitAuthReq(req)) =
+        let VoterAuthenticationOutput::AuthServiceMessage(AuthServiceMessage::InitAuthReq(_)) =
             va_out
         else {
             return Err(internal("expected InitAuthReq from EAS"));
         };
-        (req, id, inner.as_base_url.clone(), inner.http.clone())
+        (id, inner.as_state.clone())
     }; // lock released
 
-    // No lock: call AS
-    let token_dto: TokenReturnDto = http
-        .post(format!("{as_url}/init-auth"))
-        .json(&InitAuthDto {
-            project_id: init_req.project_id,
-            api_key: init_req.api_key,
-        })
-        .send()
-        .await
-        .map_err(internal)?
-        .json()
-        .await
-        .map_err(internal)?;
+    // No lock: call AS in-memory (project_id / api_key are ignored by the mock).
+    let token_return: TokenReturnMsg = as_state.create_session();
 
-    let token_return = TokenReturnMsg {
-        token: token_dto.token,
-        session_id: token_dto.session_id,
-    };
-
-    // Lock: feed TokenReturn, get HandToken messages
+    // Lock: feed TokenReturn, get HandToken.
     let hand_token = {
         let mut inner = state.0.lock().await;
         let output = inner
             .actor
             .process_input(EasInput::SubprotocolInput(
                 EasSubprotocolInput::VoterAuthentication(
-                    VoterAuthenticationInput::AuthServiceMessage(
-                        AuthServiceMessage::TokenReturn(token_return),
-                    ),
+                    VoterAuthenticationInput::AuthServiceMessage(AuthServiceMessage::TokenReturn(
+                        token_return,
+                    )),
                 ),
                 auth_req_id,
             ))
@@ -265,17 +219,15 @@ async fn auth_finish(
 ) -> Result<Json<AuthFinishResponse>, (StatusCode, String)> {
     let auth_finish_msg = decode(&body.message)?;
 
-    // Lock: feed AuthFinish, get AuthServiceQuery
-    let (query, auth_req_id, as_url, http) = {
+    // Lock: feed AuthFinish, get AuthServiceQuery.
+    let (query, auth_req_id, as_state) = {
         let mut inner = state.0.lock().await;
         let output = inner
             .actor
             .process_input(EasInput::SubprotocolInput(
-                EasSubprotocolInput::VoterAuthentication(
-                    VoterAuthenticationInput::NetworkMessage(ProtocolMessage::AuthFinish(
-                        auth_finish_msg,
-                    )),
-                ),
+                EasSubprotocolInput::VoterAuthentication(VoterAuthenticationInput::NetworkMessage(
+                    ProtocolMessage::AuthFinish(auth_finish_msg),
+                )),
                 body.auth_req_id,
             ))
             .map_err(internal)?;
@@ -283,44 +235,27 @@ async fn auth_finish(
         let EasSubprotocolOutput::VoterAuthentication(va_out, id) = output else {
             return Err(internal("unexpected EAS output after AuthFinish"));
         };
-        let VoterAuthenticationOutput::AuthServiceMessage(AuthServiceMessage::AuthServiceQuery(
-            q,
-        )) = va_out
+        let VoterAuthenticationOutput::AuthServiceMessage(AuthServiceMessage::AuthServiceQuery(q)) =
+            va_out
         else {
             return Err(internal("expected AuthServiceQuery from EAS"));
         };
-        (q, id, inner.as_base_url.clone(), inner.http.clone())
+        (q, id, inner.as_state.clone())
     }; // lock released
 
-    // No lock: query AS for auth result
-    let report_dto: AuthReportDto = http
-        .post(format!("{as_url}/query"))
-        .json(&AuthQueryDto {
-            session_id: query.session_id,
-            api_key: query.api_key,
-        })
-        .send()
-        .await
-        .map_err(internal)?
-        .json()
-        .await
-        .map_err(internal)?;
+    // No lock: query AS in-memory.
+    let report: AuthServiceReportMsg = as_state
+        .query_session(&query.session_id)
+        .ok_or_else(|| internal("session not found in AS"))?;
 
-    let voter_pseudonym = report_dto
+    let voter_pseudonym = report
         .biographical_info
         .clone()
         .unwrap_or_else(|| "unknown_voter".to_string());
 
-    let report = AuthServiceReportMsg {
-        token: report_dto.token,
-        session_id: report_dto.session_id,
-        biographical_info: report_dto.biographical_info,
-        authenticated: report_dto.authenticated,
-    };
-
     // Lock: feed AuthServiceReport → CheckBiographicalInfo,
-    //       then auto-approve → [AuthVoter, ConfirmAuthorization]
-    let (auth_voter, confirm_auth, dbb_url, http) = {
+    //       then auto-approve → [AuthVoter, ConfirmAuthorization].
+    let (auth_voter_pm, confirm_auth, dbb_state) = {
         let mut inner = state.0.lock().await;
 
         let output = inner
@@ -343,7 +278,7 @@ async fn auth_finish(
             return Err(internal("expected CheckBiographicalInfo from EAS"));
         };
 
-        // For the demo, always approve with ballot_style = 1
+        // For the demo, always approve with ballot_style = 1.
         let output = inner
             .actor
             .process_input(EasInput::SubprotocolInput(
@@ -367,31 +302,26 @@ async fn auth_finish(
             ));
         };
 
-        let mut auth_voter = None;
+        let mut auth_voter_pm: Option<ProtocolMessage> = None;
         let mut confirm_auth = None;
         for msg in msgs {
             match msg {
-                ProtocolMessage::AuthVoter(m) => auth_voter = Some(m),
+                pm @ ProtocolMessage::AuthVoter(_) => auth_voter_pm = Some(pm),
                 ProtocolMessage::ConfirmAuthorization(m) => confirm_auth = Some(m),
                 _ => {}
             }
         }
 
         (
-            auth_voter.ok_or_else(|| internal("AuthVoter missing"))?,
+            auth_voter_pm.ok_or_else(|| internal("AuthVoter missing"))?,
             confirm_auth.ok_or_else(|| internal("ConfirmAuthorization missing"))?,
-            inner.dbb_base_url.clone(),
-            inner.http.clone(),
+            inner.dbb_state.clone(),
         )
     }; // lock released
 
-    // No lock: send AuthVoter to DBB
-    http.post(format!("{dbb_url}/eas/auth-voter"))
-        .json(&AuthVoterDto {
-            message: encode(&auth_voter),
-        })
-        .send()
-        .await
+    // No lock: register voter with DBB in-memory.
+    dbb_state
+        .process_eas_auth_voter(auth_voter_pm)
         .map_err(internal)?;
 
     Ok(Json(AuthFinishResponse {
@@ -400,19 +330,18 @@ async fn auth_finish(
 }
 
 // ---------------------------------------------------------------------------
-// Service entry point
+// Router
 // ---------------------------------------------------------------------------
 
-pub async fn serve(
+pub fn router(
     election_hash: ElectionHash,
     eas_signing_key: SigningKey,
     eas_verifying_key: VerifyingKey,
     dbb_verifying_key: VerifyingKey,
     election_public_key: ElectionKey,
-    as_base_url: String,
-    dbb_base_url: String,
-    port: u16,
-) {
+    as_state: AsState,
+    dbb_state: DbbState,
+) -> Router {
     let actor = EasActor::new(
         election_hash,
         eas_signing_key,
@@ -423,26 +352,17 @@ pub async fn serve(
 
     let state = EasState(Arc::new(Mutex::new(EasInner {
         actor,
-        as_base_url,
-        dbb_base_url,
-        http: reqwest::Client::new(),
+        as_state,
+        dbb_state,
         election_hash,
         eas_verifying_key,
         dbb_verifying_key,
         election_public_key,
     })));
 
-    let app = Router::new()
-        .route("/health", get(|| async { "ok" }))
+    Router::new()
         .route("/election", get(get_election))
         .route("/auth/request", post(auth_request))
         .route("/auth/finish", post(auth_finish))
         .with_state(state)
-        .layer(CorsLayer::permissive());
-
-    let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{port}"))
-        .await
-        .unwrap();
-    tracing::info!("EAS listening on :{port}");
-    axum::serve(listener, app).await.unwrap();
 }

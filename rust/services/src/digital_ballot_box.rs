@@ -10,13 +10,8 @@
 //!   POST /eas/auth-voter          – EAS registers a voter authorization
 //!   GET  /bulletin/:tracker       – Fetch a bulletin by its tracker hash
 //!
-//! Ballot checking uses a simple pending-message pattern: after processing a
-//! CheckReq the DBB notifies the VA by storing a FwdCheckReq in a map keyed
-//! by the VA's connection_id; the VA polls GET /va/pending to retrieve it.
-//!
-//! The SharedBulletinBoard wraps InMemoryBulletinBoard in an Arc<Mutex<>> so
-//! the actor holds one half and the HTTP handlers hold the other, enabling the
-//! GET /bulletin endpoint without relying on the test-only accessor.
+//! `DbbState` is public so the EAS can hold a clone and call
+//! `process_eas_auth_voter` directly without going through HTTP.
 
 use axum::{
     Json, Router,
@@ -31,7 +26,6 @@ use std::{
     fmt,
     sync::{Arc, Mutex},
 };
-use tower_http::cors::CorsLayer;
 
 use votesecure::{
     bulletins::Bulletin,
@@ -46,9 +40,6 @@ use votesecure::{
 
 // ---------------------------------------------------------------------------
 // Shared bulletin board
-//
-// The actor owns a SharedBulletinBoard; the HTTP handlers independently hold
-// the same Arc so they can serve GET /bulletin without a test-only backdoor.
 // ---------------------------------------------------------------------------
 
 #[derive(Clone)]
@@ -63,9 +54,6 @@ impl SharedBulletinBoard {
         }
     }
 
-    /// Returns `(type_tag, serialized_bytes)` for the requested bulletin.
-    /// `Bulletin` is an enum whose variants each implement `VSerializable`
-    /// independently; we match here to dispatch to the right impl.
     fn get_bulletin_tagged(&self, tracker: &BallotTracker) -> Option<(&'static str, Vec<u8>)> {
         self.inner
             .lock()
@@ -140,7 +128,52 @@ struct DbbInner {
 }
 
 #[derive(Clone)]
-struct DbbState(Arc<Mutex<DbbInner>>);
+pub struct DbbState(Arc<Mutex<DbbInner>>);
+
+impl DbbState {
+    pub fn new(
+        election_hash: ElectionHash,
+        dbb_signing_key: SigningKey,
+        dbb_verifying_key: VerifyingKey,
+        eas_verifying_key: VerifyingKey,
+        election_public_key: ElectionKey,
+    ) -> Self {
+        let bulletin_board = SharedBulletinBoard::new();
+        let actor = DigitalBallotBoxActor::new(
+            InMemoryStorage::new(),
+            bulletin_board.clone(),
+            election_hash,
+            dbb_signing_key,
+            dbb_verifying_key,
+            eas_verifying_key,
+            election_public_key,
+        );
+        DbbState(Arc::new(Mutex::new(DbbInner {
+            actor,
+            bulletin_board,
+            next_connection_id: 1,
+            pending_va_checks: HashMap::new(),
+            pending_bca_results: HashMap::new(),
+            tracker_to_conn: HashMap::new(),
+        })))
+    }
+
+    /// Register a voter authorization sent by the EAS. Called directly
+    /// (in-memory) instead of over HTTP when all services run in the same
+    /// process.
+    pub fn process_eas_auth_voter(&self, message: ProtocolMessage) -> Result<(), String> {
+        match message {
+            ProtocolMessage::AuthVoter(msg) => {
+                let mut inner = self.0.lock().unwrap();
+                inner
+                    .actor
+                    .process_input(ActorInput::EASMessage(EASMessage { message: msg }))
+                    .map(|_| ())
+            }
+            _ => Err("expected AuthVoter protocol message".to_string()),
+        }
+    }
+}
 
 // ---------------------------------------------------------------------------
 // Wire types
@@ -153,8 +186,6 @@ struct BinaryBody {
 
 #[derive(Serialize)]
 struct SubmitResponse {
-    /// Stable connection ID for this voter – must be sent as X-Connection-Id
-    /// in future /cast and /va/* calls.
     connection_id: u64,
     tracker: String,
     tracker_message: String, // base64 TrackerMsg
@@ -162,13 +193,11 @@ struct SubmitResponse {
 
 #[derive(Serialize)]
 struct CheckInitResponse {
-    /// BCA should poll GET /check/{session_id}/result with this id.
     session_id: u64,
 }
 
 #[derive(Serialize)]
 struct PendingCheckResponse {
-    /// The BCA's session_id; the VA must send this to POST /va/randomizer/:session_id
     session_id: u64,
     message: String, // base64 FwdCheckReqMsg
 }
@@ -203,8 +232,6 @@ fn connection_id_from_headers(headers: &HeaderMap) -> Option<u64> {
 // Handlers
 // ---------------------------------------------------------------------------
 
-/// VA submits an encrypted ballot.  Returns the connection_id (to be used in
-/// future requests) and the ballot tracker.
 async fn submit(
     State(state): State<DbbState>,
     headers: HeaderMap,
@@ -245,7 +272,6 @@ async fn submit(
     }))
 }
 
-/// VA casts (finalises) their ballot.
 async fn cast(
     State(state): State<DbbState>,
     headers: HeaderMap,
@@ -278,9 +304,6 @@ async fn cast(
     Ok(Json(serde_json::json!({ "cast_conf": encode(&cast_conf) })))
 }
 
-/// BCA initiates a ballot check.  The DBB needs to involve the original VA, so
-/// it looks up the VA's connection_id from the tracker, stores a pending
-/// FwdCheckReq for the VA to poll, and returns the BCA session_id.
 async fn check(
     State(state): State<DbbState>,
     Json(body): Json<BinaryBody>,
@@ -319,7 +342,6 @@ async fn check(
             )
         })?;
 
-    // Tell the DBB actor which VA connection maps to this checking session
     let output2 = inner
         .actor
         .process_input(ActorInput::Command(Command::ProvideVAConnection {
@@ -337,7 +359,6 @@ async fn check(
         return Err(internal("expected FwdCheckReq from DBB"));
     };
 
-    // Store pending check for the VA to pick up via GET /va/pending
     inner
         .pending_va_checks
         .insert(va_connection_id, (bca_session_id, encode(&fwd_check)));
@@ -347,7 +368,6 @@ async fn check(
     }))
 }
 
-/// BCA polls here until the VA has responded and the FwdRandomizer is ready.
 async fn check_result(
     State(state): State<DbbState>,
     Path(session_id): Path<u64>,
@@ -359,7 +379,6 @@ async fn check_result(
     }
 }
 
-/// VA polls here to learn whether a BCA has requested a check on their ballot.
 async fn va_pending(
     State(state): State<DbbState>,
     headers: HeaderMap,
@@ -381,8 +400,6 @@ async fn va_pending(
     }
 }
 
-/// VA approves the check and sends their randomizer.  The DBB forwards it to
-/// the BCA's checking session and stores the FwdRandomizer for polling.
 async fn va_randomizer(
     State(state): State<DbbState>,
     headers: HeaderMap,
@@ -399,15 +416,12 @@ async fn va_randomizer(
 
     let mut inner = state.0.lock().unwrap();
 
-    // Consume the pending check for this VA
     inner.pending_va_checks.remove(&va_connection_id);
 
-    // Feed the Randomizer using the BCA's session_id as the connection_id so
-    // the DBB routes it to the right checking session
     let output = inner
         .actor
         .process_input(ActorInput::IncomingMessage(DBBIncomingMessage {
-            connection_id: session_id, // this is the bca_session_id
+            connection_id: session_id,
             message: ProtocolMessage::Randomizer(msg),
         }))
         .map_err(internal)?;
@@ -419,7 +433,6 @@ async fn va_randomizer(
         return Err(internal("expected FwdRandomizer from DBB"));
     };
 
-    // Store for BCA to pick up via GET /check/:session_id/result
     inner
         .pending_bca_results
         .insert(session_id, encode(&fwd_rand));
@@ -427,7 +440,6 @@ async fn va_randomizer(
     Ok(StatusCode::OK)
 }
 
-/// EAS notifies the DBB that a voter has been authorised.
 async fn eas_auth_voter(
     State(state): State<DbbState>,
     Json(body): Json<BinaryBody>,
@@ -441,8 +453,6 @@ async fn eas_auth_voter(
     Ok(StatusCode::OK)
 }
 
-/// Fetch a bulletin by its tracker (used by the VA's WASM module after submission
-/// and by the BCA before initiating a check).
 async fn get_bulletin(
     State(state): State<DbbState>,
     Path(tracker): Path<String>,
@@ -460,54 +470,18 @@ async fn get_bulletin(
 }
 
 // ---------------------------------------------------------------------------
-// Service entry point
+// Router
 // ---------------------------------------------------------------------------
 
-pub async fn serve(
-    election_hash: ElectionHash,
-    dbb_signing_key: SigningKey,
-    dbb_verifying_key: VerifyingKey,
-    eas_verifying_key: VerifyingKey,
-    election_public_key: ElectionKey,
-    port: u16,
-) {
-    let bulletin_board = SharedBulletinBoard::new();
-
-    let actor = DigitalBallotBoxActor::new(
-        InMemoryStorage::new(),
-        bulletin_board.clone(),
-        election_hash,
-        dbb_signing_key,
-        dbb_verifying_key,
-        eas_verifying_key,
-        election_public_key,
-    );
-
-    let state = DbbState(Arc::new(Mutex::new(DbbInner {
-        actor,
-        bulletin_board,
-        next_connection_id: 1,
-        pending_va_checks: HashMap::new(),
-        pending_bca_results: HashMap::new(),
-        tracker_to_conn: HashMap::new(),
-    })));
-
-    let app = Router::new()
-        .route("/health", get(|| async { "ok" }))
+pub fn router(state: DbbState) -> Router {
+    Router::new()
         .route("/submit", post(submit))
         .route("/cast", post(cast))
         .route("/check", post(check))
-        .route("/check/:session_id/result", get(check_result))
+        .route("/check/{session_id}/result", get(check_result))
         .route("/va/pending", get(va_pending))
-        .route("/va/randomizer/:session_id", post(va_randomizer))
+        .route("/va/randomizer/{session_id}", post(va_randomizer))
         .route("/eas/auth-voter", post(eas_auth_voter))
-        .route("/bulletin/:tracker", get(get_bulletin))
+        .route("/bulletin/{tracker}", get(get_bulletin))
         .with_state(state)
-        .layer(CorsLayer::permissive());
-
-    let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{port}"))
-        .await
-        .unwrap();
-    tracing::info!("DBB listening on :{port}");
-    axum::serve(listener, app).await.unwrap();
 }
