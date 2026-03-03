@@ -36,6 +36,16 @@ export function SiteNav() {
 					>
 						Election
 					</NavLink>
+					<NavLink
+						to="/ballot-check"
+						className={({ isActive }) =>
+							isActive
+								? "text-amber-600 font-medium"
+								: "text-slate-500 hover:text-amber-600 transition-colors"
+						}
+					>
+						Ballot Check
+					</NavLink>
 				</div>
 			</div>
 		</nav>

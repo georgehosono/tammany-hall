@@ -1,4 +1,4 @@
-import { CheckCircle, ClipboardCopy, Send } from "lucide-react";
+import { ClipboardCopy, Clock, Send } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import type { Election, VotingApplication } from "votesecure-js";
@@ -94,26 +94,36 @@ export default function ElectionPage() {
 				<div className="w-full max-w-2xl">
 					<header className="mb-8 text-center">
 						<div className="flex justify-center mb-4">
-							<CheckCircle className="w-16 h-16 text-green-500" />
+							<div className="p-3 bg-amber-100 dark:bg-amber-900/30 rounded-full">
+								<Clock className="w-10 h-10 text-amber-600 dark:text-amber-400" />
+							</div>
 						</div>
 						<h1 className="text-4xl font-bold text-slate-900 dark:text-slate-50 mb-2">
-							Ballot Submitted
+							Action Required
 						</h1>
 						<p className="text-slate-600 dark:text-slate-400">
-							Your vote has been recorded on the digital ballot box. It has{" "}
-							<em>not</em> been cast yet.
+							Your ballot has been submitted but{" "}
+							<strong className="text-slate-800 dark:text-slate-200">
+								has not been cast yet
+							</strong>
+							. You must complete ballot checking before your vote is finalised.
 						</p>
 					</header>
 
-					<Card>
-						<CardHeader>
+					<Card className="border-amber-300 dark:border-amber-700">
+						<CardHeader className="border-b border-amber-100 dark:border-amber-900/50">
+							<div className="flex items-center gap-2 mb-1">
+								<span className="text-xs font-semibold uppercase tracking-widest text-amber-600 dark:text-amber-400">
+									Step 1 of 2 complete
+								</span>
+							</div>
 							<CardTitle>Your Ballot Tracker</CardTitle>
 							<CardDescription>
-								Save this tracker — you can use it to verify your ballot was
-								counted correctly without revealing how you voted.
+								Copy this tracker and use it in the Ballot Checking Application
+								to verify and finalise your vote.
 							</CardDescription>
 						</CardHeader>
-						<CardContent>
+						<CardContent className="pt-4">
 							<div className="flex items-center gap-2 p-3 bg-slate-100 dark:bg-slate-800 rounded-lg font-mono text-sm break-all">
 								<span className="flex-1 text-slate-900 dark:text-slate-100">
 									{ballotTracker}
@@ -134,8 +144,8 @@ export default function ElectionPage() {
 							)}
 						</CardContent>
 						<CardFooter>
-							<Button className="w-full h-12 text-base font-semibold">
-								Begin Ballot Checking
+							<Button className="w-full h-12 text-base font-semibold bg-amber-600 hover:bg-amber-700 dark:bg-amber-500 dark:hover:bg-amber-600 text-white">
+								Continue to Ballot Checking →
 							</Button>
 						</CardFooter>
 					</Card>
