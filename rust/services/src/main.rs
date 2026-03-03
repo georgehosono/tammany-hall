@@ -1,71 +1,77 @@
+mod authentication_service;
+mod digital_ballot_box;
 mod election_authority;
 
-use common::election;
-
-use axum::{Json, Router, routing::get};
-use election::{Candidate, Election, ElectionStatus};
-use tower_http::cors::CorsLayer;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
-use votesecure::cryptography::{Context, CryptographyContext};
-use votesecure::cryptography::{Digest, generate_election_keypair};
+use votesecure::{
+    cryptography::{Context, CryptographyContext, SigningKey, generate_election_keypair},
+    elections::string_to_election_hash,
+};
+
+const MANIFEST: &str = "general-2026";
 
 #[tokio::main]
 async fn main() {
     tracing_subscriber::registry()
         .with(tracing_subscriber::EnvFilter::new(
-            std::env::var("RUST_LOG").unwrap_or_else(|_| "server=debug".into()),
+            std::env::var("RUST_LOG")
+                .unwrap_or_else(|_| "services=debug,tower_http=debug".into()),
         ))
         .with(tracing_subscriber::fmt::layer())
         .init();
 
-    let app = Router::new()
-        .route("/health", get(|| async { "ok" }))
-        .route("/election", get(get_election))
-        .layer(CorsLayer::permissive());
+    // --- Generate shared election keys ---
+    let election_hash = string_to_election_hash(MANIFEST);
+    let election_keypair = generate_election_keypair(MANIFEST.as_bytes())
+        .expect("failed to generate election keypair");
+    let election_public_key = election_keypair.pkey;
 
-    let _app2 = election_authority::router();
+    let mut rng = CryptographyContext::get_rng();
+    let eas_signing_key = SigningKey::generate(&mut rng);
+    let eas_verifying_key = eas_signing_key.verifying_key();
+    let dbb_signing_key = SigningKey::generate(&mut rng);
+    let dbb_verifying_key = dbb_signing_key.verifying_key();
 
-    let port = std::env::var("PORT").unwrap_or_else(|_| "3001".into());
-    let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{port}"))
-        .await
-        .unwrap();
-    tracing::info!("listening on {}", listener.local_addr().unwrap());
-    axum::serve(listener, app).await.unwrap();
-}
+    // --- Service URLs (override via env for multi-host deployments) ---
+    let as_url = std::env::var("AS_URL").unwrap_or_else(|_| "http://localhost:3002".into());
+    let dbb_url = std::env::var("DBB_URL").unwrap_or_else(|_| "http://localhost:3003".into());
 
-async fn get_election() -> Json<Election> {
-    let mut hasher = CryptographyContext::get_hasher();
-    hasher.update("election!");
-    let election_hash = hasher.finalize();
-    let eas_verifying_key = CryptographyContext::gen_signing_key().verifying_key();
-    let dbb_verifying_key = CryptographyContext::gen_signing_key().verifying_key();
-    let election_public_key = generate_election_keypair(b"election!").unwrap().pkey;
+    let eas_port: u16 = std::env::var("EAS_PORT")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(3001);
+    let as_port: u16 = std::env::var("AS_PORT")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(3002);
+    let dbb_port: u16 = std::env::var("DBB_PORT")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(3003);
 
-    Json(Election {
-        id: "general-2026".into(),
-        title: "General Election 2026".into(),
-        description: "Annual research mock election for testing security protocols.".into(),
-        status: ElectionStatus::Active,
-        candidates: vec![
-            Candidate {
-                id: "alpha".into(),
-                name: "Candidate Alpha".into(),
-                description: "Platform focuses on digital infrastructure.".into(),
-            },
-            Candidate {
-                id: "beta".into(),
-                name: "Candidate Beta".into(),
-                description: "Platform focuses on privacy and civil liberties.".into(),
-            },
-            Candidate {
-                id: "gamma".into(),
-                name: "Candidate Gamma".into(),
-                description: "Platform focuses on electoral transparency.".into(),
-            },
-        ],
+    tracing::info!("Starting EAS on :{eas_port}, AS on :{as_port}, DBB on :{dbb_port}");
+
+    let eas = tokio::spawn(election_authority::serve(
         election_hash,
+        eas_signing_key,
         eas_verifying_key,
         dbb_verifying_key,
+        election_public_key.clone(),
+        as_url,
+        dbb_url,
+        eas_port,
+    ));
+
+    let auth_svc = tokio::spawn(authentication_service::serve(as_port));
+
+    let dbb = tokio::spawn(digital_ballot_box::serve(
+        election_hash,
+        dbb_signing_key,
+        dbb_verifying_key,
+        eas_verifying_key,
         election_public_key,
-    })
+        dbb_port,
+    ));
+
+    let _ = tokio::join!(eas, auth_svc, dbb);
 }
