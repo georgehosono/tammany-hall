@@ -5,10 +5,12 @@ use tracing::{error, info};
 use votesecure::{
     ActorInput as VAInput, AuthenticationInput, Ballot, Command, SubprotocolInput,
     SubprotocolOutput, TopLevelActor,
+    bulletins::Bulletin,
     cryptography::VSerializable,
     messages::ProtocolMessage,
     participants::voting_application::sub_actors::{
         authentication::AuthenticationOutput,
+        checking::{BallotCheckOutcome, CheckingInput, CheckingOutput},
         submission::{SubmissionInput, SubmissionOutput},
     },
 };
@@ -16,7 +18,7 @@ use wasm_bindgen::prelude::*;
 
 use common::messages::{
     AuthFinishBody, AuthFinishResponse, AuthRequestBody, AuthRequestResponse, BinaryBody,
-    SubmitResponse, deser_b64,
+    BulletinResponse, PendingCheckResponse, SubmitResponse, deser_b64,
 };
 
 // ---------------------------------------------------------------------------
@@ -51,6 +53,8 @@ impl VotingApplicationBuilder {
         let va = VotingApplication {
             services_url,
             ballot_tracker: None,
+            connection_id: None,
+            pending_check_session_id: None,
             va: TopLevelActor::new(
                 election.election_hash,
                 election.eas_verifying_key,
@@ -72,6 +76,10 @@ pub struct VotingApplication {
     services_url: String,
     election: Election,
     ballot_tracker: Option<String>,
+    /// Connection ID assigned by the DBB on submit; required for VA polling.
+    connection_id: Option<u64>,
+    /// Session ID of an in-progress ballot check, set by `poll_check_request`.
+    pending_check_session_id: Option<u64>,
     // The wrapped voting application
     va: TopLevelActor,
 }
@@ -189,9 +197,11 @@ impl VotingApplication {
 
         // TODO
         let b = Ballot {
-            ballot_style: 0,
+            ballot_style: 1,
             rank: 0,
         };
+
+        info!("VA: {:#?}", self.va);
 
         // Sign ballot (yes this is the only way)
         let signed_ballot = match self
@@ -207,6 +217,9 @@ impl VotingApplication {
                 return Err(JsError::new("invalid protocol output"));
             }
         };
+
+        let ballot_style = signed_ballot.data.ballot_style;
+        info!("ballot style: {ballot_style}");
 
         // Step 1: submit signed ballot → get tracker + connection_id
         let submit_resp: SubmitResponse =
@@ -241,8 +254,155 @@ impl VotingApplication {
 
         info!("submitted ballot and got tracker: {tracker}");
 
+        // Step 3: fetch the BallotSubmission bulletin and feed it back to the VA
+        let bulletin_resp: BulletinResponse = http::Request::get(&format!(
+            "{}/ballotbox/bulletin/{tracker}",
+            &self.services_url
+        ))
+        .send()
+        .await?
+        .json()
+        .await?;
+        let bulletin: Bulletin = bulletin_resp.try_into()?;
+
+        match self
+            .va
+            .process_input(VAInput::SubprotocolInput(SubprotocolInput::Submission(
+                SubmissionInput::PBBData(bulletin),
+            ))) {
+            Ok(SubprotocolOutput::Submission(SubmissionOutput::Success(success))) => {
+                info!("ballot submission verified, tracker: {}", success.tracker);
+            }
+            Ok(x) => {
+                error!("unexpected VA output after PBBData: {x:#?}");
+                return Err(JsError::new("unexpected VA output after PBBData"));
+            }
+            Err(e) => return Err(JsError::new(&e)),
+        }
+
+        // Step 4: put the VA in ballot-check listening mode
+        match self
+            .va
+            .process_input(VAInput::Command(Command::StartBallotCheck))
+        {
+            Ok(SubprotocolOutput::Checking(CheckingOutput::Listening)) => {
+                info!("VA now listening for ballot check requests");
+            }
+            Ok(x) => {
+                error!("unexpected VA output after StartBallotCheck: {x:#?}");
+                return Err(JsError::new("unexpected VA output after StartBallotCheck"));
+            }
+            Err(e) => return Err(JsError::new(&e)),
+        }
+
+        self.connection_id = Some(submit_resp.connection_id);
         self.ballot_tracker = Some(tracker);
 
+        Ok(())
+    }
+
+    /// Poll once for a pending ballot-check request from the BCA.
+    ///
+    /// Returns the `InteractionRequired` prompt string if a request arrived,
+    /// or `None` if nothing is pending. After this returns `Some(msg)`, the UI
+    /// should display `msg` and call `approve_check_request(true/false)`.
+    #[wasm_bindgen]
+    pub async fn poll_check_request(&mut self) -> Result<Option<String>, JsError> {
+        let connection_id = self
+            .connection_id
+            .ok_or(JsError::new("ballot not yet submitted"))?;
+
+        let resp = http::Request::get(&format!("{}/ballotbox/va/pending", &self.services_url))
+            .header("X-Connection-Id", &connection_id.to_string())
+            .send()
+            .await?;
+
+        if resp.status() != 200 {
+            return Ok(None);
+        }
+
+        let pending: PendingCheckResponse = resp.json().await?;
+        let fwd_check_req = deser_b64(&pending.message)?;
+
+        // Feed FwdCheckReq into the VA → InteractionRequired
+        let prompt =
+            match self
+                .va
+                .process_input(VAInput::SubprotocolInput(SubprotocolInput::Checking(
+                    CheckingInput::NetworkMessage(ProtocolMessage::FwdCheckReq(fwd_check_req)),
+                ))) {
+                Ok(SubprotocolOutput::Checking(CheckingOutput::InteractionRequired(msg))) => msg,
+                Ok(x) => {
+                    error!("unexpected VA output after FwdCheckReq: {x:#?}");
+                    return Err(JsError::new("unexpected VA output after FwdCheckReq"));
+                }
+                Err(e) => return Err(JsError::new(&e)),
+            };
+
+        self.pending_check_session_id = Some(pending.session_id);
+        info!(
+            "VA received ballot check request for session {}",
+            pending.session_id
+        );
+        Ok(Some(prompt))
+    }
+
+    /// Respond to the pending ballot-check request surfaced by `poll_check_request`.
+    ///
+    /// Pass `true` to approve (sends randomizer to DBB) or `false` to deny.
+    #[wasm_bindgen]
+    pub async fn approve_check_request(&mut self, approved: bool) -> Result<(), JsError> {
+        let connection_id = self
+            .connection_id
+            .ok_or(JsError::new("ballot not yet submitted"))?;
+        let session_id = self.pending_check_session_id.take().ok_or(JsError::new(
+            "no pending check request; call poll_check_request first",
+        ))?;
+
+        let output = self
+            .va
+            .process_input(VAInput::SubprotocolInput(SubprotocolInput::Checking(
+                CheckingInput::UserApproval(approved),
+            )))
+            .map_err(|e| JsError::new(&e))?;
+
+        let randomizer_msg = match output {
+            SubprotocolOutput::Checking(CheckingOutput::Success(
+                BallotCheckOutcome::RandomizersSent { randomizer_msg },
+            )) => randomizer_msg,
+            SubprotocolOutput::Checking(CheckingOutput::Success(
+                BallotCheckOutcome::RequestDenied,
+            )) => {
+                info!("VA denied ballot check request for session {session_id}");
+                return Ok(());
+            }
+            x => {
+                error!("unexpected VA output after UserApproval: {x:#?}");
+                return Err(JsError::new("unexpected VA output after UserApproval"));
+            }
+        };
+
+        let ProtocolMessage::Randomizer(randomizer) = randomizer_msg else {
+            return Err(JsError::new("expected Randomizer protocol message"));
+        };
+
+        info!(
+            "ny ciphertext: {:#?}",
+            randomizer.data.encrypted_randomizers.ciphertext
+        );
+
+        http::Request::post(&format!(
+            "{}/ballotbox/va/randomizer/{session_id}",
+            &self.services_url
+        ))
+        .header("X-Connection-Id", &connection_id.to_string())
+        .json(&BinaryBody {
+            message: B64.encode(randomizer.ser()),
+        })?
+        .send()
+        .await?;
+
+        info!("VA sent randomizer for session {session_id}");
         Ok(())
     }
 }

@@ -49,7 +49,7 @@ pub struct AuthFinishResponse {
 
 /// Generic wrapper for a base64-encoded binary protocol message.
 /// Used as the request body for all binary DBB endpoints.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Debug)]
 pub struct BinaryBody {
     pub message: String, // base64-encoded protocol message
 }
@@ -72,6 +72,19 @@ pub struct CheckInitResponse {
 pub struct PendingCheckResponse {
     pub session_id: u64,
     pub message: String, // base64 FwdCheckReqMsg
+}
+
+/// Polled by the BCA from GET /ballotbox/check/{session_id}/result.
+#[derive(Serialize, Deserialize)]
+pub struct CheckResultResponse {
+    pub fwd_randomizer: String, // base64 FwdRandomizerMsg
+}
+
+/// All bulletins for the voter associated with a given tracker.
+/// Returned from GET /ballotbox/bulletins-by-tracker/{tracker}.
+#[derive(Serialize, Deserialize)]
+pub struct BulletinsByTrackerResponse {
+    pub bulletins: Vec<BulletinResponse>,
 }
 
 #[derive(Serialize, Deserialize)]

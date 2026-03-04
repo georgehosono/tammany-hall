@@ -25,9 +25,11 @@ use std::{
     fmt,
     sync::{Arc, Mutex},
 };
+use tracing::info;
 
 use common::messages::{
-    BinaryBody, BulletinResponse, CheckInitResponse, PendingCheckResponse, SubmitResponse,
+    BinaryBody, BulletinResponse, BulletinsByTrackerResponse, CheckInitResponse,
+    PendingCheckResponse, SubmitResponse,
 };
 use votesecure::{
     bulletins::Bulletin,
@@ -113,6 +115,7 @@ impl BulletinBoard for SharedBulletinBoard {
 // State
 // ---------------------------------------------------------------------------
 
+#[derive(Debug)]
 struct DbbInner {
     actor: DigitalBallotBoxActor<InMemoryStorage, SharedBulletinBoard>,
     bulletin_board: SharedBulletinBoard,
@@ -125,7 +128,7 @@ struct DbbInner {
     tracker_to_conn: HashMap<String, u64>,
 }
 
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct DbbState(Arc<Mutex<DbbInner>>);
 
 impl DbbState {
@@ -208,7 +211,9 @@ async fn submit(
     headers: HeaderMap,
     Json(body): Json<BinaryBody>,
 ) -> Result<Json<SubmitResponse>, (StatusCode, String)> {
-    let msg = decode(&body.message)?;
+    let msg: votesecure::messages::SignedBallotMsg = decode(&body.message)?;
+
+    let ballot_style: u16 = msg.data.ballot_style;
 
     let mut inner = state.0.lock().unwrap();
 
@@ -438,6 +443,46 @@ async fn get_bulletin(
     }
 }
 
+/// Returns all bulletins for the voter who owns the given tracker.
+/// Looks up the voter pseudonym from the BallotSubmission bulletin, then
+/// fetches all bulletins for that pseudonym.
+async fn bulletins_by_tracker(
+    State(state): State<DbbState>,
+    Path(tracker): Path<String>,
+) -> Result<Json<BulletinsByTrackerResponse>, (StatusCode, String)> {
+    let inner = state.0.lock().unwrap();
+
+    let submission_bulletin = inner
+        .bulletin_board
+        .get_bulletin(&tracker)
+        .map_err(internal)?
+        .ok_or_else(|| {
+            (
+                StatusCode::NOT_FOUND,
+                format!("tracker {tracker} not found"),
+            )
+        })?;
+
+    let pseudonym = match &submission_bulletin {
+        Bulletin::BallotSubmission(b) => b.data.ballot.data.voter_pseudonym.clone(),
+        _ => {
+            return Err((
+                StatusCode::BAD_REQUEST,
+                "tracker does not point to a BallotSubmission".into(),
+            ));
+        }
+    };
+
+    let bulletins = inner
+        .bulletin_board
+        .get_bulletins_by_pseudonym(pseudonym)
+        .into_iter()
+        .map(BulletinResponse::from)
+        .collect();
+
+    Ok(Json(BulletinsByTrackerResponse { bulletins }))
+}
+
 // ---------------------------------------------------------------------------
 // Router
 // ---------------------------------------------------------------------------
@@ -452,5 +497,6 @@ pub fn router(state: DbbState) -> Router {
         .route("/va/randomizer/{session_id}", post(va_randomizer))
         .route("/eas/auth-voter", post(eas_auth_voter))
         .route("/bulletin/{tracker}", get(get_bulletin))
+        .route("/bulletins-by-tracker/{tracker}", get(bulletins_by_tracker))
         .with_state(state)
 }

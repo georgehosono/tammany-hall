@@ -3,6 +3,7 @@ mod digital_ballot_box;
 mod election_authority;
 
 use authentication_service::AsState;
+use axum::{extract::Request, middleware, response::Response};
 use digital_ballot_box::DbbState;
 use tower_http::cors::CorsLayer;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
@@ -13,12 +14,19 @@ use votesecure::{
 
 const MANIFEST: &str = "general-2026";
 
+async fn log_request(req: Request, next: middleware::Next) -> Response {
+    let method = req.method().clone();
+    let uri = req.uri().clone();
+    let response = next.run(req).await;
+    tracing::info!("{} {} → {}", method, uri, response.status());
+    response
+}
+
 #[tokio::main]
 async fn main() {
     tracing_subscriber::registry()
         .with(tracing_subscriber::EnvFilter::new(
-            std::env::var("RUST_LOG")
-                .unwrap_or_else(|_| "services=debug,tower_http=debug".into()),
+            std::env::var("RUST_LOG").unwrap_or_else(|_| "services=debug".into()),
         ))
         .with(tracing_subscriber::fmt::layer())
         .init();
@@ -66,6 +74,7 @@ async fn main() {
         )
         .nest("/ballotbox", digital_ballot_box::router(dbb_state))
         .nest("/authentication", authentication_service::router(as_state))
+        .layer(middleware::from_fn(log_request))
         .layer(CorsLayer::permissive());
 
     let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{port}"))

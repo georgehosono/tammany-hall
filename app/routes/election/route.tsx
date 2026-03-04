@@ -1,5 +1,12 @@
-import { ClipboardCopy, Clock, Send } from "lucide-react";
-import { useEffect, useState } from "react";
+import {
+	CheckCircle,
+	ClipboardCopy,
+	Clock,
+	Loader2,
+	Send,
+	XCircle,
+} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import type { Election, VotingApplication } from "votesecure-js";
 import { Button } from "~/components/ui/button";
@@ -41,6 +48,11 @@ export default function ElectionPage() {
 	const [votingApp, setVotingApp] = useState<VotingApplication | null>(null);
 	const [ballotTracker, setBallotTracker] = useState<string | null>(null);
 	const [copied, setCopied] = useState(false);
+	const [checkPrompt, setCheckPrompt] = useState<string | null>(null);
+	const [checkResponse, setCheckResponse] = useState<
+		"approved" | "denied" | null
+	>(null);
+	const pollingRef = useRef(false);
 
 	useEffect(() => {
 		(async () => {
@@ -58,6 +70,31 @@ export default function ElectionPage() {
 			setVotingApp(va);
 		})();
 	}, []);
+
+	// Once a ballot is submitted, poll the DBB for incoming ballot-check
+	// requests from the BCA. When one arrives, surface the approval prompt.
+	// The BCA runs on a separate device and communicates only via the server.
+	useEffect(() => {
+		if (!votingApp || !ballotTracker) return;
+		pollingRef.current = true;
+		(async () => {
+			while (pollingRef.current) {
+				try {
+					const prompt = await votingApp.poll_check_request();
+					if (prompt != null) {
+						setCheckPrompt(prompt);
+						return;
+					}
+				} catch {
+					// ignore transient errors, keep polling
+				}
+				await new Promise((r) => setTimeout(r, 2000));
+			}
+		})();
+		return () => {
+			pollingRef.current = false;
+		};
+	}, [votingApp, ballotTracker]);
 
 	const {
 		control,
@@ -88,6 +125,13 @@ export default function ElectionPage() {
 		setTimeout(() => setCopied(false), 2000);
 	};
 
+	const onApproveCheck = async (approved: boolean) => {
+		if (!votingApp) return;
+		await votingApp.approve_check_request(approved);
+		setCheckPrompt(null);
+		setCheckResponse(approved ? "approved" : "denied");
+	};
+
 	if (ballotTracker) {
 		return (
 			<main className="flex-1 bg-slate-50 dark:bg-slate-950 flex items-center justify-center px-6">
@@ -106,7 +150,8 @@ export default function ElectionPage() {
 							<strong className="text-slate-800 dark:text-slate-200">
 								has not been cast yet
 							</strong>
-							. You must complete ballot checking before your vote is finalised.
+							. Share your tracker with the ballot checker, then approve the
+							request that appears below.
 						</p>
 					</header>
 
@@ -119,8 +164,8 @@ export default function ElectionPage() {
 							</div>
 							<CardTitle>Your Ballot Tracker</CardTitle>
 							<CardDescription>
-								Copy this tracker and use it in the Ballot Checking Application
-								to verify and finalise your vote.
+								Share this tracker with your ballot checker. Keep this page open
+								— you will be asked to approve the check request below.
 							</CardDescription>
 						</CardHeader>
 						<CardContent className="pt-4">
@@ -143,11 +188,50 @@ export default function ElectionPage() {
 								</p>
 							)}
 						</CardContent>
-						<CardFooter>
-							<Button className="w-full h-12 text-base font-semibold bg-amber-600 hover:bg-amber-700 dark:bg-amber-500 dark:hover:bg-amber-600 text-white">
-								Continue to Ballot Checking →
-							</Button>
-						</CardFooter>
+						{checkPrompt && (
+							<div className="px-6 pb-4 space-y-3">
+								<div className="p-4 rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800">
+									<p className="text-xs font-semibold uppercase tracking-widest text-amber-600 dark:text-amber-400 mb-1">
+										Ballot Check Request
+									</p>
+									<p className="text-sm text-zinc-700 dark:text-zinc-300">
+										{checkPrompt}
+									</p>
+								</div>
+								<div className="flex gap-3">
+									<Button
+										onClick={() => onApproveCheck(true)}
+										className="flex-1 bg-amber-600 hover:bg-amber-700 dark:bg-amber-500 dark:hover:bg-amber-600 text-white"
+									>
+										<CheckCircle className="w-4 h-4 mr-2" />
+										Approve
+									</Button>
+									<Button
+										onClick={() => onApproveCheck(false)}
+										variant="outline"
+										className="flex-1"
+									>
+										<XCircle className="w-4 h-4 mr-2" />
+										Deny
+									</Button>
+								</div>
+							</div>
+						)}
+						{!checkPrompt && checkResponse == null && (
+							<div className="px-6 pb-6 flex items-center gap-2 text-sm text-zinc-500 dark:text-zinc-400">
+								<Loader2 className="w-4 h-4 animate-spin shrink-0" />
+								Waiting for ballot check request…
+							</div>
+						)}
+						{checkResponse != null && (
+							<CardFooter>
+								<p className="text-sm text-zinc-500 dark:text-zinc-400">
+									{checkResponse === "approved"
+										? "✓ Check request approved. The ballot checker can now verify your ballot."
+										: "✗ Check request denied."}
+								</p>
+							</CardFooter>
+						)}
 					</Card>
 				</div>
 			</main>
