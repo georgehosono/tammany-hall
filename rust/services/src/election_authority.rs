@@ -17,13 +17,13 @@ use axum::{
     routing::{get, post},
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD as B64};
-use serde::{Deserialize, Serialize};
 use std::{sync::Arc, time::Duration};
 use tokio::sync::Mutex;
 
 use crate::authentication_service::AsState;
 use crate::digital_ballot_box::DbbState;
 use common::election::{Candidate, Election, ElectionStatus};
+use common::messages::{AuthFinishBody, AuthFinishResponse, AuthRequestBody, AuthRequestResponse};
 use votesecure::{
     auth_service::{AuthServiceMessage, AuthServiceReportMsg, TokenReturnMsg},
     cryptography::{ElectionKey, SigningKey, VDeserializable, VSerializable, VerifyingKey},
@@ -54,32 +54,6 @@ struct EasInner {
 
 #[derive(Clone)]
 struct EasState(Arc<Mutex<EasInner>>);
-
-// ---------------------------------------------------------------------------
-// Wire types
-// ---------------------------------------------------------------------------
-
-#[derive(Deserialize)]
-struct AuthRequestBody {
-    message: String, // base64 AuthReqMsg
-}
-
-#[derive(Serialize)]
-struct AuthRequestResponse {
-    auth_req_id: u64,
-    hand_token: String, // base64 HandTokenMsg
-}
-
-#[derive(Deserialize)]
-struct AuthFinishBody {
-    auth_req_id: u64,
-    message: String, // base64 AuthFinishMsg
-}
-
-#[derive(Serialize)]
-struct AuthFinishResponse {
-    confirm_authorization: String, // base64 ConfirmAuthorizationMsg
-}
 
 // ---------------------------------------------------------------------------
 // Helpers

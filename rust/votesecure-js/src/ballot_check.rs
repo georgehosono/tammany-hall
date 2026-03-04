@@ -1,7 +1,14 @@
-use common::Election;
+use common::{Election, messages::BulletinResponse, messages::deser_b64};
 use gloo_net::http;
-use votesecure::participants::ballot_check_application::top_level_actor::{
-    ActorInput, Command, SubprotocolInput, TopLevelActor,
+use tracing::{error, info};
+use votesecure::{
+    bulletins::Bulletin,
+    participants::ballot_check_application::{
+        sub_actors::ballot_check::BallotCheckOutput,
+        top_level_actor::{
+            ActorInput, Command, SubprotocolInput, SubprotocolOutput, TopLevelActor,
+        },
+    },
 };
 use wasm_bindgen::{JsError, prelude::wasm_bindgen};
 
@@ -54,18 +61,36 @@ impl BallotCheck {
         BallotCheckBuilder::default()
     }
 
-    pub async fn start(&self, tracker: &str) -> Result<(), JsError> {
-        // let bulletin = http::Request::get(&format!("{}/bulletin/{tracker}", &self.services_url))
-        //     .send()
-        //     .await?
-        //     .json()
-        //     .await;
-        // let bulletin = bulletin.deser();
-        // let bulletin = self
-        //     .bca
-        //     .process_input(ActorInput::Command(Command::StartBallotCheck(
-        //         tracker, bulletin,
-        //     )));
+    pub async fn start(&mut self, tracker: &str) -> Result<(), JsError> {
+        info!("start checking for: {tracker}");
+        let bulletin: BulletinResponse =
+            http::Request::get(&format!("{}/bulletin/{tracker}", &self.services_url))
+                .send()
+                .await?
+                .json()
+                .await?;
+        let bulletin: Bulletin = bulletin.try_into()?;
+        let ballot = match bulletin {
+            Bulletin::BallotSubmission(bsb) => bsb.data.ballot,
+            _ => return Err(JsError::new("unexpected bulletin type")),
+        };
+
+        let check_output = self
+            .bca
+            .process_input(ActorInput::Command(Command::StartBallotCheck(
+                tracker.into(),
+                ballot,
+            )));
+        let check_output = match check_output {
+            Ok(Some(SubprotocolOutput::BallotCheck(BallotCheckOutput::SendMessage(
+                votesecure::messages::ProtocolMessage::CheckReq(check_msg),
+            )))) => check_msg,
+            e => {
+                let s = format!("unexpected ballot start output: {e:#?}");
+                error!("{}", &s);
+                return Err(JsError::new(&s));
+            }
+        };
 
         Ok(())
     }

@@ -20,13 +20,15 @@ use axum::{
     routing::{get, post},
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD as B64};
-use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
     fmt,
     sync::{Arc, Mutex},
 };
 
+use common::messages::{
+    BinaryBody, BulletinResponse, CheckInitResponse, PendingCheckResponse, SubmitResponse,
+};
 use votesecure::{
     bulletins::Bulletin,
     cryptography::{ElectionKey, SigningKey, VDeserializable, VSerializable, VerifyingKey},
@@ -54,18 +56,14 @@ impl SharedBulletinBoard {
         }
     }
 
-    fn get_bulletin_tagged(&self, tracker: &BallotTracker) -> Option<(&'static str, Vec<u8>)> {
+    fn get_bulletin_tagged(&self, tracker: &BallotTracker) -> Option<BulletinResponse> {
         self.inner
             .lock()
             .unwrap()
             .get_bulletin(tracker)
             .ok()
             .flatten()
-            .map(|b| match b {
-                Bulletin::BallotSubmission(inner) => ("BallotSubmission", inner.ser()),
-                Bulletin::VoterAuthorization(inner) => ("VoterAuthorization", inner.ser()),
-                Bulletin::BallotCast(inner) => ("BallotCast", inner.ser()),
-            })
+            .map(Into::into)
     }
 }
 
@@ -173,33 +171,6 @@ impl DbbState {
             _ => Err("expected AuthVoter protocol message".to_string()),
         }
     }
-}
-
-// ---------------------------------------------------------------------------
-// Wire types
-// ---------------------------------------------------------------------------
-
-#[derive(Deserialize)]
-struct BinaryBody {
-    message: String, // base64-encoded protocol message
-}
-
-#[derive(Serialize)]
-struct SubmitResponse {
-    connection_id: u64,
-    tracker: String,
-    tracker_message: String, // base64 TrackerMsg
-}
-
-#[derive(Serialize)]
-struct CheckInitResponse {
-    session_id: u64,
-}
-
-#[derive(Serialize)]
-struct PendingCheckResponse {
-    session_id: u64,
-    message: String, // base64 FwdCheckReqMsg
 }
 
 // ---------------------------------------------------------------------------
@@ -456,12 +427,10 @@ async fn eas_auth_voter(
 async fn get_bulletin(
     State(state): State<DbbState>,
     Path(tracker): Path<String>,
-) -> Result<Json<serde_json::Value>, (StatusCode, String)> {
+) -> Result<Json<BulletinResponse>, (StatusCode, String)> {
     let inner = state.0.lock().unwrap();
     match inner.bulletin_board.get_bulletin_tagged(&tracker) {
-        Some((type_tag, bytes)) => Ok(Json(
-            serde_json::json!({ "type": type_tag, "data": B64.encode(bytes) }),
-        )),
+        Some(bulletin) => Ok(Json(bulletin)),
         None => Err((
             StatusCode::NOT_FOUND,
             format!("bulletin {tracker} not found"),

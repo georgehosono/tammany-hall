@@ -9,5 +9,6 @@ votesecure = { workspace = true }
 generic-array = { workspace = true, features = ["serde"] }
 ed25519-dalek = { workspace = true, features = ["serde"] }
 wasm-bindgen.workspace = true
+base64.workspace = true
 
 [lib]

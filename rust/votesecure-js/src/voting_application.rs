@@ -14,7 +14,10 @@ use votesecure::{
 };
 use wasm_bindgen::prelude::*;
 
-use crate::util::*;
+use common::messages::{
+    AuthFinishBody, AuthFinishResponse, AuthRequestBody, AuthRequestResponse, BinaryBody,
+    SubmitResponse, deser_b64,
+};
 
 // ---------------------------------------------------------------------------
 // Builder
