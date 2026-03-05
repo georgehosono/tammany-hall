@@ -1,7 +1,7 @@
 use base64::{Engine as _, engine::general_purpose::STANDARD as B64};
 use common::Election;
 use gloo_net::http;
-use tracing::{error, info};
+use tracing::{error, info, warn};
 use votesecure::{
     ActorInput as VAInput, AuthenticationInput, Ballot, Command, SubprotocolInput,
     SubprotocolOutput, TopLevelActor,
@@ -322,7 +322,10 @@ impl VotingApplication {
         }
 
         let pending: PendingCheckResponse = resp.json().await?;
-        let fwd_check_req = deser_b64(&pending.message)?;
+        let fwd_check_req: votesecure::messages::FwdCheckReqMsg = deser_b64(&pending.message)?;
+
+        let bca_sign_key = fwd_check_req.data.message.data.public_sign_key;
+        warn!("bca_sign_key, {bca_sign_key:#?}");
 
         // Feed FwdCheckReq into the VA → InteractionRequired
         let prompt =

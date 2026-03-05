@@ -9,7 +9,7 @@ use common::{
 use gloo_net::http;
 use gloo_timers::future::sleep;
 use std::time::Duration;
-use tracing::{error, info};
+use tracing::{error, info, warn};
 use votesecure::{
     bulletins::Bulletin,
     cryptography::VSerializable,
@@ -153,6 +153,9 @@ impl BallotCheck {
                     return Err(JsError::new(&s));
                 }
             };
+
+        let bca_sign_key = check_msg.data.public_sign_key;
+        warn!("bca_sign_key, {bca_sign_key:#?}");
 
         // Step 4: POST CheckReq to DBB → get session_id
         let check_init: CheckInitResponse =
