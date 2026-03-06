@@ -202,7 +202,7 @@ impl BallotCheck {
     ///
     /// `did_cast = true` → the voter meant to cast this ballot
     /// `did_cast = false` → the voter meant to check this ballot
-    pub async fn confirm(&mut self, did_cast: bool) -> Result<(), JsError> {
+    pub async fn confirm(&mut self, did_cast: bool) -> Result<bool, JsError> {
         let decision = match did_cast {
             true => CastOrNot::Cast,
             false => CastOrNot::NotCast,
@@ -234,8 +234,8 @@ impl BallotCheck {
             .ok_or(JsError::new("expected output"))?;
 
         match cast_decision_result {
-            SubprotocolOutput::BallotCheck(BallotCheckOutput::Success()) => Ok(()),
-            SubprotocolOutput::BallotCheck(BallotCheckOutput::Failure(s)) => Err(JsError::new(&s)),
+            SubprotocolOutput::BallotCheck(BallotCheckOutput::Success()) => Ok(true),
+            SubprotocolOutput::BallotCheck(BallotCheckOutput::Failure(_)) => Ok(false),
             _ => Err(JsError::new("unexpected subprotocol output")),
         }
     }

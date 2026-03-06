@@ -69,13 +69,6 @@ export default function BallotCheckPage() {
 			});
 			await bca.start(tracker.trim());
 
-			if (bca.already_cast) {
-				setState({ phase: "loading", message: "Verifying cast ballot…" });
-				const passed = await bca.confirm(true);
-				setState({ phase: "complete", passed });
-				return;
-			}
-
 			setState({
 				phase: "awaiting_confirmation",
 				bca,
@@ -90,7 +83,7 @@ export default function BallotCheckPage() {
 	const onConfirm = async (didCast: boolean) => {
 		if (state.phase !== "awaiting_confirmation") return;
 		try {
-			const passed = await state.bca.confirm(didCast);
+			let passed = await state.bca.confirm(didCast);
 			setState({ phase: "complete", passed });
 		} catch (err) {
 			setState({ phase: "error", message: String(err) });
@@ -192,7 +185,7 @@ export default function BallotCheckPage() {
 								</div>
 							</div>
 							<p className="text-sm text-zinc-600 dark:text-zinc-400">
-								Did you cast this ballot?
+								Did you mean to Cast or Challenge this ballot?
 							</p>
 						</CardContent>
 						<CardFooter className="flex gap-3">
@@ -200,14 +193,14 @@ export default function BallotCheckPage() {
 								onClick={() => onConfirm(true)}
 								className="flex-1 h-12 text-base font-semibold bg-amber-600 hover:bg-amber-700 dark:bg-amber-500 dark:hover:bg-amber-600 text-white"
 							>
-								Yes, I cast this ballot
+								Cast
 							</Button>
 							<Button
 								onClick={() => onConfirm(false)}
 								variant="outline"
 								className="flex-1 h-12 text-base font-semibold border-zinc-300 dark:border-zinc-600"
 							>
-								No, I did not cast this
+								Challenge
 							</Button>
 						</CardFooter>
 					</Card>
