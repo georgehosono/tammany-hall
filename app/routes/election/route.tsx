@@ -1,7 +1,6 @@
 import {
 	CheckCircle,
 	ClipboardCopy,
-	Clock,
 	Loader2,
 	Send,
 	XCircle,
@@ -15,7 +14,6 @@ import {
 	Card,
 	CardContent,
 	CardDescription,
-	CardFooter,
 	CardHeader,
 	CardTitle,
 } from "~/components/ui/card";
@@ -140,6 +138,13 @@ export default function ElectionPage() {
 		setCheckResponse(approved ? "approved" : "denied");
 	};
 
+	const startNewBallot = () => {
+		setBallotTracker(null);
+		setCheckPrompt(null);
+		setCheckResponse(null);
+		setBallotAction("pending");
+	};
+
 	return (
 		<main className="flex-1 bg-slate-50 dark:bg-slate-950 flex flex-col px-6">
 			<div className="flex-1 flex items-center justify-center">
@@ -148,29 +153,17 @@ export default function ElectionPage() {
 						Loading election…
 					</p>
 				) : ballotTracker ? (
-					<div className="w-full max-w-2xl">
-						<header className="mb-8 text-center">
-							<div className="flex justify-center mb-4">
-								<div className="p-3 bg-amber-100 dark:bg-amber-900/30 rounded-full">
-									<Clock className="w-10 h-10 text-amber-600 dark:text-amber-400" />
-								</div>
-							</div>
+					<div className="w-full max-w-2xl space-y-4">
+						<header className="text-center">
 							{ballotAction === "cast" ? (
 								<>
 									<h1 className="text-4xl font-bold text-slate-900 dark:text-slate-50 mb-2">
 										Ballot Cast
 									</h1>
 									<p className="text-slate-600 dark:text-slate-400">
-										Your ballot has been recorded. You can verify it using the
-										Ballot Check app with your tracker below.
+										Your ballot has been recorded. Use the tracker below to
+										verify it in the Ballot Check app.
 									</p>
-									{voterPseudonym && (
-										<div className="flex justify-center pb-4">
-											<Badge variant="secondary" className="font-mono">
-												Voter: {voterPseudonym}
-											</Badge>
-										</div>
-									)}
 								</>
 							) : (
 								<>
@@ -182,25 +175,25 @@ export default function ElectionPage() {
 										<strong className="text-slate-800 dark:text-slate-200">
 											has not been cast yet
 										</strong>
-										. Choose to cast it now, or audit it first.
+										. Cast it now, or challenge it first.
 									</p>
-									{voterPseudonym && (
-										<div className="flex justify-center pb-4">
-											<Badge variant="secondary" className="font-mono">
-												Voter: {voterPseudonym}
-											</Badge>
-										</div>
-									)}
 								</>
+							)}
+							{voterPseudonym && (
+								<div className="flex justify-center pt-3">
+									<Badge variant="secondary" className="font-mono">
+										Voter: {voterPseudonym}
+									</Badge>
+								</div>
 							)}
 						</header>
 
+						{/* Tracker */}
 						<Card className="border-amber-300 dark:border-amber-700">
-							<CardHeader className="border-b border-amber-100 dark:border-amber-900/50">
-								<CardTitle>Your Ballot Tracker</CardTitle>
+							<CardHeader className="border-b border-amber-100 dark:border-amber-900/50 pb-3">
+								<CardTitle className="text-base">Your Ballot Tracker</CardTitle>
 								<CardDescription>
-									Save this tracker to verify your ballot on the Ballot Check
-									app.
+									Save this to verify your ballot in the Ballot Check app.
 								</CardDescription>
 							</CardHeader>
 							<CardContent className="pt-4">
@@ -223,96 +216,92 @@ export default function ElectionPage() {
 									</p>
 								)}
 							</CardContent>
+						</Card>
 
-							{/* Cast/Challenge choice */}
-							{ballotAction === "pending" && (
-								<div className="px-6 pb-6 flex gap-3">
+						{/* Actions */}
+						<Card>
+							<CardContent className="pt-6 space-y-3">
+								{/* Cast status / button */}
+								{ballotAction === "cast" ? (
+									<p className="text-sm text-green-600 dark:text-green-400 flex items-center gap-2">
+										<CheckCircle className="w-4 h-4 shrink-0" />
+										Your ballot has been cast and confirmed.
+									</p>
+								) : (
 									<Button
 										onClick={onCastBallot}
-										className="flex-1 bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 text-white"
+										className="w-full bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 text-white"
 									>
 										<CheckCircle className="w-4 h-4 mr-2" />
 										Cast My Ballot
 									</Button>
+								)}
+
+								{/* Challenge section */}
+								{ballotAction === "pending" && (
 									<Button
 										onClick={onChallengeBallot}
 										variant="outline"
-										className="flex-1"
+										className="w-full"
 									>
 										Challenge Ballot
 									</Button>
-								</div>
-							)}
+								)}
 
-							{/* Cast success */}
-							{ballotAction === "cast" && (
-								<CardFooter>
-									<p className="text-sm text-green-600 dark:text-green-400">
-										✓ Your ballot has been cast and confirmed.
-									</p>
-								</CardFooter>
-							)}
-
-							{/* Challenge flow — check request prompt */}
-							{ballotAction === "challenging" && checkPrompt && (
-								<div className="px-6 pb-4 space-y-3">
-									<div className="p-4 rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800">
-										<p className="text-xs font-semibold uppercase tracking-widest text-amber-600 dark:text-amber-400 mb-1">
-											Ballot Check Request
-										</p>
-										<p className="text-sm text-zinc-700 dark:text-zinc-300">
-											{checkPrompt}
-										</p>
-									</div>
-									<div className="flex gap-3">
-										<Button
-											onClick={() => onApproveCheck(true)}
-											className="flex-1 bg-amber-600 hover:bg-amber-700 dark:bg-amber-500 dark:hover:bg-amber-600 text-white"
-										>
-											<CheckCircle className="w-4 h-4 mr-2" />
-											Approve
-										</Button>
-										<Button
-											onClick={() => onApproveCheck(false)}
-											variant="outline"
-											className="flex-1"
-										>
-											<XCircle className="w-4 h-4 mr-2" />
-											Deny
-										</Button>
-									</div>
-								</div>
-							)}
-							{ballotAction === "challenging" &&
-								!checkPrompt &&
-								checkResponse == null && (
-									<div className="px-6 pb-6 flex items-center gap-2 text-sm text-zinc-500 dark:text-zinc-400">
+								{ballotAction === "challenging" && !checkPrompt && checkResponse == null && (
+									<div className="flex items-center gap-2 text-sm text-zinc-500 dark:text-zinc-400 py-1">
 										<Loader2 className="w-4 h-4 animate-spin shrink-0" />
 										Waiting for ballot check request…
 									</div>
 								)}
-							{ballotAction === "challenging" && checkResponse != null && (
-								<CardFooter className="flex-col items-start gap-3">
+
+								{ballotAction === "challenging" && checkPrompt && (
+									<div className="space-y-3">
+										<div className="p-4 rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800">
+											<p className="text-xs font-semibold uppercase tracking-widest text-amber-600 dark:text-amber-400 mb-1">
+												Ballot Check Request
+											</p>
+											<p className="text-sm text-zinc-700 dark:text-zinc-300">
+												{checkPrompt}
+											</p>
+										</div>
+										<div className="flex gap-3">
+											<Button
+												onClick={() => onApproveCheck(true)}
+												className="flex-1 bg-amber-600 hover:bg-amber-700 dark:bg-amber-500 dark:hover:bg-amber-600 text-white"
+											>
+												<CheckCircle className="w-4 h-4 mr-2" />
+												Approve
+											</Button>
+											<Button
+												onClick={() => onApproveCheck(false)}
+												variant="outline"
+												className="flex-1"
+											>
+												<XCircle className="w-4 h-4 mr-2" />
+												Deny
+											</Button>
+										</div>
+									</div>
+								)}
+
+								{ballotAction === "challenging" && checkResponse != null && (
 									<p className="text-sm text-zinc-500 dark:text-zinc-400">
 										{checkResponse === "approved"
 											? "✓ Check request approved. The ballot checker can now verify your ballot."
 											: "✗ Check request denied."}
 									</p>
-									{checkResponse === "approved" && (
-										<Button
-											variant="outline"
-											onClick={() => {
-												setBallotTracker(null);
-												setCheckPrompt(null);
-												setCheckResponse(null);
-												setBallotAction("pending");
-											}}
-										>
-											Start New Ballot
-										</Button>
-									)}
-								</CardFooter>
-							)}
+								)}
+
+								{/* Always available */}
+								<Button
+									variant="outline"
+									onClick={startNewBallot}
+									className="w-full"
+								>
+									Start New Ballot
+								</Button>
+							</CardContent>
 						</Card>
 					</div>
 				) : (
@@ -325,7 +314,7 @@ export default function ElectionPage() {
 								{election.description}
 							</p>
 							{voterPseudonym && (
-								<div className="flex justify-center pb-4">
+								<div className="flex justify-center pt-3">
 									<Badge variant="secondary" className="font-mono">
 										Voter: {voterPseudonym}
 									</Badge>
@@ -391,7 +380,7 @@ export default function ElectionPage() {
 									</FieldSet>
 								</form>
 							</CardContent>
-							<CardFooter>
+							<div className="px-6 pb-6">
 								<Button
 									type="submit"
 									form="ballot-form"
@@ -400,7 +389,7 @@ export default function ElectionPage() {
 								>
 									Submit Ballot
 								</Button>
-							</CardFooter>
+							</div>
 						</Card>
 					</div>
 				)}
