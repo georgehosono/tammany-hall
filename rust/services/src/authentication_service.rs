@@ -11,6 +11,7 @@ use axum::{Json, Router, extract::State, http::StatusCode, routing::post};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
+use uuid::Uuid;
 use votesecure::auth_service::{AuthServiceReportMsg, TokenReturnMsg};
 
 // ---------------------------------------------------------------------------
@@ -25,7 +26,6 @@ pub struct AsState {
 struct AsInner {
     /// Maps session_id -> token for sessions we have created.
     sessions: HashMap<String, String>,
-    next_id: u64,
 }
 
 impl AsState {
@@ -33,7 +33,6 @@ impl AsState {
         Self {
             inner: Arc::new(Mutex::new(AsInner {
                 sessions: HashMap::new(),
-                next_id: 0,
             })),
         }
     }
@@ -41,8 +40,7 @@ impl AsState {
     /// Create a new auth session and return the token/session pair.
     pub fn create_session(&self) -> TokenReturnMsg {
         let mut inner = self.inner.lock().unwrap();
-        let id = inner.next_id;
-        inner.next_id += 1;
+        let id = Uuid::new_v4();
         let session_id = format!("session_{id}");
         let token = format!("token_{id}");
         inner.sessions.insert(session_id.clone(), token.clone());
@@ -58,7 +56,7 @@ impl AsState {
             token,
             session_id: session_id.to_string(),
             // biographical_info is used as the voter_pseudonym by the EAS
-            biographical_info: Some(format!("voter_{session_id}")),
+            biographical_info: Some(session_id.into()),
             authenticated: true,
         })
     }
@@ -69,21 +67,8 @@ impl AsState {
 // ---------------------------------------------------------------------------
 
 #[derive(Deserialize)]
-struct InitAuthBody {
-    project_id: String,
-    api_key: String,
-}
-
-#[derive(Serialize)]
-struct TokenReturnDto {
-    token: String,
-    session_id: String,
-}
-
-#[derive(Deserialize)]
 struct AuthQueryBody {
     session_id: String,
-    api_key: String,
 }
 
 #[derive(Serialize)]
@@ -97,17 +82,6 @@ struct AuthReportDto {
 // ---------------------------------------------------------------------------
 // Handlers
 // ---------------------------------------------------------------------------
-
-async fn init_auth(
-    State(state): State<AsState>,
-    Json(_body): Json<InitAuthBody>,
-) -> Json<TokenReturnDto> {
-    let msg = state.create_session();
-    Json(TokenReturnDto {
-        token: msg.token,
-        session_id: msg.session_id,
-    })
-}
 
 async fn query(
     State(state): State<AsState>,
@@ -129,8 +103,5 @@ async fn query(
 // ---------------------------------------------------------------------------
 
 pub fn router(state: AsState) -> Router {
-    Router::new()
-        .route("/init-auth", post(init_auth))
-        .route("/query", post(query))
-        .with_state(state)
+    Router::new().route("/query", post(query)).with_state(state)
 }

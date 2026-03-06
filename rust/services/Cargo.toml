@@ -20,3 +20,4 @@ rand = { workspace = true }
 common = { workspace = true }
 reqwest = { workspace = true, features = ["json"] }
 base64 = { workspace = true }
+uuid = { workspace = true }
