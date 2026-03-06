@@ -12,7 +12,6 @@ import {
 	Card,
 	CardContent,
 	CardDescription,
-	CardFooter,
 	CardHeader,
 	CardTitle,
 } from "~/components/ui/card";
@@ -43,6 +42,7 @@ type CheckState =
 			bca: BallotCheck;
 			style: number;
 			rank: string;
+			step: "identity" | "action";
 	  }
 	| { phase: "complete"; passed: boolean }
 	| { phase: "error"; message: string };
@@ -74,6 +74,7 @@ export default function BallotCheckPage() {
 				bca,
 				style: bca.plaintext_ballot_style ?? 0,
 				rank: bca.plaintext_ballot_rank ?? "0",
+				step: "identity",
 			});
 		} catch (err) {
 			setState({ phase: "error", message: String(err) });
@@ -82,12 +83,8 @@ export default function BallotCheckPage() {
 
 	const onConfirm = async (didCast: boolean) => {
 		if (state.phase !== "awaiting_confirmation") return;
-		try {
-			let passed = await state.bca.confirm(didCast);
-			setState({ phase: "complete", passed });
-		} catch (err) {
-			setState({ phase: "error", message: String(err) });
-		}
+		const passed = await state.bca.confirm(didCast);
+		setState({ phase: "complete", passed });
 	};
 
 	return (
@@ -138,7 +135,7 @@ export default function BallotCheckPage() {
 								/>
 							</form>
 						</CardContent>
-						<CardFooter>
+						<div className="px-6 pb-6">
 							<Button
 								type="submit"
 								form="check-form"
@@ -148,7 +145,7 @@ export default function BallotCheckPage() {
 								<Search className="w-4 h-4 mr-2" />
 								Check Ballot
 							</Button>
-						</CardFooter>
+						</div>
 					</Card>
 				)}
 
@@ -171,10 +168,10 @@ export default function BallotCheckPage() {
 							</CardTitle>
 							<CardDescription className="text-zinc-500 dark:text-zinc-400">
 								The ballot associated with your tracker has been decrypted.
-								Confirm whether this matches what you submitted.
+								Answer both questions below to complete verification.
 							</CardDescription>
 						</CardHeader>
-						<CardContent className="space-y-4">
+						<CardContent className="space-y-6">
 							<div className="p-4 rounded-lg bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700">
 								<p className="text-xs font-semibold uppercase tracking-widest text-zinc-500 dark:text-zinc-400 mb-2">
 									Decrypted Ballot
@@ -184,25 +181,60 @@ export default function BallotCheckPage() {
 									<p>Rank: {state.rank}</p>
 								</div>
 							</div>
-							<p className="text-sm text-zinc-600 dark:text-zinc-400">
-								Did you mean to Cast or Challenge this ballot?
-							</p>
+
+							{/* Question 1: Identity check */}
+							<div className="space-y-3">
+								<p className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
+									1. Is this the ballot you meant to submit?
+								</p>
+								<div className="flex gap-3">
+									<Button
+										onClick={() => setState({ ...state, step: "action" })}
+										disabled={state.step === "action"}
+										variant={state.step === "action" ? "default" : "outline"}
+										className={`flex-1 ${state.step === "action" ? "bg-zinc-800 dark:bg-zinc-100 text-white dark:text-zinc-900" : "border-zinc-300 dark:border-zinc-600"}`}
+									>
+										Yes
+									</Button>
+									<Button
+										onClick={() =>
+											setState({ phase: "complete", passed: false })
+										}
+										disabled={state.step === "action"}
+										variant="outline"
+										className="flex-1 border-red-300 dark:border-red-700 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 disabled:opacity-40"
+									>
+										No, this is not my ballot
+									</Button>
+								</div>
+							</div>
+
+							{/* Question 2: Cast or Challenge — only enabled after q1 */}
+							<div className="space-y-3">
+								<p
+									className={`text-sm font-medium ${state.step === "action" ? "text-zinc-700 dark:text-zinc-300" : "text-zinc-400 dark:text-zinc-600"}`}
+								>
+									2. Did you mean to Cast or Challenge this ballot?
+								</p>
+								<div className="flex gap-3">
+									<Button
+										onClick={() => onConfirm(true)}
+										disabled={state.step !== "action"}
+										className="flex-1 h-12 text-base font-semibold bg-amber-600 hover:bg-amber-700 dark:bg-amber-500 dark:hover:bg-amber-600 text-white disabled:opacity-40"
+									>
+										Cast
+									</Button>
+									<Button
+										onClick={() => onConfirm(false)}
+										disabled={state.step !== "action"}
+										variant="outline"
+										className="flex-1 h-12 text-base font-semibold border-zinc-300 dark:border-zinc-600 disabled:opacity-40"
+									>
+										Challenge
+									</Button>
+								</div>
+							</div>
 						</CardContent>
-						<CardFooter className="flex gap-3">
-							<Button
-								onClick={() => onConfirm(true)}
-								className="flex-1 h-12 text-base font-semibold bg-amber-600 hover:bg-amber-700 dark:bg-amber-500 dark:hover:bg-amber-600 text-white"
-							>
-								Cast
-							</Button>
-							<Button
-								onClick={() => onConfirm(false)}
-								variant="outline"
-								className="flex-1 h-12 text-base font-semibold border-zinc-300 dark:border-zinc-600"
-							>
-								Challenge
-							</Button>
-						</CardFooter>
 					</Card>
 				)}
 
@@ -236,7 +268,8 @@ export default function BallotCheckPage() {
 										Ballot Check Failed.
 									</p>
 									<p className="text-zinc-600 dark:text-zinc-400 text-center max-w-sm">
-										Dispute resolution is not yet implemented.
+										What can you do now? Not much. There's not dispute
+										resolution for this protocol.
 									</p>
 								</>
 							)}
