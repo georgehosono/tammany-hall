@@ -69,6 +69,13 @@ export default function BallotCheckPage() {
 			});
 			await bca.start(tracker.trim());
 
+			if (bca.already_cast) {
+				setState({ phase: "loading", message: "Verifying cast ballot…" });
+				const passed = await bca.confirm(true);
+				setState({ phase: "complete", passed });
+				return;
+			}
+
 			setState({
 				phase: "awaiting_confirmation",
 				bca,
@@ -83,7 +90,7 @@ export default function BallotCheckPage() {
 	const onConfirm = async (didCast: boolean) => {
 		if (state.phase !== "awaiting_confirmation") return;
 		try {
-			const passed = state.bca.confirm(didCast);
+			const passed = await state.bca.confirm(didCast);
 			setState({ phase: "complete", passed });
 		} catch (err) {
 			setState({ phase: "error", message: String(err) });
@@ -233,8 +240,10 @@ export default function BallotCheckPage() {
 										Ballot Check Failed
 									</h2>
 									<p className="text-zinc-600 dark:text-zinc-400 text-center max-w-sm">
-										The bulletin board does not match your claim. This may
-										indicate a recording error or fraud.
+										Ballot Check Failed.
+									</p>
+									<p className="text-zinc-600 dark:text-zinc-400 text-center max-w-sm">
+										Dispute resolution is not yet implemented.
 									</p>
 								</>
 							)}

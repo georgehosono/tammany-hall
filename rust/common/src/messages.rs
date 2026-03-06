@@ -74,6 +74,12 @@ pub struct PendingCheckResponse {
     pub message: String, // base64 FwdCheckReqMsg
 }
 
+/// Response from POST /ballotbox/cast — returned to the VA.
+#[derive(Serialize, Deserialize)]
+pub struct CastResponse {
+    pub cast_conf: String, // base64 CastConfMsg
+}
+
 /// Polled by the BCA from GET /ballotbox/check/{session_id}/result.
 #[derive(Serialize, Deserialize)]
 pub struct CheckResultResponse {

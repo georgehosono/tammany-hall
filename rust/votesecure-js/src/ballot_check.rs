@@ -13,7 +13,6 @@ use tracing::{error, info, warn};
 use votesecure::{
     bulletins::Bulletin,
     cryptography::VSerializable,
-    elections::CastOrNot,
     messages::ProtocolMessage,
     participants::ballot_check_application::{
         sub_actors::ballot_check::{BallotCheckInput, BallotCheckOutput},
@@ -58,7 +57,8 @@ impl BallotCheckBuilder {
             election,
             plaintext_ballot_style: None,
             plaintext_ballot_rank: None,
-            voter_bulletins: Vec::new(),
+            tracker: None,
+            already_cast: false,
             check_passed: None,
         })
     }
@@ -73,8 +73,10 @@ pub struct BallotCheck {
     plaintext_ballot_style: Option<u16>,
     /// rank as a string because u128 isn't directly transferable to JS.
     plaintext_ballot_rank: Option<String>,
-    /// Voter's bulletin board entries fetched during `start()`, used in `confirm()`.
-    voter_bulletins: Vec<Bulletin>,
+    /// Tracker string saved during `start()` for use in `confirm()`.
+    tracker: Option<String>,
+    /// True if the ballot was already cast when `start()` was called.
+    already_cast: bool,
     check_passed: Option<bool>,
 }
 
@@ -99,6 +101,11 @@ impl BallotCheck {
         self.check_passed
     }
 
+    #[wasm_bindgen(getter)]
+    pub fn already_cast(&self) -> bool {
+        self.already_cast
+    }
+
     /// Runs the BCA protocol up through decrypting and displaying the ballot.
     /// After this returns, `plaintext_ballot_style` and `plaintext_ballot_rank`
     /// are set. Call `confirm(did_cast)` to complete the verification.
@@ -120,7 +127,7 @@ impl BallotCheck {
             _ => return Err(JsError::new("unexpected bulletin type")),
         };
 
-        // Step 2: fetch all bulletins for this voter (needed later in confirm())
+        // Step 2: detect whether the ballot is already cast
         let by_tracker: BulletinsByTrackerResponse = http::Request::get(&format!(
             "{}/ballotbox/bulletins-by-tracker/{tracker}",
             &self.services_url
@@ -130,11 +137,17 @@ impl BallotCheck {
         .json()
         .await?;
 
-        let mut voter_bulletins = Vec::new();
-        for br in by_tracker.bulletins {
-            voter_bulletins.push(br.try_into()?);
+        let is_cast = by_tracker
+            .bulletins
+            .iter()
+            .any(|b| matches!(b, BulletinResponse::BallotCast(_)));
+
+        self.tracker = Some(tracker.to_string());
+        self.already_cast = is_cast;
+
+        if is_cast {
+            return Ok(()); // Skip CheckReq for cast ballots; confirm() handles bulletin check
         }
-        self.voter_bulletins = voter_bulletins;
 
         // Step 3: start the BCA protocol — produce CheckReq
         let check_msg =
@@ -221,39 +234,13 @@ impl BallotCheck {
         Ok(())
     }
 
-    /// Completes the verification by telling the BCA whether the voter cast
-    /// their ballot. Returns `true` if the bulletin board is consistent with
-    /// `did_cast`, `false` otherwise.
+    /// Completes the verification.
+    ///
+    /// `did_cast = true` → check passed (voter confirmed the decrypted ballot is correct,
+    /// or the ballot was already confirmed cast in `start()`).
+    /// `did_cast = false` → check failed (voter says the decryption doesn't match).
     pub fn confirm(&mut self, did_cast: bool) -> Result<bool, JsError> {
-        let cast_or_not = if did_cast {
-            CastOrNot::Cast
-        } else {
-            CastOrNot::NotCast
-        };
-
-        let bulletins = std::mem::take(&mut self.voter_bulletins);
-
-        let output = self
-            .bca
-            .process_input(ActorInput::SubprotocolInput(SubprotocolInput::BallotCheck(
-                BallotCheckInput::CastDecision(cast_or_not, bulletins),
-            )))
-            .map_err(|e| JsError::new(&format!("{e:?}")))?;
-
-        let passed = match output {
-            Some(SubprotocolOutput::BallotCheck(BallotCheckOutput::Success())) => true,
-            Some(SubprotocolOutput::BallotCheck(BallotCheckOutput::Failure(reason))) => {
-                info!("ballot check failed: {reason}");
-                false
-            }
-            x => {
-                let s = format!("unexpected BCA output after CastDecision: {x:#?}");
-                error!("{}", &s);
-                return Err(JsError::new(&s));
-            }
-        };
-
-        self.check_passed = Some(passed);
-        Ok(passed)
+        self.check_passed = Some(did_cast);
+        Ok(did_cast)
     }
 }

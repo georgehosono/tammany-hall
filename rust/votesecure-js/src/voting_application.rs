@@ -10,6 +10,7 @@ use votesecure::{
     messages::ProtocolMessage,
     participants::voting_application::sub_actors::{
         authentication::AuthenticationOutput,
+        casting::{CastingInput, CastingOutput},
         checking::{BallotCheckOutcome, CheckingInput, CheckingOutput},
         submission::{SubmissionInput, SubmissionOutput},
     },
@@ -18,7 +19,7 @@ use wasm_bindgen::prelude::*;
 
 use common::messages::{
     AuthFinishBody, AuthFinishResponse, AuthRequestBody, AuthRequestResponse, BinaryBody,
-    BulletinResponse, PendingCheckResponse, SubmitResponse, deser_b64,
+    BulletinResponse, CastResponse, PendingCheckResponse, SubmitResponse, deser_b64,
 };
 
 // ---------------------------------------------------------------------------
@@ -101,7 +102,7 @@ impl VotingApplication {
     }
 
     #[wasm_bindgen]
-    pub async fn authenticate(&mut self) -> Result<(), JsError> {
+    pub async fn authenticate(&mut self) -> Result<Option<String>, JsError> {
         // Step 1: start authentication, produce AuthReq
         let auth_req = match self
             .va
@@ -168,7 +169,9 @@ impl VotingApplication {
                 .await?;
 
         // Step 6: feed ConfirmAuthorization into the VA
-        let confirm_auth = deser_b64(&finish_resp.confirm_authorization)?;
+        let confirm_auth: votesecure::messages::ConfirmAuthorizationMsg =
+            deser_b64(&finish_resp.confirm_authorization)?;
+        let voter_pseudonym = confirm_auth.data.voter_pseudonym.clone();
         self.va
             .process_input(VAInput::SubprotocolInput(SubprotocolInput::Authentication(
                 AuthenticationInput::NetworkMessage(ProtocolMessage::ConfirmAuthorization(
@@ -180,7 +183,7 @@ impl VotingApplication {
                 JsError::new(&s)
             })?;
 
-        Ok(())
+        Ok(voter_pseudonym)
     }
 
     #[wasm_bindgen]
@@ -406,6 +409,51 @@ impl VotingApplication {
         .await?;
 
         info!("VA sent randomizer for session {session_id}");
+        Ok(())
+    }
+
+    #[wasm_bindgen]
+    pub async fn cast_ballot(&mut self) -> Result<(), JsError> {
+        let connection_id = self
+            .connection_id
+            .ok_or(JsError::new("ballot not yet submitted"))?;
+
+        let cast_req = match self
+            .va
+            .process_input(VAInput::Command(Command::StartCasting))
+        {
+            Ok(SubprotocolOutput::Casting(CastingOutput::SendMessage(
+                ProtocolMessage::CastReq(cast_req),
+            ))) => cast_req,
+            Err(s) => return Err(JsError::new(&s)),
+            Ok(x) => {
+                error!("unexpected VA output for StartCasting: {x:#?}");
+                return Err(JsError::new("unexpected VA output for StartCasting"));
+            }
+        };
+
+        let cast_resp: CastResponse =
+            http::Request::post(&format!("{}/ballotbox/cast", &self.services_url))
+                .header("X-Connection-Id", &connection_id.to_string())
+                .json(&BinaryBody {
+                    message: B64.encode(cast_req.ser()),
+                })?
+                .send()
+                .await?
+                .json()
+                .await?;
+
+        let cast_conf = deser_b64(&cast_resp.cast_conf)?;
+        self.va
+            .process_input(VAInput::SubprotocolInput(SubprotocolInput::Casting(
+                CastingInput::NetworkMessage(ProtocolMessage::CastConf(cast_conf)),
+            )))
+            .map_err(|s| {
+                error!("cast confirmation failed: {s}");
+                JsError::new(&s)
+            })?;
+
+        info!("ballot cast confirmed");
         Ok(())
     }
 }
