@@ -25,7 +25,6 @@ use std::{
     fmt,
     sync::{Arc, Mutex},
 };
-use tracing::info;
 
 use common::messages::{
     BinaryBody, BulletinResponse, BulletinsByTrackerResponse, CheckInitResponse,
@@ -212,8 +211,6 @@ async fn submit(
     Json(body): Json<BinaryBody>,
 ) -> Result<Json<SubmitResponse>, (StatusCode, String)> {
     let msg: votesecure::messages::SignedBallotMsg = decode(&body.message)?;
-
-    let ballot_style: u16 = msg.data.ballot_style;
 
     let mut inner = state.0.lock().unwrap();
 

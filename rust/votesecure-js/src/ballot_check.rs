@@ -9,10 +9,11 @@ use common::{
 use gloo_net::http;
 use gloo_timers::future::sleep;
 use std::time::Duration;
-use tracing::{error, info, warn};
+use tracing::{error, info};
 use votesecure::{
     bulletins::Bulletin,
     cryptography::VSerializable,
+    elections::CastOrNot,
     messages::ProtocolMessage,
     participants::ballot_check_application::{
         sub_actors::ballot_check::{BallotCheckInput, BallotCheckOutput},
@@ -58,8 +59,6 @@ impl BallotCheckBuilder {
             plaintext_ballot_style: None,
             plaintext_ballot_rank: None,
             tracker: None,
-            already_cast: false,
-            check_passed: None,
         })
     }
 }
@@ -75,9 +74,6 @@ pub struct BallotCheck {
     plaintext_ballot_rank: Option<String>,
     /// Tracker string saved during `start()` for use in `confirm()`.
     tracker: Option<String>,
-    /// True if the ballot was already cast when `start()` was called.
-    already_cast: bool,
-    check_passed: Option<bool>,
 }
 
 #[wasm_bindgen]
@@ -94,16 +90,6 @@ impl BallotCheck {
     #[wasm_bindgen(getter)]
     pub fn plaintext_ballot_rank(&self) -> Option<String> {
         self.plaintext_ballot_rank.clone()
-    }
-
-    #[wasm_bindgen(getter)]
-    pub fn check_passed(&self) -> Option<bool> {
-        self.check_passed
-    }
-
-    #[wasm_bindgen(getter)]
-    pub fn already_cast(&self) -> bool {
-        self.already_cast
     }
 
     /// Runs the BCA protocol up through decrypting and displaying the ballot.
@@ -128,26 +114,7 @@ impl BallotCheck {
         };
 
         // Step 2: detect whether the ballot is already cast
-        let by_tracker: BulletinsByTrackerResponse = http::Request::get(&format!(
-            "{}/ballotbox/bulletins-by-tracker/{tracker}",
-            &self.services_url
-        ))
-        .send()
-        .await?
-        .json()
-        .await?;
-
-        let is_cast = by_tracker
-            .bulletins
-            .iter()
-            .any(|b| matches!(b, BulletinResponse::BallotCast(_)));
-
         self.tracker = Some(tracker.to_string());
-        self.already_cast = is_cast;
-
-        if is_cast {
-            return Ok(()); // Skip CheckReq for cast ballots; confirm() handles bulletin check
-        }
 
         // Step 3: start the BCA protocol — produce CheckReq
         let check_msg =
@@ -166,9 +133,6 @@ impl BallotCheck {
                     return Err(JsError::new(&s));
                 }
             };
-
-        let bca_sign_key = check_msg.data.public_sign_key;
-        warn!("bca_sign_key, {bca_sign_key:#?}");
 
         // Step 4: POST CheckReq to DBB → get session_id
         let check_init: CheckInitResponse =
@@ -213,7 +177,7 @@ impl BallotCheck {
             .process_input(ActorInput::SubprotocolInput(SubprotocolInput::BallotCheck(
                 BallotCheckInput::NetworkMessage(ProtocolMessage::FwdRandomizer(fwd_rand)),
             )))
-            .map_err(|e| JsError::new(&format!("{e:?}")))?;
+            .map_err(|e| JsError::new(&e))?;
 
         let plaintext = match output {
             Some(SubprotocolOutput::BallotCheck(BallotCheckOutput::PlaintextBallot(b))) => b,
@@ -236,11 +200,43 @@ impl BallotCheck {
 
     /// Completes the verification.
     ///
-    /// `did_cast = true` → check passed (voter confirmed the decrypted ballot is correct,
-    /// or the ballot was already confirmed cast in `start()`).
-    /// `did_cast = false` → check failed (voter says the decryption doesn't match).
-    pub fn confirm(&mut self, did_cast: bool) -> Result<bool, JsError> {
-        self.check_passed = Some(did_cast);
-        Ok(did_cast)
+    /// `did_cast = true` → the voter meant to cast this ballot
+    /// `did_cast = false` → the voter meant to check this ballot
+    pub async fn confirm(&mut self, did_cast: bool) -> Result<(), JsError> {
+        let decision = match did_cast {
+            true => CastOrNot::Cast,
+            false => CastOrNot::NotCast,
+        };
+
+        let bulletins = http::Request::get(&format!(
+            "{}/ballotbox/bulletins-by-tracker/{}",
+            &self.services_url,
+            &self
+                .tracker
+                .as_ref()
+                .expect("tracker should be set in confirm")
+        ))
+        .send()
+        .await?
+        .json::<BulletinsByTrackerResponse>()
+        .await?
+        .bulletins
+        .into_iter()
+        .map(TryInto::try_into)
+        .collect::<Result<Vec<_>, _>>()?;
+
+        let cast_decision_result = self
+            .bca
+            .process_input(ActorInput::SubprotocolInput(SubprotocolInput::BallotCheck(
+                BallotCheckInput::CastDecision(decision, bulletins),
+            )))
+            .map_err(|e| JsError::new(&e))?
+            .ok_or(JsError::new("expected output"))?;
+
+        match cast_decision_result {
+            SubprotocolOutput::BallotCheck(BallotCheckOutput::Success()) => Ok(()),
+            SubprotocolOutput::BallotCheck(BallotCheckOutput::Failure(s)) => Err(JsError::new(&s)),
+            _ => Err(JsError::new("unexpected subprotocol output")),
+        }
     }
 }
