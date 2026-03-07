@@ -60,6 +60,8 @@ impl BallotCheckBuilder {
             election,
             ballot: None,
             tracker: None,
+            public_key_str: None,
+            check_init: None,
         })
     }
 }
@@ -73,6 +75,8 @@ pub struct BallotCheck {
     ballot: Option<Ballot>,
     /// Tracker string saved during `start()` for use in `confirm()`.
     tracker: Option<String>,
+    public_key_str: Option<String>,
+    check_init: Option<CheckInitResponse>,
 }
 
 #[wasm_bindgen]
@@ -92,6 +96,11 @@ impl BallotCheck {
             .ballot_to_candidate(self.ballot.as_ref()?)
             .map(|b| b.id)
             .ok()
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn public_key_str(&self) -> Option<String> {
+        self.public_key_str.clone()
     }
 
     /// Runs the BCA protocol up through decrypting and displaying the ballot.
@@ -134,6 +143,11 @@ impl BallotCheck {
                 }
             };
 
+        self.public_key_str = Some(format!(
+            "BCA Encryption Key: {:?}\nBCA Signing Key: {:?}",
+            check_msg.data.public_enc_key, check_msg.data.public_sign_key
+        ));
+
         // Step 4: POST CheckReq to DBB → get session_id
         let check_init: CheckInitResponse = crate::fetch_json(
             http::Request::post(&format!("{}/ballotbox/check", &self.services_url))
@@ -144,15 +158,23 @@ impl BallotCheck {
                 .await?,
         )
         .await?;
-
         info!("ballot check session_id: {}", check_init.session_id);
 
+        self.check_init = Some(check_init);
+        Ok(())
+    }
+
+    pub async fn wait_for_randomizers(&mut self) -> Result<(), JsError> {
         // Step 5: poll until the DBB forwards the VA's randomizer.
         // 200 = randomizer ready, 202 = still waiting, anything else = error.
         let fwd_randomizer_b64 = loop {
             let resp = http::Request::get(&format!(
                 "{}/ballotbox/check/{}/result",
-                &self.services_url, check_init.session_id
+                &self.services_url,
+                self.check_init
+                    .as_ref()
+                    .ok_or(JsError::new("wait called before start"))?
+                    .session_id
             ))
             .send()
             .await?;

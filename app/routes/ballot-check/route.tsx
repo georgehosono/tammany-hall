@@ -60,12 +60,14 @@ export default function BallotCheckPage() {
 				.services_url(SERVICES_URL)
 				.connect();
 
+			await bca.start(tracker.trim());
+
 			setState({
 				phase: "loading",
-				message:
-					"Waiting for the voter to approve the check request on their device…",
+				message: `Waiting for the voter to approve the check request on their device...\nYour BCA Keys:\n${bca.public_key_str}`,
 			});
-			await bca.start(tracker.trim());
+
+			await bca.wait_for_randomizers();
 
 			setState({
 				phase: "awaiting_confirmation",
