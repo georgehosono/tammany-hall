@@ -64,7 +64,7 @@ export default function BallotCheckPage() {
 
 			setState({
 				phase: "loading",
-				message: `Waiting for the voter to approve the check request on their device...\nYour BCA Keys:\n${bca.public_key_str}`,
+				message: `Waiting for the voter to approve the check request on their device...\nVoter pseudonum:${bca.pseudonym}\nYour BCA Keys:\n${bca.public_key_str}`,
 			});
 
 			await bca.wait_for_randomizers();

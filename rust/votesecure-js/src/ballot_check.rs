@@ -61,6 +61,7 @@ impl BallotCheckBuilder {
             ballot: None,
             tracker: None,
             public_key_str: None,
+            pseudonym: None,
             check_init: None,
         })
     }
@@ -76,6 +77,7 @@ pub struct BallotCheck {
     /// Tracker string saved during `start()` for use in `confirm()`.
     tracker: Option<String>,
     public_key_str: Option<String>,
+    pseudonym: Option<String>,
     check_init: Option<CheckInitResponse>,
 }
 
@@ -103,6 +105,11 @@ impl BallotCheck {
         self.public_key_str.clone()
     }
 
+    #[wasm_bindgen(getter)]
+    pub fn pseudonym(&self) -> Option<String> {
+        self.pseudonym.clone()
+    }
+
     /// Runs the BCA protocol up through decrypting and displaying the ballot.
     pub async fn start(&mut self, tracker: &str) -> Result<(), JsError> {
         info!("start checking for: {tracker}");
@@ -123,6 +130,7 @@ impl BallotCheck {
             _ => return Err(JsError::new("unexpected bulletin type")),
         };
 
+        self.pseudonym = Some(ballot.data.voter_pseudonym.clone());
         self.tracker = Some(tracker.to_string());
 
         // Step 3: start the BCA protocol — produce CheckReq
