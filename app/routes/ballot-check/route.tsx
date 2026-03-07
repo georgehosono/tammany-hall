@@ -67,14 +67,6 @@ export default function BallotCheckPage() {
 			});
 			await bca.start(tracker.trim());
 
-			if (bca.already_cast) {
-				setState({ phase: "loading", message: "Verifying cast ballot…" });
-				// confirm() may be typed as Promise<boolean> in stale WASM types
-				const passed = await bca.confirm(true);
-				setState({ phase: "complete", passed });
-				return;
-			}
-
 			setState({
 				phase: "awaiting_confirmation",
 				bca,
