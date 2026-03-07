@@ -3,7 +3,13 @@ mod digital_ballot_box;
 mod election_authority;
 
 use authentication_service::AsState;
-use axum::{extract::Request, middleware, response::Response};
+use axum::{
+    Json,
+    extract::Request,
+    http::StatusCode,
+    middleware,
+    response::{IntoResponse, Response},
+};
 use digital_ballot_box::DbbState;
 use tower_http::cors::CorsLayer;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
@@ -13,6 +19,15 @@ use votesecure::{
 };
 
 const MANIFEST: &str = "general-2026";
+
+/// Common JSON error response: `{"error": "..."}`.
+pub(crate) struct ApiError(pub StatusCode, pub String);
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        (self.0, Json(serde_json::json!({ "error": self.1 }))).into_response()
+    }
+}
 
 async fn log_request(req: Request, next: middleware::Next) -> Response {
     let method = req.method().clone();

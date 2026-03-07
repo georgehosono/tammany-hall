@@ -20,6 +20,7 @@ use base64::{Engine as _, engine::general_purpose::STANDARD as B64};
 use std::{sync::Arc, time::Duration};
 use tokio::sync::Mutex;
 
+use crate::ApiError;
 use crate::authentication_service::AsState;
 use crate::digital_ballot_box::DbbState;
 use common::election::{Candidate, Election, ElectionStatus};
@@ -63,20 +64,20 @@ fn encode<T: VSerializable>(msg: &T) -> String {
     B64.encode(msg.ser())
 }
 
-fn decode<T: VDeserializable>(s: &str) -> Result<T, (StatusCode, String)> {
+fn decode<T: VDeserializable>(s: &str) -> Result<T, ApiError> {
     let bytes = B64
         .decode(s)
-        .map_err(|e| (StatusCode::BAD_REQUEST, format!("base64 decode: {e}")))?;
+        .map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("base64 decode: {e}")))?;
     T::deser(&bytes).map_err(|e| {
-        (
+        ApiError(
             StatusCode::BAD_REQUEST,
             format!("message deserialize: {e:?}"),
         )
     })
 }
 
-fn internal(msg: impl ToString) -> (StatusCode, String) {
-    (StatusCode::INTERNAL_SERVER_ERROR, msg.to_string())
+fn internal(msg: impl ToString) -> ApiError {
+    ApiError(StatusCode::INTERNAL_SERVER_ERROR, msg.to_string())
 }
 
 // ---------------------------------------------------------------------------
@@ -118,7 +119,7 @@ async fn get_election(State(state): State<EasState>) -> Json<Election> {
 async fn auth_request(
     State(state): State<EasState>,
     Json(body): Json<AuthRequestBody>,
-) -> Result<Json<AuthRequestResponse>, (StatusCode, String)> {
+) -> Result<Json<AuthRequestResponse>, ApiError> {
     let auth_req = decode(&body.message)?;
 
     // Lock: start voter authentication, verify we get the expected InitAuthReq output.
@@ -190,7 +191,7 @@ async fn auth_request(
 async fn auth_finish(
     State(state): State<EasState>,
     Json(body): Json<AuthFinishBody>,
-) -> Result<Json<AuthFinishResponse>, (StatusCode, String)> {
+) -> Result<Json<AuthFinishResponse>, ApiError> {
     let auth_finish_msg = decode(&body.message)?;
 
     // Lock: feed AuthFinish, get AuthServiceQuery.

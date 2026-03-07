@@ -14,6 +14,8 @@ use std::sync::{Arc, Mutex};
 use uuid::Uuid;
 use votesecure::auth_service::{AuthServiceReportMsg, TokenReturnMsg};
 
+use crate::ApiError;
+
 // ---------------------------------------------------------------------------
 // State
 // ---------------------------------------------------------------------------
@@ -86,10 +88,10 @@ struct AuthReportDto {
 async fn query(
     State(state): State<AsState>,
     Json(body): Json<AuthQueryBody>,
-) -> Result<Json<AuthReportDto>, (StatusCode, String)> {
+) -> Result<Json<AuthReportDto>, ApiError> {
     let report = state
         .query_session(&body.session_id)
-        .ok_or_else(|| (StatusCode::NOT_FOUND, "Session not found".to_string()))?;
+        .ok_or_else(|| ApiError(StatusCode::NOT_FOUND, "Session not found".into()))?;
     Ok(Json(AuthReportDto {
         token: report.token,
         session_id: report.session_id,

@@ -26,6 +26,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+use crate::ApiError;
 use common::messages::{
     BinaryBody, BulletinResponse, BulletinsByTrackerResponse, CheckInitResponse,
     PendingCheckResponse, SubmitResponse,
@@ -183,15 +184,15 @@ fn encode<T: VSerializable>(msg: &T) -> String {
     B64.encode(msg.ser())
 }
 
-fn decode<T: VDeserializable>(s: &str) -> Result<T, (StatusCode, String)> {
+fn decode<T: VDeserializable>(s: &str) -> Result<T, ApiError> {
     let bytes = B64
         .decode(s)
-        .map_err(|e| (StatusCode::BAD_REQUEST, format!("base64: {e}")))?;
-    T::deser(&bytes).map_err(|e| (StatusCode::BAD_REQUEST, format!("deser: {e:?}")))
+        .map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("base64: {e}")))?;
+    T::deser(&bytes).map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("deser: {e:?}")))
 }
 
-fn internal(msg: impl ToString) -> (StatusCode, String) {
-    (StatusCode::INTERNAL_SERVER_ERROR, msg.to_string())
+fn internal(msg: impl ToString) -> ApiError {
+    ApiError(StatusCode::INTERNAL_SERVER_ERROR, msg.to_string())
 }
 
 fn connection_id_from_headers(headers: &HeaderMap) -> Option<u64> {
@@ -209,7 +210,7 @@ async fn submit(
     State(state): State<DbbState>,
     headers: HeaderMap,
     Json(body): Json<BinaryBody>,
-) -> Result<Json<SubmitResponse>, (StatusCode, String)> {
+) -> Result<Json<SubmitResponse>, ApiError> {
     let msg: votesecure::messages::SignedBallotMsg = decode(&body.message)?;
 
     let mut inner = state.0.lock().unwrap();
@@ -249,13 +250,10 @@ async fn cast(
     State(state): State<DbbState>,
     headers: HeaderMap,
     Json(body): Json<BinaryBody>,
-) -> Result<Json<serde_json::Value>, (StatusCode, String)> {
+) -> Result<Json<serde_json::Value>, ApiError> {
     let msg = decode(&body.message)?;
     let connection_id = connection_id_from_headers(&headers).ok_or_else(|| {
-        (
-            StatusCode::BAD_REQUEST,
-            "X-Connection-Id header required".into(),
-        )
+        ApiError(StatusCode::BAD_REQUEST, "X-Connection-Id header required".into())
     })?;
 
     let mut inner = state.0.lock().unwrap();
@@ -280,7 +278,7 @@ async fn cast(
 async fn check(
     State(state): State<DbbState>,
     Json(body): Json<BinaryBody>,
-) -> Result<Json<CheckInitResponse>, (StatusCode, String)> {
+) -> Result<Json<CheckInitResponse>, ApiError> {
     let msg = decode(&body.message)?;
 
     let mut inner = state.0.lock().unwrap();
@@ -309,7 +307,7 @@ async fn check(
         .get(&tracker)
         .copied()
         .ok_or_else(|| {
-            (
+            ApiError(
                 StatusCode::NOT_FOUND,
                 format!("no VA connection for tracker {tracker}"),
             )
@@ -344,23 +342,20 @@ async fn check(
 async fn check_result(
     State(state): State<DbbState>,
     Path(session_id): Path<u64>,
-) -> Result<Json<serde_json::Value>, (StatusCode, String)> {
+) -> Result<Json<serde_json::Value>, ApiError> {
     let inner = state.0.lock().unwrap();
     match inner.pending_bca_results.get(&session_id) {
         Some(b64) => Ok(Json(serde_json::json!({ "fwd_randomizer": b64 }))),
-        None => Err((StatusCode::ACCEPTED, "pending".into())),
+        None => Err(ApiError(StatusCode::ACCEPTED, "pending".into())),
     }
 }
 
 async fn va_pending(
     State(state): State<DbbState>,
     headers: HeaderMap,
-) -> Result<Json<PendingCheckResponse>, (StatusCode, String)> {
+) -> Result<Json<PendingCheckResponse>, ApiError> {
     let connection_id = connection_id_from_headers(&headers).ok_or_else(|| {
-        (
-            StatusCode::BAD_REQUEST,
-            "X-Connection-Id header required".into(),
-        )
+        ApiError(StatusCode::BAD_REQUEST, "X-Connection-Id header required".into())
     })?;
 
     let inner = state.0.lock().unwrap();
@@ -369,7 +364,7 @@ async fn va_pending(
             session_id: *bca_session_id,
             message: b64.clone(),
         })),
-        None => Err((StatusCode::NO_CONTENT, "no pending checks".into())),
+        None => Err(ApiError(StatusCode::NO_CONTENT, "no pending checks".into())),
     }
 }
 
@@ -378,12 +373,9 @@ async fn va_randomizer(
     headers: HeaderMap,
     Path(session_id): Path<u64>,
     Json(body): Json<BinaryBody>,
-) -> Result<StatusCode, (StatusCode, String)> {
+) -> Result<StatusCode, ApiError> {
     let va_connection_id = connection_id_from_headers(&headers).ok_or_else(|| {
-        (
-            StatusCode::BAD_REQUEST,
-            "X-Connection-Id header required".into(),
-        )
+        ApiError(StatusCode::BAD_REQUEST, "X-Connection-Id header required".into())
     })?;
     let msg = decode(&body.message)?;
 
@@ -416,7 +408,7 @@ async fn va_randomizer(
 async fn eas_auth_voter(
     State(state): State<DbbState>,
     Json(body): Json<BinaryBody>,
-) -> Result<StatusCode, (StatusCode, String)> {
+) -> Result<StatusCode, ApiError> {
     let msg = decode(&body.message)?;
     let mut inner = state.0.lock().unwrap();
     inner
@@ -429,11 +421,11 @@ async fn eas_auth_voter(
 async fn get_bulletin(
     State(state): State<DbbState>,
     Path(tracker): Path<String>,
-) -> Result<Json<BulletinResponse>, (StatusCode, String)> {
+) -> Result<Json<BulletinResponse>, ApiError> {
     let inner = state.0.lock().unwrap();
     match inner.bulletin_board.get_bulletin_tagged(&tracker) {
         Some(bulletin) => Ok(Json(bulletin)),
-        None => Err((
+        None => Err(ApiError(
             StatusCode::NOT_FOUND,
             format!("bulletin {tracker} not found"),
         )),
@@ -446,7 +438,7 @@ async fn get_bulletin(
 async fn bulletins_by_tracker(
     State(state): State<DbbState>,
     Path(tracker): Path<String>,
-) -> Result<Json<BulletinsByTrackerResponse>, (StatusCode, String)> {
+) -> Result<Json<BulletinsByTrackerResponse>, ApiError> {
     let inner = state.0.lock().unwrap();
 
     let submission_bulletin = inner
@@ -454,7 +446,7 @@ async fn bulletins_by_tracker(
         .get_bulletin(&tracker)
         .map_err(internal)?
         .ok_or_else(|| {
-            (
+            ApiError(
                 StatusCode::NOT_FOUND,
                 format!("tracker {tracker} not found"),
             )
@@ -463,7 +455,7 @@ async fn bulletins_by_tracker(
     let pseudonym = match &submission_bulletin {
         Bulletin::BallotSubmission(b) => b.data.ballot.data.voter_pseudonym.clone(),
         _ => {
-            return Err((
+            return Err(ApiError(
                 StatusCode::BAD_REQUEST,
                 "tracker does not point to a BallotSubmission".into(),
             ));

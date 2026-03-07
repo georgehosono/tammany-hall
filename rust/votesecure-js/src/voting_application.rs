@@ -45,11 +45,12 @@ impl VotingApplicationBuilder {
 
         let services_url = self.services_url.ok_or(JsError::new("no services url"))?;
 
-        let election: Election = http::Request::get(&format!("{services_url}/authority/election"))
-            .send()
-            .await?
-            .json()
-            .await?;
+        let election: Election = crate::fetch_json(
+            http::Request::get(&format!("{services_url}/authority/election"))
+                .send()
+                .await?,
+        )
+        .await?;
 
         let va = VotingApplication {
             services_url,
@@ -119,15 +120,15 @@ impl VotingApplication {
         };
 
         // Step 2: POST AuthReq to EAS → HandToken
-        let auth_resp: AuthRequestResponse =
+        let auth_resp: AuthRequestResponse = crate::fetch_json(
             http::Request::post(&format!("{}/authority/auth/request", self.services_url))
                 .json(&AuthRequestBody {
                     message: B64.encode(auth_req.ser()),
                 })?
                 .send()
-                .await?
-                .json()
-                .await?;
+                .await?,
+        )
+        .await?;
 
         // Step 3: feed HandToken into the VA
         let hand_token = deser_b64(&auth_resp.hand_token)?;
@@ -157,16 +158,16 @@ impl VotingApplication {
         };
 
         // Step 5: POST AuthFinish to EAS → ConfirmAuthorization
-        let finish_resp: AuthFinishResponse =
+        let finish_resp: AuthFinishResponse = crate::fetch_json(
             http::Request::post(&format!("{}/authority/auth/finish", self.services_url))
                 .json(&AuthFinishBody {
                     auth_req_id: auth_resp.auth_req_id,
                     message: B64.encode(finish_msg.ser()),
                 })?
                 .send()
-                .await?
-                .json()
-                .await?;
+                .await?,
+        )
+        .await?;
 
         // Step 6: feed ConfirmAuthorization into the VA
         let confirm_auth: votesecure::messages::ConfirmAuthorizationMsg =
@@ -225,15 +226,15 @@ impl VotingApplication {
         info!("ballot style: {ballot_style}");
 
         // Step 1: submit signed ballot → get tracker + connection_id
-        let submit_resp: SubmitResponse =
+        let submit_resp: SubmitResponse = crate::fetch_json(
             http::Request::post(&format!("{}/ballotbox/submit", &self.services_url))
                 .json(&BinaryBody {
                     message: B64.encode(signed_ballot.ser()),
                 })?
                 .send()
-                .await?
-                .json()
-                .await?;
+                .await?,
+        )
+        .await?;
 
         // Step 2: feed ReturnBallotTracker into the VA → get FetchBulletin
         let tracker_msg = deser_b64(&submit_resp.tracker_message)?;
@@ -258,13 +259,14 @@ impl VotingApplication {
         info!("submitted ballot and got tracker: {tracker}");
 
         // Step 3: fetch the BallotSubmission bulletin and feed it back to the VA
-        let bulletin_resp: BulletinResponse = http::Request::get(&format!(
-            "{}/ballotbox/bulletin/{tracker}",
-            &self.services_url
-        ))
-        .send()
-        .await?
-        .json()
+        let bulletin_resp: BulletinResponse = crate::fetch_json(
+            http::Request::get(&format!(
+                "{}/ballotbox/bulletin/{tracker}",
+                &self.services_url
+            ))
+            .send()
+            .await?,
+        )
         .await?;
         let bulletin: Bulletin = bulletin_resp.try_into()?;
 
@@ -320,11 +322,12 @@ impl VotingApplication {
             .send()
             .await?;
 
+        // 204 / any non-200 means no pending check request yet — not an error.
         if resp.status() != 200 {
             return Ok(None);
         }
 
-        let pending: PendingCheckResponse = resp.json().await?;
+        let pending: PendingCheckResponse = crate::fetch_json(resp).await?;
         let fwd_check_req: votesecure::messages::FwdCheckReqMsg = deser_b64(&pending.message)?;
 
         let bca_sign_key = fwd_check_req.data.message.data.public_sign_key;
@@ -397,15 +400,18 @@ impl VotingApplication {
             randomizer.data.encrypted_randomizers.ciphertext
         );
 
-        http::Request::post(&format!(
-            "{}/ballotbox/va/randomizer/{session_id}",
-            &self.services_url
-        ))
-        .header("X-Connection-Id", &connection_id.to_string())
-        .json(&BinaryBody {
-            message: B64.encode(randomizer.ser()),
-        })?
-        .send()
+        crate::check_ok(
+            http::Request::post(&format!(
+                "{}/ballotbox/va/randomizer/{session_id}",
+                &self.services_url
+            ))
+            .header("X-Connection-Id", &connection_id.to_string())
+            .json(&BinaryBody {
+                message: B64.encode(randomizer.ser()),
+            })?
+            .send()
+            .await?,
+        )
         .await?;
 
         info!("VA sent randomizer for session {session_id}");
@@ -432,16 +438,16 @@ impl VotingApplication {
             }
         };
 
-        let cast_resp: CastResponse =
+        let cast_resp: CastResponse = crate::fetch_json(
             http::Request::post(&format!("{}/ballotbox/cast", &self.services_url))
                 .header("X-Connection-Id", &connection_id.to_string())
                 .json(&BinaryBody {
                     message: B64.encode(cast_req.ser()),
                 })?
                 .send()
-                .await?
-                .json()
-                .await?;
+                .await?,
+        )
+        .await?;
 
         let cast_conf = deser_b64(&cast_resp.cast_conf)?;
         self.va
