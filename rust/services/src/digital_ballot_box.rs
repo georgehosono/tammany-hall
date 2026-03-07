@@ -253,7 +253,10 @@ async fn cast(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let msg = decode(&body.message)?;
     let connection_id = connection_id_from_headers(&headers).ok_or_else(|| {
-        ApiError(StatusCode::BAD_REQUEST, "X-Connection-Id header required".into())
+        ApiError(
+            StatusCode::BAD_REQUEST,
+            "X-Connection-Id header required".into(),
+        )
     })?;
 
     let mut inner = state.0.lock().unwrap();
@@ -355,7 +358,10 @@ async fn va_pending(
     headers: HeaderMap,
 ) -> Result<Json<PendingCheckResponse>, ApiError> {
     let connection_id = connection_id_from_headers(&headers).ok_or_else(|| {
-        ApiError(StatusCode::BAD_REQUEST, "X-Connection-Id header required".into())
+        ApiError(
+            StatusCode::BAD_REQUEST,
+            "X-Connection-Id header required".into(),
+        )
     })?;
 
     let inner = state.0.lock().unwrap();
@@ -375,7 +381,10 @@ async fn va_randomizer(
     Json(body): Json<BinaryBody>,
 ) -> Result<StatusCode, ApiError> {
     let va_connection_id = connection_id_from_headers(&headers).ok_or_else(|| {
-        ApiError(StatusCode::BAD_REQUEST, "X-Connection-Id header required".into())
+        ApiError(
+            StatusCode::BAD_REQUEST,
+            "X-Connection-Id header required".into(),
+        )
     })?;
     let msg = decode(&body.message)?;
 

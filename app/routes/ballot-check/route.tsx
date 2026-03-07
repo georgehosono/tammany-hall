@@ -40,8 +40,6 @@ type CheckState =
 	| {
 			phase: "awaiting_confirmation";
 			bca: BallotCheck;
-			style: number;
-			rank: string;
 			step: "identity" | "action";
 	  }
 	| { phase: "complete"; passed: boolean }
@@ -80,8 +78,6 @@ export default function BallotCheckPage() {
 			setState({
 				phase: "awaiting_confirmation",
 				bca,
-				style: bca.plaintext_ballot_style ?? 0,
-				rank: bca.plaintext_ballot_rank ?? "0",
 				step: "identity",
 			});
 		} catch (err) {
@@ -180,13 +176,50 @@ export default function BallotCheckPage() {
 							</CardDescription>
 						</CardHeader>
 						<CardContent className="space-y-6">
-							<div className="p-4 rounded-lg bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700">
-								<p className="text-xs font-semibold uppercase tracking-widest text-zinc-500 dark:text-zinc-400 mb-2">
+							{/* Decrypted ballot — candidate list */}
+							<div>
+								<p className="text-xs font-semibold uppercase tracking-widest text-zinc-500 dark:text-zinc-400 mb-3">
 									Decrypted Ballot
 								</p>
-								<div className="font-mono text-sm text-zinc-900 dark:text-zinc-100 space-y-1">
-									<p>Ballot style: {state.style}</p>
-									<p>Rank: {state.rank}</p>
+								<div className="space-y-2">
+									{state.bca.election.candidates.map((candidate) => {
+										const isChosen =
+											candidate.id === state.bca.chosen_candidate_id;
+										return (
+											<div
+												key={candidate.id}
+												className={`flex items-start gap-3 p-3 rounded-lg border transition-colors ${
+													isChosen
+														? "border-amber-400 dark:border-amber-500 bg-amber-50 dark:bg-amber-900/20"
+														: "border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 opacity-50"
+												}`}
+											>
+												<div
+													className={`mt-0.5 w-4 h-4 rounded-full border-2 flex-shrink-0 flex items-center justify-center ${
+														isChosen
+															? "border-amber-500 dark:border-amber-400"
+															: "border-zinc-300 dark:border-zinc-600"
+													}`}
+												>
+													{isChosen && (
+														<div className="w-2 h-2 rounded-full bg-amber-500 dark:bg-amber-400" />
+													)}
+												</div>
+												<div className="min-w-0">
+													<p
+														className={`text-sm font-semibold ${isChosen ? "text-zinc-900 dark:text-zinc-100" : "text-zinc-500 dark:text-zinc-500"}`}
+													>
+														{candidate.name}
+													</p>
+													<p
+														className={`text-xs mt-0.5 ${isChosen ? "text-zinc-600 dark:text-zinc-400" : "text-zinc-400 dark:text-zinc-600"}`}
+													>
+														{candidate.description}
+													</p>
+												</div>
+											</div>
+										);
+									})}
 								</div>
 							</div>
 
@@ -276,8 +309,8 @@ export default function BallotCheckPage() {
 										Ballot Check Failed.
 									</p>
 									<p className="text-zinc-600 dark:text-zinc-400 text-center max-w-sm">
-										What can you do now? Not much. There's no dispute
-										resolution for this protocol.
+										What can you do now? Not much. There's no dispute resolution
+										for this protocol.
 									</p>
 								</>
 							)}

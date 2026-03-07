@@ -248,12 +248,14 @@ export default function ElectionPage() {
 									</Button>
 								)}
 
-								{ballotAction === "challenging" && !checkPrompt && checkResponse == null && (
-									<div className="flex items-center gap-2 text-sm text-zinc-500 dark:text-zinc-400 py-1">
-										<Loader2 className="w-4 h-4 animate-spin shrink-0" />
-										Waiting for ballot check request…
-									</div>
-								)}
+								{ballotAction === "challenging" &&
+									!checkPrompt &&
+									checkResponse == null && (
+										<div className="flex items-center gap-2 text-sm text-zinc-500 dark:text-zinc-400 py-1">
+											<Loader2 className="w-4 h-4 animate-spin shrink-0" />
+											Waiting for ballot check request…
+										</div>
+									)}
 
 								{ballotAction === "challenging" && checkPrompt && (
 									<div className="space-y-3">

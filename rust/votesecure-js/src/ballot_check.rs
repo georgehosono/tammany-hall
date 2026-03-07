@@ -11,6 +11,7 @@ use gloo_timers::future::sleep;
 use std::time::Duration;
 use tracing::{error, info};
 use votesecure::{
+    Ballot,
     bulletins::Bulletin,
     cryptography::VSerializable,
     messages::ProtocolMessage,
@@ -56,8 +57,7 @@ impl BallotCheckBuilder {
                 election.dbb_verifying_key,
             ),
             election,
-            plaintext_ballot_style: None,
-            plaintext_ballot_rank: None,
+            ballot: None,
             tracker: None,
             already_cast: false,
         })
@@ -69,10 +69,8 @@ pub struct BallotCheck {
     services_url: String,
     election: Election,
     bca: TopLevelActor,
-    /// Decrypted ballot style shown after FwdRandomizer is received.
-    plaintext_ballot_style: Option<u16>,
     /// rank as a string because u128 isn't directly transferable to JS.
-    plaintext_ballot_rank: Option<String>,
+    ballot: Option<Ballot>,
     /// Tracker string saved during `start()` for use in `confirm()`.
     tracker: Option<String>,
     already_cast: bool,
@@ -85,13 +83,16 @@ impl BallotCheck {
     }
 
     #[wasm_bindgen(getter)]
-    pub fn plaintext_ballot_style(&self) -> Option<u16> {
-        self.plaintext_ballot_style
+    pub fn election(&self) -> Election {
+        self.election.clone()
     }
 
     #[wasm_bindgen(getter)]
-    pub fn plaintext_ballot_rank(&self) -> Option<String> {
-        self.plaintext_ballot_rank.clone()
+    pub fn chosen_candidate_id(&self) -> Option<String> {
+        self.election
+            .ballot_to_candidate(self.ballot.as_ref()?)
+            .map(|b| b.id)
+            .ok()
     }
 
     #[wasm_bindgen(getter)]
@@ -203,10 +204,6 @@ impl BallotCheck {
 
         // Step 6: deserialize FwdRandomizer and feed it to the BCA → PlaintextBallot
         let fwd_rand: votesecure::messages::FwdRandomizerMsg = deser_b64(&fwd_randomizer_b64)?;
-        info!(
-            "ny ciphertext: {:#?}",
-            fwd_rand.data.message.data.encrypted_randomizers.ciphertext
-        );
 
         let output = self
             .bca
@@ -223,13 +220,7 @@ impl BallotCheck {
                 return Err(JsError::new(&s));
             }
         };
-
-        info!(
-            "decrypted ballot: style={} rank={}",
-            plaintext.ballot_style, plaintext.rank
-        );
-        self.plaintext_ballot_style = Some(plaintext.ballot_style);
-        self.plaintext_ballot_rank = Some(plaintext.rank.to_string());
+        self.ballot = Some(plaintext);
 
         Ok(())
     }

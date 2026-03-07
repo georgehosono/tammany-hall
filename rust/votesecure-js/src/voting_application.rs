@@ -3,8 +3,8 @@ use common::Election;
 use gloo_net::http;
 use tracing::{error, info, warn};
 use votesecure::{
-    ActorInput as VAInput, AuthenticationInput, Ballot, Command, SubprotocolInput,
-    SubprotocolOutput, TopLevelActor,
+    ActorInput as VAInput, AuthenticationInput, Command, SubprotocolInput, SubprotocolOutput,
+    TopLevelActor,
     bulletins::Bulletin,
     cryptography::VSerializable,
     messages::ProtocolMessage,
@@ -190,27 +190,16 @@ impl VotingApplication {
     #[wasm_bindgen]
     pub async fn submit_ballot(&mut self, candidate_id: &str) -> Result<(), JsError> {
         info!("Submiting ballot for {candidate_id}");
-        let candidate = self
+
+        let ballot = self
             .election
-            .candidates
-            .iter()
-            .find(|&c| c.id == candidate_id)
-            .ok_or(JsError::new(&format!(
-                "could not find candidate {candidate_id}"
-            )))?;
-
-        // TODO
-        let b = Ballot {
-            ballot_style: 1,
-            rank: 0,
-        };
-
-        info!("VA: {:#?}", self.va);
+            .candidate_id_to_ballot(candidate_id)
+            .map_err(|e| JsError::new(&e))?;
 
         // Sign ballot (yes this is the only way)
         let signed_ballot = match self
             .va
-            .process_input(VAInput::Command(Command::StartSubmission(b)))
+            .process_input(VAInput::Command(Command::StartSubmission(ballot)))
         {
             Ok(SubprotocolOutput::Submission(SubmissionOutput::SendMessage(
                 ProtocolMessage::SubmitSignedBallot(signed_ballot),

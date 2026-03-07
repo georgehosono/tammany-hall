@@ -1,5 +1,6 @@
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use votesecure::{
+    Ballot,
     cryptography::{ElectionKey, VDeserializable, VSerializable, VerifyingKey},
     elections::ElectionHash,
 };
@@ -55,6 +56,29 @@ impl Election {
     #[wasm_bindgen(getter)]
     pub fn candidates(&self) -> Vec<Candidate> {
         self.candidates.clone()
+    }
+}
+
+impl Election {
+    pub fn candidate_id_to_ballot(&self, candidate: &str) -> Result<Ballot, String> {
+        let (idx, _) = self
+            .candidates
+            .iter()
+            .enumerate()
+            .find(|&(_, c)| c.id == candidate)
+            .ok_or(format!("candidate `{candidate}` not found"))?;
+        Ok(Ballot {
+            ballot_style: 1,
+            rank: idx as u128,
+        })
+    }
+
+    pub fn ballot_to_candidate(&self, ballot: &Ballot) -> Result<Candidate, String> {
+        Ok(self
+            .candidates
+            .get(ballot.rank as usize)
+            .ok_or(format!("no candidate number `{}`", ballot.rank))?
+            .clone())
     }
 }
 
