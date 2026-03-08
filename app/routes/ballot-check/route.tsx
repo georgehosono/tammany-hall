@@ -34,9 +34,19 @@ const wasmReady =
 		? import("votesecure-js").then(({ default: init }) => init())
 		: Promise.resolve();
 
+const monoSerif: React.CSSProperties = {
+	fontFamily: '"Courier New", Courier, monospace',
+};
+
 type CheckState =
 	| { phase: "idle" }
 	| { phase: "loading"; message: string }
+	| {
+			phase: "waiting_approval";
+			message: string;
+			pseudonym: string;
+			publicKeyStr: string;
+	  }
 	| {
 			phase: "awaiting_confirmation";
 			bca: BallotCheck;
@@ -62,9 +72,16 @@ export default function BallotCheckPage() {
 
 			await bca.start(tracker.trim());
 
+			// Read getters now, before wait_for_randomizers() takes a &mut self borrow.
+			const pseudonym = bca.pseudonym ?? "";
+			const publicKeyStr = bca.public_key_str ?? "";
+
 			setState({
-				phase: "loading",
-				message: `Waiting for the voter to approve the check request on their device...\nVoter pseudonum:${bca.pseudonym}\nYour BCA Keys:\n${bca.public_key_str}`,
+				phase: "waiting_approval",
+				message:
+					"Waiting for the voter to approve the check request on their device…",
+				pseudonym,
+				publicKeyStr,
 			});
 
 			await bca.wait_for_randomizers();
@@ -154,6 +171,45 @@ export default function BallotCheckPage() {
 							<p className="text-zinc-600 dark:text-zinc-400 text-center">
 								{state.message}
 							</p>
+						</CardContent>
+					</Card>
+				)}
+
+				{state.phase === "waiting_approval" && (
+					<Card className="bg-white dark:bg-zinc-900 border-zinc-300 dark:border-zinc-700 shadow-md">
+						<CardContent className="flex flex-col items-center py-10 gap-5">
+							<Loader2 className="w-10 h-10 text-amber-500 animate-spin" />
+							<p className="text-zinc-600 dark:text-zinc-400 text-center">
+								{state.message}
+							</p>
+							<div className="w-full space-y-4">
+								<p className="text-sm text-amber-700 dark:text-amber-400 text-center">
+									Before approving in the Voting Application, confirm that the
+									pseudonym and keys below match exactly what is displayed there.
+								</p>
+								<div className="rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 p-4">
+									<p className="text-xs font-semibold uppercase tracking-widest text-zinc-500 dark:text-zinc-400 mb-2">
+										Voter Pseudonym
+									</p>
+									<p
+										className="text-sm text-zinc-900 dark:text-zinc-100 break-all"
+										style={monoSerif}
+									>
+										{state.pseudonym}
+									</p>
+								</div>
+								<div className="rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 p-4">
+									<p className="text-xs font-semibold uppercase tracking-widest text-zinc-500 dark:text-zinc-400 mb-2">
+										BCA Public Keys
+									</p>
+									<p
+										className="text-xs text-zinc-900 dark:text-zinc-100 break-all whitespace-pre-wrap"
+										style={monoSerif}
+									>
+										{state.publicKeyStr}
+									</p>
+								</div>
+							</div>
 						</CardContent>
 					</Card>
 				)}

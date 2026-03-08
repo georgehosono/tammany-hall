@@ -42,8 +42,13 @@ const wasmReady =
 		? import("votesecure-js").then(({ default: init }) => init())
 		: Promise.resolve();
 
+const monoSerif: React.CSSProperties = {
+	fontFamily: '"Courier New", Courier, monospace',
+};
+
 export default function ElectionPage() {
 	const [election, setElection] = useState<Election | null>(null);
+	const [initError, setInitError] = useState<string | null>(null);
 	const [votingApp, setVotingApp] = useState<VotingApplication | null>(null);
 	const [voterPseudonym, setVoterPseudonym] = useState<string | null>(null);
 	const [ballotTracker, setBallotTracker] = useState<string | null>(null);
@@ -59,19 +64,23 @@ export default function ElectionPage() {
 
 	useEffect(() => {
 		(async () => {
-			const { VotingApplication } = await import("votesecure-js");
-			await wasmReady;
-			const va = await VotingApplication.builder()
-				.services_url("http://localhost:3001")
-				.connect();
-			// Capture election data before authenticate() takes a &mut self borrow
-			// on the WASM object. Reading it during render while auth is in-flight
-			// would cause a "recursive use of an object" panic.
-			const electionData = va.election;
-			const pseudonym = await va.authenticate();
-			setElection(electionData);
-			setVoterPseudonym(pseudonym ?? null);
-			setVotingApp(va);
+			try {
+				const { VotingApplication } = await import("votesecure-js");
+				await wasmReady;
+				const va = await VotingApplication.builder()
+					.services_url("http://localhost:3001")
+					.connect();
+				// Capture election data before authenticate() takes a &mut self borrow
+				// on the WASM object. Reading it during render while auth is in-flight
+				// would cause a "recursive use of an object" panic.
+				const electionData = va.election;
+				const pseudonym = await va.authenticate();
+				setElection(electionData);
+				setVoterPseudonym(pseudonym ?? null);
+				setVotingApp(va);
+			} catch (e) {
+				setInitError(String(e));
+			}
 		})();
 	}, []);
 
@@ -149,9 +158,23 @@ export default function ElectionPage() {
 		<main className="flex-1 bg-slate-50 dark:bg-slate-950 flex flex-col px-6">
 			<div className="flex-1 flex items-center justify-center">
 				{!election || !votingApp ? (
-					<p className="text-slate-500 dark:text-slate-400">
-						Loading election…
-					</p>
+					initError ? (
+						<div className="w-full max-w-md text-center space-y-3">
+							<p className="text-red-600 dark:text-red-400 font-semibold">
+								Failed to connect to the election server.
+							</p>
+							<p
+								className="text-sm text-zinc-600 dark:text-zinc-400 break-all"
+								style={monoSerif}
+							>
+								{initError}
+							</p>
+						</div>
+					) : (
+						<p className="text-slate-500 dark:text-slate-400">
+							Loading election…
+						</p>
+					)
 				) : ballotTracker ? (
 					<div className="w-full max-w-2xl space-y-4">
 						<header className="text-center">
@@ -182,7 +205,7 @@ export default function ElectionPage() {
 							{voterPseudonym && (
 								<div className="flex justify-center pt-3">
 									<Badge variant="secondary" className="font-mono">
-										Voter: {voterPseudonym}
+										Voter Pseudonym: {voterPseudonym}
 									</Badge>
 								</div>
 							)}
@@ -253,17 +276,20 @@ export default function ElectionPage() {
 									checkResponse == null && (
 										<div className="flex items-center gap-2 text-sm text-zinc-500 dark:text-zinc-400 py-1">
 											<Loader2 className="w-4 h-4 animate-spin shrink-0" />
-											Waiting for ballot check request…
+											Waiting for ballot check request...
 										</div>
 									)}
 
 								{ballotAction === "challenging" && checkPrompt && (
 									<div className="space-y-3">
 										<div className="p-4 rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800">
-											<p className="text-xs font-semibold uppercase tracking-widest text-amber-600 dark:text-amber-400 mb-1">
+											<p className="text-xs font-semibold uppercase tracking-widest text-amber-600 dark:text-amber-400 mb-2">
 												Ballot Check Request
 											</p>
-											<p className="text-sm text-zinc-700 dark:text-zinc-300">
+											<p
+												className="text-sm text-zinc-700 dark:text-zinc-300 whitespace-pre-wrap break-all"
+												style={monoSerif}
+											>
 												{checkPrompt}
 											</p>
 										</div>
