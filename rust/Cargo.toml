@@ -31,3 +31,5 @@ console_error_panic_hook = "0.1.7"
 reqwest = "0.12"
 gloo-timers = "0.3"
 uuid = { version = "1.22.0", features = ["v4"] }
+sha3 = "0.10.8"
+hex = "0.4.3"

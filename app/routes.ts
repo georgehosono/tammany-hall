@@ -4,4 +4,5 @@ export default [
 	index("routes/home/route.tsx"),
 	route("election", "routes/election/route.tsx"),
 	route("ballot-check", "routes/ballot-check/route.tsx"),
+	route("bulletins", "routes/bulletins/route.tsx"),
 ] satisfies RouteConfig;

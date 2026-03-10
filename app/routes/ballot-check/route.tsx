@@ -185,7 +185,8 @@ export default function BallotCheckPage() {
 							<div className="w-full space-y-4">
 								<p className="text-sm text-amber-700 dark:text-amber-400 text-center">
 									Before approving in the Voting Application, confirm that the
-									pseudonym and keys below match exactly what is displayed there.
+									pseudonym and keys below match exactly what is displayed
+									there.
 								</p>
 								<div className="rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 p-4">
 									<p className="text-xs font-semibold uppercase tracking-widest text-zinc-500 dark:text-zinc-400 mb-2">

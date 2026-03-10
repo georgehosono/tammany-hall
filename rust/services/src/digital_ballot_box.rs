@@ -28,12 +28,15 @@ use std::{
 
 use crate::ApiError;
 use common::messages::{
-    BinaryBody, BulletinList, BulletinResponse, CheckInitResponse, PendingCheckResponse,
-    SubmitResponse,
+    BinaryBody, BulletinList, BulletinResponse, BulletinWithTracker, BulletinWithTrackerList,
+    CheckInitResponse, PendingCheckResponse, SubmitResponse,
 };
 use votesecure::{
     bulletins::Bulletin,
-    cryptography::{ElectionKey, SigningKey, VDeserializable, VSerializable, VerifyingKey},
+    cryptography::{
+        Digest, ElectionKey, Hasher256, OldHasher, SigningKey, VDeserializable, VSerializable,
+        VerifyingKey,
+    },
     elections::{BallotTracker, ElectionHash, VoterPseudonym},
     messages::ProtocolMessage,
     participants::digital_ballot_box::{
@@ -73,6 +76,20 @@ impl fmt::Debug for SharedBulletinBoard {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("SharedBulletinBoard")
     }
+}
+
+// copy of private method from votesecure library
+fn compute_bulletin_hash(bulletin: &Bulletin) -> String {
+    let serialized = match bulletin {
+        Bulletin::BallotSubmission(b) => b.ser(),
+        Bulletin::VoterAuthorization(b) => b.ser(),
+        Bulletin::BallotCast(b) => b.ser(),
+    };
+
+    let mut hasher = Hasher256::hasher();
+    hasher.update(&serialized);
+    let result = hasher.finalize();
+    hex::encode(result)
 }
 
 impl BulletinBoard for SharedBulletinBoard {
@@ -427,15 +444,22 @@ async fn eas_auth_voter(
     Ok(StatusCode::OK)
 }
 
-async fn bulletins(State(state): State<DbbState>) -> Result<Json<BulletinList>, ApiError> {
+async fn bulletins(
+    State(state): State<DbbState>,
+) -> Result<Json<BulletinWithTrackerList>, ApiError> {
     let inner = state.0.lock().unwrap();
-    let bulletins = inner
-        .bulletin_board
-        .get_all_bulletins()
+    let bulletins = inner.bulletin_board.get_all_bulletins();
+    let bulletins = bulletins
         .into_iter()
-        .map(Into::into)
+        .map(|b| BulletinWithTracker {
+            tracker: match &b {
+                Bulletin::VoterAuthorization(_) => "".into(),
+                _ => compute_bulletin_hash(&b),
+            },
+            bulletin: b.into(),
+        })
         .collect();
-    Ok(Json(BulletinList { bulletins }))
+    Ok(Json(BulletinWithTrackerList { bulletins }))
 }
 
 async fn get_bulletin(

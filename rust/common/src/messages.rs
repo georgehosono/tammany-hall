@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use votesecure::{
     bulletins::Bulletin,
     cryptography::{VDeserializable, VSerializable},
+    elections::BallotTracker,
 };
 use wasm_bindgen::JsError;
 
@@ -84,6 +85,17 @@ pub struct CastResponse {
 #[derive(Serialize, Deserialize)]
 pub struct CheckResultResponse {
     pub fwd_randomizer: String, // base64 FwdRandomizerMsg
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct BulletinWithTracker {
+    pub tracker: BallotTracker,
+    pub bulletin: BulletinResponse,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct BulletinWithTrackerList {
+    pub bulletins: Vec<BulletinWithTracker>,
 }
 
 /// All bulletins for the voter associated with a given tracker.

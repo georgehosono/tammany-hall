@@ -46,6 +46,16 @@ export function SiteNav() {
 					>
 						Ballot Check
 					</NavLink>
+					<NavLink
+						to="/bulletins"
+						className={({ isActive }) =>
+							isActive
+								? "text-blue-600 font-medium"
+								: "text-slate-500 hover:text-blue-600 transition-colors"
+						}
+					>
+						Bulletins
+					</NavLink>
 				</div>
 			</div>
 		</nav>
