@@ -89,7 +89,7 @@ pub struct CheckResultResponse {
 /// All bulletins for the voter associated with a given tracker.
 /// Returned from GET /ballotbox/bulletins-by-tracker/{tracker}.
 #[derive(Serialize, Deserialize)]
-pub struct BulletinsByTrackerResponse {
+pub struct BulletinList {
     pub bulletins: Vec<BulletinResponse>,
 }
 

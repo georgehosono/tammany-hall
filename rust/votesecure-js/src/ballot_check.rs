@@ -2,8 +2,8 @@ use base64::{Engine as _, engine::general_purpose::STANDARD as B64};
 use common::{
     Election,
     messages::{
-        BinaryBody, BulletinResponse, BulletinsByTrackerResponse, CheckInitResponse,
-        CheckResultResponse, deser_b64,
+        BinaryBody, BulletinList, BulletinResponse, CheckInitResponse, CheckResultResponse,
+        deser_b64,
     },
 };
 use gloo_net::http;
@@ -244,7 +244,7 @@ impl BallotCheck {
         ))
         .send()
         .await?
-        .json::<BulletinsByTrackerResponse>()
+        .json::<BulletinList>()
         .await?
         .bulletins
         .into_iter()

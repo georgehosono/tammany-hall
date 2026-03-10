@@ -28,8 +28,8 @@ use std::{
 
 use crate::ApiError;
 use common::messages::{
-    BinaryBody, BulletinResponse, BulletinsByTrackerResponse, CheckInitResponse,
-    PendingCheckResponse, SubmitResponse,
+    BinaryBody, BulletinList, BulletinResponse, CheckInitResponse, PendingCheckResponse,
+    SubmitResponse,
 };
 use votesecure::{
     bulletins::Bulletin,
@@ -427,6 +427,17 @@ async fn eas_auth_voter(
     Ok(StatusCode::OK)
 }
 
+async fn bulletins(State(state): State<DbbState>) -> Result<Json<BulletinList>, ApiError> {
+    let inner = state.0.lock().unwrap();
+    let bulletins = inner
+        .bulletin_board
+        .get_all_bulletins()
+        .into_iter()
+        .map(Into::into)
+        .collect();
+    Ok(Json(BulletinList { bulletins }))
+}
+
 async fn get_bulletin(
     State(state): State<DbbState>,
     Path(tracker): Path<String>,
@@ -447,7 +458,7 @@ async fn get_bulletin(
 async fn bulletins_by_tracker(
     State(state): State<DbbState>,
     Path(tracker): Path<String>,
-) -> Result<Json<BulletinsByTrackerResponse>, ApiError> {
+) -> Result<Json<BulletinList>, ApiError> {
     let inner = state.0.lock().unwrap();
 
     let submission_bulletin = inner
@@ -478,7 +489,7 @@ async fn bulletins_by_tracker(
         .map(BulletinResponse::from)
         .collect();
 
-    Ok(Json(BulletinsByTrackerResponse { bulletins }))
+    Ok(Json(BulletinList { bulletins }))
 }
 
 // ---------------------------------------------------------------------------
@@ -494,6 +505,7 @@ pub fn router(state: DbbState) -> Router {
         .route("/va/pending", get(va_pending))
         .route("/va/randomizer/{session_id}", post(va_randomizer))
         .route("/eas/auth-voter", post(eas_auth_voter))
+        .route("/bulletins", get(bulletins))
         .route("/bulletin/{tracker}", get(get_bulletin))
         .route("/bulletins-by-tracker/{tracker}", get(bulletins_by_tracker))
         .with_state(state)
