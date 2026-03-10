@@ -25,3 +25,6 @@ tracing-subscriber.workspace = true
 tracing-wasm = { workspace = true }
 console_error_panic_hook = { workspace = true }
 base64 = { workspace = true }
+cryptography = { workspace = true }
+sha3 = { workspace = true }
+curve25519-dalek = { workspace = true }

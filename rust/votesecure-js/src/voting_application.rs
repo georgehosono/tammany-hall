@@ -57,6 +57,7 @@ impl VotingApplicationBuilder {
             ballot_tracker: None,
             connection_id: None,
             pending_check_session_id: None,
+            ballot_randomizer_b64: None,
             va: TopLevelActor::new(
                 election.election_hash,
                 election.eas_verifying_key,
@@ -82,6 +83,9 @@ pub struct VotingApplication {
     connection_id: Option<u64>,
     /// Session ID of an in-progress ballot check, set by `poll_check_request`.
     pending_check_session_id: Option<u64>,
+    /// Base64-encoded first ballot randomizer, stored after successful submission.
+    /// Exposed to JS so the ring-proof page can use it without re-fetching.
+    ballot_randomizer_b64: Option<String>,
     // The wrapped voting application
     va: TopLevelActor,
 }
@@ -100,6 +104,14 @@ impl VotingApplication {
     #[wasm_bindgen(getter)]
     pub fn ballot_tracker(&self) -> Option<String> {
         self.ballot_tracker.clone()
+    }
+
+    /// Base64-encoded ballot randomizer `r_s` (the first/only Ristretto scalar
+    /// used when encrypting the ballot).  Available after `submit_ballot`.
+    /// Pass this to `lsag_sign` on the ring-proof page.
+    #[wasm_bindgen(getter)]
+    pub fn ballot_randomizer_b64(&self) -> Option<String> {
+        self.ballot_randomizer_b64.clone()
     }
 
     #[wasm_bindgen]
@@ -266,6 +278,9 @@ impl VotingApplication {
             ))) {
             Ok(SubprotocolOutput::Submission(SubmissionOutput::Success(success))) => {
                 info!("ballot submission verified, tracker: {}", success.tracker);
+                if let Some(r) = success.randomizers.randomizers.first() {
+                    self.ballot_randomizer_b64 = Some(B64.encode(r.ser()));
+                }
             }
             Ok(x) => {
                 error!("unexpected VA output after PBBData: {x:#?}");

@@ -52,6 +52,7 @@ export default function ElectionPage() {
 	const [votingApp, setVotingApp] = useState<VotingApplication | null>(null);
 	const [voterPseudonym, setVoterPseudonym] = useState<string | null>(null);
 	const [ballotTracker, setBallotTracker] = useState<string | null>(null);
+	const [ballotRandomizer, setBallotRandomizer] = useState<string | null>(null);
 	const [ballotAction, setBallotAction] = useState<
 		"pending" | "challenging" | "cast"
 	>("pending");
@@ -121,6 +122,7 @@ export default function ElectionPage() {
 		if (!votingApp) return;
 		await votingApp.submit_ballot(data.candidateId);
 		setBallotTracker(votingApp.ballot_tracker ?? null);
+		setBallotRandomizer(votingApp.ballot_randomizer_b64 ?? null);
 	};
 
 	const copyTracker = () => {
@@ -240,6 +242,44 @@ export default function ElectionPage() {
 								)}
 							</CardContent>
 						</Card>
+
+						{/* Randomizer — needed for the Ring Proof page */}
+						{ballotRandomizer && (
+							<Card className="border-violet-300 dark:border-violet-700">
+								<CardHeader className="border-b border-violet-100 dark:border-violet-900/50 pb-3">
+									<CardTitle className="text-base">
+										Ballot Randomizer r_s
+									</CardTitle>
+									<CardDescription>
+										Copy this to the{" "}
+										<a
+											href="/ring-proof"
+											className="text-violet-600 dark:text-violet-400 underline"
+										>
+											Ring Proof
+										</a>{" "}
+										page to generate an LSAG ring signature.
+									</CardDescription>
+								</CardHeader>
+								<CardContent className="pt-4">
+									<div className="flex items-center gap-2 p-3 bg-slate-100 dark:bg-slate-800 rounded-lg font-mono text-xs break-all">
+										<span className="flex-1 text-slate-900 dark:text-slate-100">
+											{ballotRandomizer}
+										</span>
+										<button
+											type="button"
+											onClick={() => {
+												navigator.clipboard.writeText(ballotRandomizer);
+											}}
+											className="shrink-0 p-1.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
+											aria-label="Copy randomizer"
+										>
+											<ClipboardCopy className="w-4 h-4 text-slate-500" />
+										</button>
+									</div>
+								</CardContent>
+							</Card>
+						)}
 
 						{/* Actions */}
 						<Card>

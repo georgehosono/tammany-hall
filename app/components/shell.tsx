@@ -56,6 +56,16 @@ export function SiteNav() {
 					>
 						Bulletins
 					</NavLink>
+					<NavLink
+						to="/ring-proof"
+						className={({ isActive }) =>
+							isActive
+								? "text-violet-600 font-medium"
+								: "text-slate-500 hover:text-violet-600 transition-colors"
+						}
+					>
+						Ring Proof
+					</NavLink>
 				</div>
 			</div>
 		</nav>
