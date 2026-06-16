@@ -9,7 +9,6 @@ crate-type = ["cdylib"]
 [dependencies]
 wasm-bindgen = { workspace = true }
 wasm-bindgen-futures = { workspace = true }
-js-sys = { workspace = true }
 gloo-net = { workspace = true, features = ["http", "json"] }
 gloo-timers = { workspace = true, features = ["futures"] }
 serde = { workspace = true, features = ["derive"] }
@@ -19,13 +18,16 @@ common = { workspace = true }
 getrandom_02_17.workspace = true
 getrandom_03_04.workspace = true
 getrandom_04_02.workspace = true
-anyhow = { workspace = true }
 http = { workspace = true }
 tracing.workspace = true
-tracing-subscriber.workspace = true
 tracing-wasm = { workspace = true }
 console_error_panic_hook = { workspace = true }
 base64 = { workspace = true }
-cryptography = { workspace = true }
-sha3 = { workspace = true }
-curve25519-dalek = { workspace = true }
+
+[package.metadata.cargo-machete]
+ignored = [
+  "getrandom_02_17",
+  "getrandom_03_04",
+  "getrandom_04_02",
+  "wasm-bindgen-futures",
+]
