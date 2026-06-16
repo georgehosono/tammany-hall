@@ -1,11 +1,11 @@
 mod ballot_check;
 mod bulletins;
-mod ring_sig;
+mod proof;
 mod voting_application;
 
 pub use ballot_check::*;
 pub use bulletins::*;
-pub use ring_sig::*;
+pub use proof::*;
 pub use voting_application::*;
 
 /// Deserializes the JSON body of a 2xx response.
