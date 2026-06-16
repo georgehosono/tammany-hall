@@ -118,7 +118,7 @@ impl BallotCheck {
         let bulletin: BulletinResponse = crate::fetch_json(
             http::Request::get(&format!(
                 "{}/ballotbox/bulletin/{tracker}",
-                &self.services_url
+                self.services_url
             ))
             .send()
             .await?,
@@ -158,7 +158,7 @@ impl BallotCheck {
 
         // Step 4: POST CheckReq to DBB → get session_id
         let check_init: CheckInitResponse = crate::fetch_json(
-            http::Request::post(&format!("{}/ballotbox/check", &self.services_url))
+            http::Request::post(&format!("{}/ballotbox/check", self.services_url))
                 .json(&BinaryBody {
                     message: B64.encode(check_msg.ser()),
                 })?
@@ -178,7 +178,7 @@ impl BallotCheck {
         let fwd_randomizer_b64 = loop {
             let resp = http::Request::get(&format!(
                 "{}/ballotbox/check/{}/result",
-                &self.services_url,
+                self.services_url,
                 self.check_init
                     .as_ref()
                     .ok_or(JsError::new("wait called before start"))?
@@ -236,8 +236,8 @@ impl BallotCheck {
 
         let bulletins = http::Request::get(&format!(
             "{}/ballotbox/bulletins-by-tracker/{}",
-            &self.services_url,
-            &self
+            self.services_url,
+            self
                 .tracker
                 .as_ref()
                 .expect("tracker should be set in confirm")

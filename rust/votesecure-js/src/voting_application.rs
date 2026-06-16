@@ -232,7 +232,7 @@ impl VotingApplication {
 
         // Step 1: submit signed ballot → get tracker + connection_id
         let submit_resp: SubmitResponse = crate::fetch_json(
-            http::Request::post(&format!("{}/ballotbox/submit", &self.services_url))
+            http::Request::post(&format!("{}/ballotbox/submit", self.services_url))
                 .json(&BinaryBody {
                     message: B64.encode(signed_ballot.ser()),
                 })?
@@ -265,7 +265,7 @@ impl VotingApplication {
         let bulletin_resp: BulletinResponse = crate::fetch_json(
             http::Request::get(&format!(
                 "{}/ballotbox/bulletin/{tracker}",
-                &self.services_url
+                self.services_url
             ))
             .send()
             .await?,
@@ -323,7 +323,7 @@ impl VotingApplication {
             .connection_id
             .ok_or(JsError::new("ballot not yet submitted"))?;
 
-        let resp = http::Request::get(&format!("{}/ballotbox/va/pending", &self.services_url))
+        let resp = http::Request::get(&format!("{}/ballotbox/va/pending", self.services_url))
             .header("X-Connection-Id", &connection_id.to_string())
             .send()
             .await?;
@@ -409,7 +409,7 @@ impl VotingApplication {
         crate::check_ok(
             http::Request::post(&format!(
                 "{}/ballotbox/va/randomizer/{session_id}",
-                &self.services_url
+                self.services_url
             ))
             .header("X-Connection-Id", &connection_id.to_string())
             .json(&BinaryBody {
@@ -445,7 +445,7 @@ impl VotingApplication {
         };
 
         let cast_resp: CastResponse = crate::fetch_json(
-            http::Request::post(&format!("{}/ballotbox/cast", &self.services_url))
+            http::Request::post(&format!("{}/ballotbox/cast", self.services_url))
                 .header("X-Connection-Id", &connection_id.to_string())
                 .json(&BinaryBody {
                     message: B64.encode(cast_req.ser()),
