@@ -20,6 +20,7 @@ use axum::{
     routing::{get, post},
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD as B64};
+use sha3::Digest;
 use std::{
     collections::HashMap,
     fmt,
@@ -34,11 +35,11 @@ use common::messages::{
 use votesecure::{
     bulletins::Bulletin,
     cryptography::{
-        Digest, ElectionKey, Hasher256, OldHasher, SigningKey, VDeserializable, VSerializable,
+        ElectionKey, Hasher256, HasherTrait, SigningKey, VDeserializable, VSerializable,
         VerifyingKey,
     },
     elections::{BallotTracker, ElectionHash, VoterPseudonym},
-    messages::ProtocolMessage,
+    messages::ProtocolMsg,
     participants::digital_ballot_box::{
         ActorInput, ActorOutput, BulletinBoard, BulletinType, Command, DBBIncomingMessage,
         DigitalBallotBoxActor, EASMessage, InMemoryBulletinBoard, InMemoryStorage,
@@ -179,9 +180,9 @@ impl DbbState {
     /// Register a voter authorization sent by the EAS. Called directly
     /// (in-memory) instead of over HTTP when all services run in the same
     /// process.
-    pub fn process_eas_auth_voter(&self, message: ProtocolMessage) -> Result<(), String> {
+    pub fn process_eas_auth_voter(&self, message: ProtocolMsg) -> Result<(), String> {
         match message {
-            ProtocolMessage::AuthVoter(msg) => {
+            ProtocolMsg::AuthVoter(msg) => {
                 let mut inner = self.0.lock().unwrap();
                 inner
                     .actor
@@ -242,14 +243,14 @@ async fn submit(
         .actor
         .process_input(ActorInput::IncomingMessage(DBBIncomingMessage {
             connection_id,
-            message: ProtocolMessage::SubmitSignedBallot(msg),
+            message: ProtocolMsg::SubmitSignedBallot(msg),
         }))
         .map_err(internal)?;
 
     let ActorOutput::OutgoingMessage(outgoing) = output else {
         return Err(internal("unexpected DBB output for submit"));
     };
-    let ProtocolMessage::ReturnBallotTracker(tracker_msg) = outgoing.message else {
+    let ProtocolMsg::ReturnBallotTracker(tracker_msg) = outgoing.message else {
         return Err(internal("expected ReturnBallotTracker from DBB"));
     };
 
@@ -281,14 +282,14 @@ async fn cast(
         .actor
         .process_input(ActorInput::IncomingMessage(DBBIncomingMessage {
             connection_id,
-            message: ProtocolMessage::CastReq(msg),
+            message: ProtocolMsg::CastReq(msg),
         }))
         .map_err(internal)?;
 
     let ActorOutput::OutgoingMessage(outgoing) = output else {
         return Err(internal("unexpected DBB output for cast"));
     };
-    let ProtocolMessage::CastConf(cast_conf) = outgoing.message else {
+    let ProtocolMsg::CastConf(cast_conf) = outgoing.message else {
         return Err(internal("expected CastConf from DBB"));
     };
 
@@ -310,7 +311,7 @@ async fn check(
         .actor
         .process_input(ActorInput::IncomingMessage(DBBIncomingMessage {
             connection_id: bca_session_id,
-            message: ProtocolMessage::CheckReq(msg),
+            message: ProtocolMsg::CheckReq(msg),
         }))
         .map_err(internal)?;
 
@@ -346,7 +347,7 @@ async fn check(
             "expected OutgoingMessage after ProvideVAConnection",
         ));
     };
-    let ProtocolMessage::FwdCheckReq(fwd_check) = outgoing.message else {
+    let ProtocolMsg::FwdCheckReq(fwd_check) = outgoing.message else {
         return Err(internal("expected FwdCheckReq from DBB"));
     };
 
@@ -413,14 +414,14 @@ async fn va_randomizer(
         .actor
         .process_input(ActorInput::IncomingMessage(DBBIncomingMessage {
             connection_id: session_id,
-            message: ProtocolMessage::Randomizer(msg),
+            message: ProtocolMsg::Randomizer(msg),
         }))
         .map_err(internal)?;
 
     let ActorOutput::OutgoingMessage(outgoing) = output else {
         return Err(internal("unexpected DBB output for randomizer"));
     };
-    let ProtocolMessage::FwdRandomizer(fwd_rand) = outgoing.message else {
+    let ProtocolMsg::FwdRandomizer(fwd_rand) = outgoing.message else {
         return Err(internal("expected FwdRandomizer from DBB"));
     };
 

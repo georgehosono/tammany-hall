@@ -15,11 +15,11 @@ use votesecure::{
     bulletins::Bulletin,
     cryptography::VSerializable,
     elections::CastOrNot,
-    messages::ProtocolMessage,
+    messages::ProtocolMsg,
     participants::ballot_check_application::{
         sub_actors::ballot_check::{BallotCheckInput, BallotCheckOutput},
         top_level_actor::{
-            ActorInput, Command, SubprotocolInput, SubprotocolOutput, TopLevelActor,
+            ActorInput, BallotCheckApplicationActor, Command, SubprotocolInput, SubprotocolOutput,
         },
     },
 };
@@ -52,7 +52,7 @@ impl BallotCheckBuilder {
 
         Ok(BallotCheck {
             services_url,
-            bca: TopLevelActor::new(
+            bca: BallotCheckApplicationActor::new(
                 election.election_hash,
                 election.election_public_key.clone(),
                 election.dbb_verifying_key,
@@ -71,7 +71,7 @@ impl BallotCheckBuilder {
 pub struct BallotCheck {
     services_url: String,
     election: Election,
-    bca: TopLevelActor,
+    bca: BallotCheckApplicationActor,
     /// rank as a string because u128 isn't directly transferable to JS.
     ballot: Option<Ballot>,
     /// Tracker string saved during `start()` for use in `confirm()`.
@@ -142,7 +142,7 @@ impl BallotCheck {
                     ballot,
                 ))) {
                 Ok(Some(SubprotocolOutput::BallotCheck(BallotCheckOutput::SendMessage(
-                    ProtocolMessage::CheckReq(check_msg),
+                    ProtocolMsg::CheckReq(check_msg),
                 )))) => check_msg,
                 e => {
                     let s = format!("unexpected ballot start output: {e:#?}");
@@ -207,7 +207,7 @@ impl BallotCheck {
         let output = self
             .bca
             .process_input(ActorInput::SubprotocolInput(SubprotocolInput::BallotCheck(
-                BallotCheckInput::NetworkMessage(ProtocolMessage::FwdRandomizer(fwd_rand)),
+                BallotCheckInput::NetworkMessage(ProtocolMsg::FwdRandomizer(fwd_rand)),
             )))
             .map_err(|e| JsError::new(&e))?;
 

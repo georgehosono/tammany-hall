@@ -26,15 +26,15 @@ use crate::digital_ballot_box::DbbState;
 use common::election::{Candidate, Election, ElectionStatus};
 use common::messages::{AuthFinishBody, AuthFinishResponse, AuthRequestBody, AuthRequestResponse};
 use votesecure::{
-    auth_service::{AuthServiceMessage, AuthServiceReportMsg, TokenReturnMsg},
+    auth_service::{AuthServiceMsg, AuthServiceReportMsg, TokenReturnMsg},
     cryptography::{ElectionKey, SigningKey, VDeserializable, VSerializable, VerifyingKey},
     elections::ElectionHash,
-    messages::ProtocolMessage,
+    messages::ProtocolMsg,
     participants::election_admin_server::{
         sub_actors::voter_authentication::{VoterAuthenticationInput, VoterAuthenticationOutput},
         top_level_actor::{
-            ActorInput as EasInput, Command as EasCommand, SubprotocolInput as EasSubprotocolInput,
-            SubprotocolOutput as EasSubprotocolOutput, TopLevelActor as EasActor,
+            ActorInput as EasInput, Command as EasCommand, ElectionAdminServerActor as EasActor,
+            SubprotocolInput as EasSubprotocolInput, SubprotocolOutput as EasSubprotocolOutput,
         },
     },
 };
@@ -135,8 +135,7 @@ async fn auth_request(
         let EasSubprotocolOutput::VoterAuthentication(va_out, id) = output else {
             return Err(internal("unexpected EAS output after AuthReq"));
         };
-        let VoterAuthenticationOutput::AuthServiceMessage(AuthServiceMessage::InitAuthReq(_)) =
-            va_out
+        let VoterAuthenticationOutput::AuthServiceMessage(AuthServiceMsg::InitAuthReq(_)) = va_out
         else {
             return Err(internal("expected InitAuthReq from EAS"));
         };
@@ -153,7 +152,7 @@ async fn auth_request(
             .actor
             .process_input(EasInput::SubprotocolInput(
                 EasSubprotocolInput::VoterAuthentication(
-                    VoterAuthenticationInput::AuthServiceMessage(AuthServiceMessage::TokenReturn(
+                    VoterAuthenticationInput::AuthServiceMessage(AuthServiceMsg::TokenReturn(
                         token_return,
                     )),
                 ),
@@ -171,7 +170,7 @@ async fn auth_request(
 
         msgs.into_iter()
             .find_map(|m| {
-                if let ProtocolMessage::HandToken(ht) = m {
+                if let ProtocolMsg::HandToken(ht) = m {
                     Some(ht)
                 } else {
                     None
@@ -201,7 +200,7 @@ async fn auth_finish(
             .actor
             .process_input(EasInput::SubprotocolInput(
                 EasSubprotocolInput::VoterAuthentication(VoterAuthenticationInput::NetworkMessage(
-                    ProtocolMessage::AuthFinish(auth_finish_msg),
+                    ProtocolMsg::AuthFinish(auth_finish_msg),
                 )),
                 body.auth_req_id,
             ))
@@ -210,7 +209,7 @@ async fn auth_finish(
         let EasSubprotocolOutput::VoterAuthentication(va_out, id) = output else {
             return Err(internal("unexpected EAS output after AuthFinish"));
         };
-        let VoterAuthenticationOutput::AuthServiceMessage(AuthServiceMessage::AuthServiceQuery(q)) =
+        let VoterAuthenticationOutput::AuthServiceMessage(AuthServiceMsg::AuthServiceQuery(q)) =
             va_out
         else {
             return Err(internal("expected AuthServiceQuery from EAS"));
@@ -238,7 +237,7 @@ async fn auth_finish(
             .process_input(EasInput::SubprotocolInput(
                 EasSubprotocolInput::VoterAuthentication(
                     VoterAuthenticationInput::AuthServiceMessage(
-                        AuthServiceMessage::AuthServiceReport(report),
+                        AuthServiceMsg::AuthServiceReport(report),
                     ),
                 ),
                 auth_req_id,
@@ -277,12 +276,12 @@ async fn auth_finish(
             ));
         };
 
-        let mut auth_voter_pm: Option<ProtocolMessage> = None;
+        let mut auth_voter_pm: Option<ProtocolMsg> = None;
         let mut confirm_auth = None;
         for msg in msgs {
             match msg {
-                pm @ ProtocolMessage::AuthVoter(_) => auth_voter_pm = Some(pm),
-                ProtocolMessage::ConfirmAuthorization(m) => confirm_auth = Some(m),
+                pm @ ProtocolMsg::AuthVoter(_) => auth_voter_pm = Some(pm),
+                ProtocolMsg::ConfirmAuthorization(m) => confirm_auth = Some(m),
                 _ => {}
             }
         }

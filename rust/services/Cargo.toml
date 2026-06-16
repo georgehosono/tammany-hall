@@ -15,7 +15,7 @@ tracing-subscriber = { workspace = true, features = ["env-filter"] }
 votesecure = { workspace = true }
 curve25519-dalek = { workspace = true, features = ["serde"] }
 ed25519-dalek = { workspace = true, features = ["serde"] }
-generic-array = { workspace = true, features = ["serde"] }
+# generic-array = { workspace = true, features = ["serde"] }
 rand = { workspace = true }
 common = { workspace = true }
 reqwest = { workspace = true, features = ["json"] }

@@ -3,16 +3,20 @@ use common::Election;
 use gloo_net::http;
 use tracing::{error, info, warn};
 use votesecure::{
-    ActorInput as VAInput, AuthenticationInput, Command, SubprotocolInput, SubprotocolOutput,
-    TopLevelActor,
     bulletins::Bulletin,
     cryptography::VSerializable,
-    messages::ProtocolMessage,
-    participants::voting_application::sub_actors::{
-        authentication::AuthenticationOutput,
-        casting::{CastingInput, CastingOutput},
-        checking::{BallotCheckOutcome, CheckingInput, CheckingOutput},
-        submission::{SubmissionInput, SubmissionOutput},
+    messages::ProtocolMsg,
+    participants::voting_application::{
+        sub_actors::{
+            authentication::{AuthenticationInput, AuthenticationOutput},
+            casting::{CastingInput, CastingOutput},
+            checking::{BallotCheckOutcome, CheckingInput, CheckingOutput},
+            submission::{SubmissionInput, SubmissionOutput},
+        },
+        top_level_actor::{
+            ActorInput as VAInput, Command, SubprotocolInput, SubprotocolOutput,
+            VotingApplicationActor,
+        },
     },
 };
 use wasm_bindgen::prelude::*;
@@ -58,7 +62,7 @@ impl VotingApplicationBuilder {
             connection_id: None,
             pending_check_session_id: None,
             ballot_randomizer_b64: None,
-            va: TopLevelActor::new(
+            va: VotingApplicationActor::new(
                 election.election_hash,
                 election.eas_verifying_key,
                 election.dbb_verifying_key,
@@ -87,7 +91,7 @@ pub struct VotingApplication {
     /// Exposed to JS so the ring-proof page can use it without re-fetching.
     ballot_randomizer_b64: Option<String>,
     // The wrapped voting application
-    va: TopLevelActor,
+    va: VotingApplicationActor,
 }
 
 #[wasm_bindgen]
@@ -122,7 +126,7 @@ impl VotingApplication {
             .process_input(VAInput::Command(Command::StartAuthentication))
         {
             Ok(SubprotocolOutput::Authentication(AuthenticationOutput::SendMessage(
-                ProtocolMessage::AuthReq(auth_req),
+                ProtocolMsg::AuthReq(auth_req),
             ))) => auth_req,
             Err(e) => return Err(JsError::new(&e)),
             Ok(x) => {
@@ -146,7 +150,7 @@ impl VotingApplication {
         let hand_token = deser_b64(&auth_resp.hand_token)?;
         self.va
             .process_input(VAInput::SubprotocolInput(SubprotocolInput::Authentication(
-                AuthenticationInput::NetworkMessage(ProtocolMessage::HandToken(hand_token)),
+                AuthenticationInput::NetworkMessage(ProtocolMsg::HandToken(hand_token)),
             )))
             .map_err(|s| {
                 error!("VA did not accept HandToken: {s}");
@@ -160,7 +164,7 @@ impl VotingApplication {
             SubprotocolInput::Authentication(AuthenticationInput::Finish),
         )) {
             Ok(SubprotocolOutput::Authentication(AuthenticationOutput::SendMessage(
-                ProtocolMessage::AuthFinish(msg),
+                ProtocolMsg::AuthFinish(msg),
             ))) => msg,
             Ok(x) => {
                 error!("unexpected VA output for Finish: {x:#?}");
@@ -187,7 +191,7 @@ impl VotingApplication {
         let voter_pseudonym = confirm_auth.data.voter_pseudonym.clone();
         self.va
             .process_input(VAInput::SubprotocolInput(SubprotocolInput::Authentication(
-                AuthenticationInput::NetworkMessage(ProtocolMessage::ConfirmAuthorization(
+                AuthenticationInput::NetworkMessage(ProtocolMsg::ConfirmAuthorization(
                     confirm_auth,
                 )),
             )))
@@ -214,7 +218,7 @@ impl VotingApplication {
             .process_input(VAInput::Command(Command::StartSubmission(ballot)))
         {
             Ok(SubprotocolOutput::Submission(SubmissionOutput::SendMessage(
-                ProtocolMessage::SubmitSignedBallot(signed_ballot),
+                ProtocolMsg::SubmitSignedBallot(signed_ballot),
             ))) => signed_ballot,
             Err(s) => return Err(JsError::new(&s)),
             Ok(x) => {
@@ -243,9 +247,7 @@ impl VotingApplication {
             match self
                 .va
                 .process_input(VAInput::SubprotocolInput(SubprotocolInput::Submission(
-                    SubmissionInput::NetworkMessage(ProtocolMessage::ReturnBallotTracker(
-                        tracker_msg,
-                    )),
+                    SubmissionInput::NetworkMessage(ProtocolMsg::ReturnBallotTracker(tracker_msg)),
                 ))) {
                 Ok(SubprotocolOutput::Submission(SubmissionOutput::FetchBulletin(tracker))) => {
                     tracker
@@ -342,7 +344,7 @@ impl VotingApplication {
             match self
                 .va
                 .process_input(VAInput::SubprotocolInput(SubprotocolInput::Checking(
-                    CheckingInput::NetworkMessage(ProtocolMessage::FwdCheckReq(fwd_check_req)),
+                    CheckingInput::NetworkMessage(ProtocolMsg::FwdCheckReq(fwd_check_req)),
                 ))) {
                 Ok(SubprotocolOutput::Checking(CheckingOutput::InteractionRequired(msg))) => msg,
                 Ok(x) => {
@@ -395,7 +397,7 @@ impl VotingApplication {
             }
         };
 
-        let ProtocolMessage::Randomizer(randomizer) = randomizer_msg else {
+        let ProtocolMsg::Randomizer(randomizer) = randomizer_msg else {
             return Err(JsError::new("expected Randomizer protocol message"));
         };
 
@@ -432,9 +434,9 @@ impl VotingApplication {
             .va
             .process_input(VAInput::Command(Command::StartCasting))
         {
-            Ok(SubprotocolOutput::Casting(CastingOutput::SendMessage(
-                ProtocolMessage::CastReq(cast_req),
-            ))) => cast_req,
+            Ok(SubprotocolOutput::Casting(CastingOutput::SendMessage(ProtocolMsg::CastReq(
+                cast_req,
+            )))) => cast_req,
             Err(s) => return Err(JsError::new(&s)),
             Ok(x) => {
                 error!("unexpected VA output for StartCasting: {x:#?}");
@@ -456,7 +458,7 @@ impl VotingApplication {
         let cast_conf = deser_b64(&cast_resp.cast_conf)?;
         self.va
             .process_input(VAInput::SubprotocolInput(SubprotocolInput::Casting(
-                CastingInput::NetworkMessage(ProtocolMessage::CastConf(cast_conf)),
+                CastingInput::NetworkMessage(ProtocolMsg::CastConf(cast_conf)),
             )))
             .map_err(|s| {
                 error!("cast confirmation failed: {s}");
