@@ -12,8 +12,8 @@
 		"format": "biome check --write . && (cd rust && cargo fmt)"
 	},
 	"dependencies": {
-		"@react-router/node": "8.0.0",
-		"@react-router/serve": "8.0.0",
+		"@react-router/node": "8.2.0",
+		"@react-router/serve": "8.2.0",
 		"class-variance-authority": "^0.7.1",
 		"clsx": "^2.1.1",
 		"isbot": "^5.2.0",
@@ -22,12 +22,12 @@
 		"react": "^19.2.7",
 		"react-dom": "^19.2.7",
 		"react-hook-form": "^7.81.0",
-		"react-router": "8.0.0",
+		"react-router": "8.2.0",
 		"tailwind-merge": "^3.6.0"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.5.0",
-		"@react-router/dev": "8.0.0",
+		"@react-router/dev": "8.2.0",
 		"@tailwindcss/vite": "^4.3.2",
 		"@types/node": "^25.9.5",
 		"@types/react": "^19.2.17",

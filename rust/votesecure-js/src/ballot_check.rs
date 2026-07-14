@@ -237,8 +237,7 @@ impl BallotCheck {
         let bulletins = http::Request::get(&format!(
             "{}/ballotbox/bulletins-by-tracker/{}",
             self.services_url,
-            self
-                .tracker
+            self.tracker
                 .as_ref()
                 .expect("tracker should be set in confirm")
         ))
