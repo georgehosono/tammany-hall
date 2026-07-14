@@ -14,8 +14,8 @@ use votesecure::{
             submission::{SubmissionInput, SubmissionOutput},
         },
         top_level_actor::{
-            ActorInput as VAInput, Command, SubprotocolInput, SubprotocolOutput,
-            VotingApplicationActor,
+            ActorInput as VAInput, BallotCastingSuccess, Command, SubprotocolInput,
+            SubprotocolOutput, VotingApplicationActor,
         },
     },
 };
@@ -456,17 +456,31 @@ impl VotingApplication {
         .await?;
 
         let cast_conf = deser_b64(&cast_resp.cast_conf)?;
-        self.va
-            .process_input(VAInput::SubprotocolInput(SubprotocolInput::Casting(
-                CastingInput::NetworkMessage(ProtocolMsg::CastConf(cast_conf)),
-            )))
-            .map_err(|s| {
-                error!("cast confirmation failed: {s}");
-                JsError::new(&s)
-            })?;
+        let casting_output =
+            self.va
+                .process_input(VAInput::SubprotocolInput(SubprotocolInput::Casting(
+                    CastingInput::NetworkMessage(ProtocolMsg::CastConf(cast_conf)),
+                )));
 
-        info!("ballot cast confirmed");
-        Ok(())
+        match casting_output {
+            Ok(SubprotocolOutput::Casting(CastingOutput::Success(BallotCastingSuccess {
+                cast_tracker,
+            }))) => {
+                info!("ballot cast confirmed with tracker: {cast_tracker}");
+                Ok(())
+            }
+
+            Ok(SubprotocolOutput::Casting(CastingOutput::Failure(msg))) => {
+                error!(msg);
+                Err(JsError::new(&msg))
+            }
+
+            _ => {
+                let s = "unexpected casting output";
+                error!(s);
+                Err(JsError::new(s))
+            }
+        }
     }
 }
 
