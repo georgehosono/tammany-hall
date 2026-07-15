@@ -6,6 +6,7 @@ edition = "2024"
 [dependencies]
 serde = { workspace = true, features = ["derive"] }
 votesecure = { workspace = true }
+vs-cryptography.workspace = true
 generic-array.workspace = true
 ed25519-dalek = { workspace = true, features = ["serde"] }
 wasm-bindgen.workspace = true
