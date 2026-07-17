@@ -93,18 +93,18 @@ async fn get_election(State(state): State<EasState>) -> Json<Election> {
         status: ElectionStatus::Active,
         candidates: vec![
             Candidate {
-                id: "alpha".into(),
-                name: "Candidate Alpha".into(),
+                id: "washington".into(),
+                name: "George Washington".into(),
                 description: "Platform focuses on digital infrastructure.".into(),
             },
             Candidate {
-                id: "beta".into(),
-                name: "Candidate Beta".into(),
+                id: "hamilton".into(),
+                name: "Alexander Hamilton".into(),
                 description: "Platform focuses on privacy and civil liberties.".into(),
             },
             Candidate {
-                id: "gamma".into(),
-                name: "Candidate Gamma".into(),
+                id: "franklin".into(),
+                name: "Benjamin Franklin".into(),
                 description: "Platform focuses on electoral transparency.".into(),
             },
         ],
