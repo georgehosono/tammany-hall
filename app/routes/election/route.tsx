@@ -251,14 +251,7 @@ export default function ElectionPage() {
 										Ballot Randomizer r_s
 									</CardTitle>
 									<CardDescription>
-										Copy this to the{" "}
-										<a
-											href="/ring-proof"
-											className="text-violet-600 dark:text-violet-400 underline"
-										>
-											Ring Proof
-										</a>{" "}
-										page to generate an LSAG ring signature.
+										You can use this to sell your vote!
 									</CardDescription>
 								</CardHeader>
 								<CardContent className="pt-4">

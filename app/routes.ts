@@ -5,5 +5,4 @@ export default [
 	route("election", "routes/election/route.tsx"),
 	route("ballot-check", "routes/ballot-check/route.tsx"),
 	route("bulletins", "routes/bulletins/route.tsx"),
-	route("ring-proof", "routes/ring-proof/route.tsx"),
 ] satisfies RouteConfig;

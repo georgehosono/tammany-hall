@@ -88,7 +88,6 @@ pub struct VotingApplication {
     /// Session ID of an in-progress ballot check, set by `poll_check_request`.
     pending_check_session_id: Option<u64>,
     /// Base64-encoded first ballot randomizer, stored after successful submission.
-    /// Exposed to JS so the ring-proof page can use it without re-fetching.
     ballot_randomizer_b64: Option<String>,
     // The wrapped voting application
     va: VotingApplicationActor,
@@ -112,7 +111,6 @@ impl VotingApplication {
 
     /// Base64-encoded ballot randomizer `r_s` (the first/only Ristretto scalar
     /// used when encrypting the ballot).  Available after `submit_ballot`.
-    /// Pass this to `lsag_sign` on the ring-proof page.
     #[wasm_bindgen(getter)]
     pub fn ballot_randomizer_b64(&self) -> Option<String> {
         self.ballot_randomizer_b64.clone()
