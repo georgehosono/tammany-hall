@@ -80,6 +80,7 @@ fn initialize(
     puzzle
 }
 
+#[allow(clippy::result_large_err)]
 fn claim(
     svm: &mut LiteSVM,
     puzzle: &Pubkey,
@@ -147,6 +148,63 @@ fn proof_for_a_different_claimant_is_rejected() {
     let result = claim(&mut svm, &puzzle.pubkey(), &attacker, commitment, response);
 
     assert!(result.is_err());
+}
+
+/// Not a correctness check - prints what it actually costs to call this
+/// program, run with `cargo test -p smart-contract --test claim report_costs
+/// -- --nocapture`.
+#[test]
+fn report_costs() {
+    let (mut svm, payer) = setup();
+    let puzzle_kp = Keypair::new();
+
+    let x = Scalar::random(&mut OsRng);
+    let target = (RISTRETTO_BASEPOINT_POINT * x).compress().to_bytes();
+    let reward_lamports = 1_000_000_000;
+
+    let init_ix = Instruction {
+        program_id: smart_contract::ID,
+        accounts: smart_contract::accounts::Initialize {
+            payer: payer.pubkey(),
+            puzzle: puzzle_kp.pubkey(),
+            system_program: system_program::ID,
+        }
+        .to_account_metas(None),
+        data: smart_contract::instruction::Initialize {
+            target,
+            reward_lamports,
+        }
+        .data(),
+    };
+    let msg = Message::new(&[init_ix], Some(&payer.pubkey()));
+    let tx = Transaction::new(&[&payer, &puzzle_kp], msg, svm.latest_blockhash());
+    let init_meta = svm.send_transaction(tx).expect("initialize should succeed");
+
+    let puzzle_account_len = svm.get_account(&puzzle_kp.pubkey()).unwrap().data.len();
+    let rent_exempt_lamports = svm.minimum_balance_for_rent_exemption(puzzle_account_len);
+
+    let claimant = Keypair::new();
+    svm.airdrop(&claimant.pubkey(), 1_000_000_000).unwrap();
+    let (commitment, response) = prove(x, target, &claimant.pubkey());
+    let claim_meta = claim(
+        &mut svm,
+        &puzzle_kp.pubkey(),
+        &claimant,
+        commitment,
+        response,
+    )
+    .expect("valid proof should be accepted");
+
+    eprintln!("account size (puzzle): {puzzle_account_len} bytes");
+    eprintln!("rent-exempt minimum for that size: {rent_exempt_lamports} lamports");
+    eprintln!(
+        "initialize: {} CU, {} lamports tx fee",
+        init_meta.compute_units_consumed, init_meta.fee
+    );
+    eprintln!(
+        "claim:      {} CU, {} lamports tx fee",
+        claim_meta.compute_units_consumed, claim_meta.fee
+    );
 }
 
 #[test]
