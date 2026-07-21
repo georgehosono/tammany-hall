@@ -19,8 +19,19 @@ custom-panic = []
 
 
 [dependencies]
-anchor-lang = "1.1.2"
+anchor-lang = { workspace = true }
+solana-curve25519 = { workspace = true }
+solana-sha256-hasher = { workspace = true }
 
+[dev-dependencies]
+litesvm = "0.14"
+curve25519-dalek = { version = "4.1.3", features = ["rand_core"] }
+rand_core = { version = "0.6", features = ["getrandom"] }
+solana-keypair = "3.1.2"
+solana-message = "4.2.4"
+solana-pubkey = "4"
+solana-signer = "3.0.1"
+solana-transaction = { version = "4.1.5", features = ["wincode"] }
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))'] }

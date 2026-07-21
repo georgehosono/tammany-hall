@@ -33,6 +33,9 @@ gloo-timers = "0.3"
 uuid = { version = "1.23.3", features = ["v4"] }
 sha3 = "0.10.9"
 hex = "0.4.3"
+anchor-lang = "1.1.2"
+solana-curve25519 = "4.0.1"
+solana-sha256-hasher = "3.1.0"
 
 
 # Profile settings for Anchor
