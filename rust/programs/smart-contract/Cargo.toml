@@ -20,19 +20,18 @@ custom-panic = []
 
 [dependencies]
 anchor-lang.workspace = true
-solana-big-mod-exp.workspace = true
+bytemuck.workspace = true
 solana-curve25519.workspace = true
 solana-sha256-hasher.workspace = true
 
 [dev-dependencies]
-litesvm.workspace = true
+litesvm = { workspace = true, features = ["register-tracing"] }
 common.workspace = true
 solana-keypair.workspace = true
 solana-message.workspace = true
 solana-pubkey.workspace = true
 solana-signer.workspace = true
 solana-transaction = { workspace = true, features = ["wincode"] }
-rand = "0.10.2"
 curve25519-dalek.workspace = true
 
 [lints.rust]

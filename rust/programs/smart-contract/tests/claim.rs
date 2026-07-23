@@ -2,8 +2,6 @@ use anchor_lang::solana_program::{instruction::Instruction, system_program};
 use anchor_lang::{InstructionData, ToAccountMetas};
 use common::puzzle::*;
 use litesvm::LiteSVM;
-use rand;
-use solana_big_mod_exp::big_mod_exp;
 use solana_keypair::Keypair;
 use solana_message::Message;
 use solana_pubkey::Pubkey;
@@ -106,8 +104,13 @@ fn valid_proof_claims_reward_and_closes_puzzle() {
         response,
         ..
     } = Proof::prove(&witness, &statement, &claimant.pubkey().to_bytes());
-    claim(&mut svm, &puzzle.pubkey(), &claimant, commitment, response)
-        .expect("valid proof should be accepted");
+    let res = claim(&mut svm, &puzzle.pubkey(), &claimant, commitment, response);
+
+    if let Err(meta) = res {
+        dbg!(&meta);
+        let logs = meta.meta.pretty_logs();
+        println!("{}", logs);
+    }
 
     let balance_after = svm.get_balance(&claimant.pubkey()).unwrap();
     assert!(balance_after > balance_before + reward_lamports - 10_000);
@@ -222,20 +225,4 @@ fn garbage_proof_is_rejected() {
     );
 
     assert!(result.is_err());
-}
-
-#[test]
-fn reduce_mod() {
-    // The order of the Ristretto base point
-    let L: &[u8] = &[
-        0xed, 0xd3, 0xf5, 0x5c, 0x1a, 0x63, 0x12, 0x58, 0xd6, 0x9c, 0xf7, 0xa2, 0xde, 0xf9, 0xde,
-        0x14, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x00, 0x10,
-    ];
-
-    let big_num: [u8; 32] = rand::random();
-    let dalek = Scalar::from_bytes_mod_order(big_num);
-    let solana: &[u8] = &big_mod_exp(&big_num, &[1], L).unwrap();
-
-    assert_eq!(dalek.as_bytes(), solana);
 }

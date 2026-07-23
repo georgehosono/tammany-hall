@@ -71,7 +71,6 @@ impl Proof {
         let commitment = r * Element::generator();
 
         let chal = challenge(&commitment, h, metadata);
-        // let response = to_array(r.add(&x.mul(&e)).ser());
 
         let response = r + (witness * chal);
 
@@ -95,17 +94,6 @@ impl Proof {
         lhs == rhs
     }
 }
-
-// /// Clears the top 4 bits of a 32-byte hash so it's < 2^252, which is always
-// /// a canonical Ristretto255 scalar (< L) without a full modular reduction -
-// /// see the `truncate_scalar` comment in the on-chain program for why this is
-// /// sound. `bytes` is a public Fiat-Shamir hash, so losing 4 bits of
-// /// challenge space doesn't affect soundness.
-// fn truncate_scalar(x: &Scalar) -> Scalar {
-//     let mut bytes = x.as_bytes();
-//     bytes[31] &= 0x0f;
-//     Scalar(bytes.into())
-// }
 
 fn challenge(commitment: &Element, statement: &Element, metadata: &[u8]) -> Scalar {
     let hash: [u8; 32] = Sha256::new()

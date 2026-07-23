@@ -1,5 +1,4 @@
 use anchor_lang::prelude::*;
-use solana_big_mod_exp::big_mod_exp;
 use solana_curve25519::ristretto::{
     PodRistrettoPoint, add_ristretto, multiply_ristretto, validate_ristretto,
 };
@@ -14,11 +13,56 @@ const RISTRETTO_BASEPOINT: PodRistrettoPoint = PodRistrettoPoint([
     0x58, 0xe3, 0x0b, 0x6a, 0xa5, 0x82, 0xdd, 0x8d, 0xb6, 0xa6, 0x59, 0x45, 0xe0, 0x8d, 0x2d, 0x76,
 ]);
 
-// The order of the Ristretto base point
-const RISTRETTO_ORDER_L: &[u8] = &[
-    0xed, 0xd3, 0xf5, 0x5c, 0x1a, 0x63, 0x12, 0x58, 0xd6, 0x9c, 0xf7, 0xa2, 0xde, 0xf9, 0xde, 0x14,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10,
+/// Order of the Ristretto255/Curve25519 basepoint subgroup, little-endian u64
+/// limbs: L = 2^252 + 27742317777372353535851937790883648493.
+const L: [u64; 4] = [
+    0x5812_631a_5cf5_d3ed,
+    0x14de_f9de_a2f7_9cd6,
+    0x0000_0000_0000_0000,
+    0x1000_0000_0000_0000,
 ];
+
+fn limbs_ge(a: &[u64; 4], b: &[u64; 4]) -> bool {
+    for i in (0..4).rev() {
+        if a[i] != b[i] {
+            return a[i] > b[i];
+        }
+    }
+    true
+}
+
+fn limbs_sub(a: &[u64; 4], b: &[u64; 4]) -> [u64; 4] {
+    let mut out = [0u64; 4];
+    let mut borrow = false;
+    for i in 0..4 {
+        let (d1, b1) = a[i].overflowing_sub(b[i]);
+        let (d2, b2) = d1.overflowing_sub(borrow as u64);
+        out[i] = d2;
+        borrow = b1 || b2;
+    }
+    out
+}
+
+/// Reduces an arbitrary 32-byte value mod the group order L via repeated
+/// subtraction. `bytes` is a public Fiat-Shamir hash, so this doesn't need
+/// to run in constant time. multiply_ristretto requires a canonical (< L)
+/// scalar, so raw hash output must be reduced before use. Self-contained -
+/// doesn't rely on the sol_big_mod_exp syscall, which isn't active on
+/// mainnet-beta yet (enable_big_mod_exp_syscall feature is still inactive).
+fn reduce_mod_l(bytes: &[u8; 32]) -> [u8; 32] {
+    let mut n = [0u64; 4];
+    for i in 0..4 {
+        n[i] = u64::from_le_bytes(bytes[i * 8..i * 8 + 8].try_into().unwrap());
+    }
+    while limbs_ge(&n, &L) {
+        n = limbs_sub(&n, &L);
+    }
+
+    // Safe only because this crate only ever compiles for sbpf-solana-solana,
+    // which is little-endian - the in-memory layout of [u64; 4] is then
+    // exactly its four limbs' to_le_bytes() concatenated.
+    bytemuck::cast(n)
+}
 
 #[error_code]
 pub enum Error {
@@ -101,11 +145,7 @@ pub mod smart_contract {
             ctx.accounts.claimant.key().as_ref(),
         ]);
 
-        let reduced = big_mod_exp(challenge.as_bytes(), &[1], RISTRETTO_ORDER_L)
-            .ok_or(Error::InvalidProof)?
-            .try_into()
-            .map_err(|_| Error::InvalidProof)?;
-        let e = PodScalar(reduced);
+        let e = PodScalar(reduce_mod_l(challenge.as_bytes()));
 
         let lhs = multiply_ristretto(&PodScalar(response), &RISTRETTO_BASEPOINT)
             .ok_or(Error::InvalidProof)?;

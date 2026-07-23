@@ -6,20 +6,20 @@ use common::puzzle::*;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
-pub struct Puzzle {
+pub struct DLogPuzzle {
     h: Element,
     x: Scalar,
 }
 
 #[wasm_bindgen]
-impl Puzzle {
+impl DLogPuzzle {
     #[wasm_bindgen(getter)]
-    pub fn h(&self) -> Vec<u8> {
+    pub fn statement(&self) -> Vec<u8> {
         self.h.compress().as_bytes().into()
     }
 
     #[wasm_bindgen(getter)]
-    pub fn x(&self) -> Vec<u8> {
+    pub fn witness(&self) -> Vec<u8> {
         self.x.as_bytes().into()
     }
 

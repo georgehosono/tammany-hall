@@ -46,12 +46,13 @@ solana-signer = "3.0.1"
 solana-transaction = "4.1.5"
 group = "0.13.0"
 rand_core-06 = "0.6.4"
+bytemuck = "1.25.2"
 
 
 # Profile settings for Anchor
 [profile.release]
 overflow-checks = true
-lto = "fat"
+lto = false
 codegen-units = 1
 
 [profile.release.build-override]
