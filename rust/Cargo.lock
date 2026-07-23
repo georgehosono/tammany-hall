@@ -2790,6 +2790,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "sell-vote"
+version = "0.1.0"
+dependencies = [
+ "curve25519-dalek",
+ "rand 0.10.2",
+ "rand_core 0.6.4",
+ "sha2 0.10.9",
+ "solana-curve25519",
+]
+
+[[package]]
 name = "semver"
 version = "1.0.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"

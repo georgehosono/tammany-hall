@@ -1,5 +1,5 @@
 [workspace]
-members = ["common", "votesecure-js", "services", "programs/smart-contract"]
+members = ["common", "votesecure-js", "services", "programs/smart-contract", "sell-vote"]
 resolver = "2"
 
 [workspace.package]
@@ -45,7 +45,6 @@ solana-pubkey = "4"
 solana-signer = "3.0.1"
 solana-transaction = "4.1.5"
 group = "0.13.0"
-rand_core-06 = "0.6.4"
 bytemuck = "1.25.2"
 rand = "0.10.2"
 
