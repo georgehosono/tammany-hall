@@ -1,4 +1,5 @@
 use curve25519_dalek::{RistrettoPoint as Element, Scalar};
+use itertools::izip;
 use rand_core_06;
 use sha2::{Digest, Sha256};
 
@@ -30,12 +31,11 @@ impl Witness {
     pub fn rand(params: &PublicParams, n: usize) -> Self {
         let rng = &mut rng();
 
-        let message = Element::random(rng);
         let mut ciphertexts: Vec<Element> = (0..n).map(|_| Element::random(rng)).collect();
 
         let index: usize = rand::random_range(0..n);
         let witness = Scalar::random(rng);
-        ciphertexts[index] = (witness * params.public_key) + message;
+        ciphertexts[index] = (witness * params.public_key) + params.message;
 
         let nullifier = witness * params.nullifier_base;
 
@@ -77,6 +77,7 @@ impl Proof {
         let null_base = witness.statement.params.nullifier_base;
         let message = witness.statement.params.message;
         let nullifier = witness.statement.nullifier;
+        let ciphertexts = &witness.statement.ciphertexts;
 
         let mut responses: Vec<Scalar> = witness
             .statement
@@ -92,12 +93,15 @@ impl Proof {
             .collect();
         challenges[witness.index] = Scalar::ZERO;
 
-        // Vec of ciphertext and nullifier announcements
-        let mut all_announcements: Vec<_> = responses
-            .iter()
-            .zip(challenges.iter())
-            .map(|(r, c)| ((r * pk) - (c * message), (r * null_base) - (c * nullifier)))
-            .collect();
+        let mut all_announcements: Vec<_> =
+            izip!(responses.iter(), challenges.iter(), ciphertexts.iter())
+                .map(|(r, c, ct)| {
+                    (
+                        (r * pk) - (c * (ct - message)),
+                        (r * null_base) - (c * nullifier),
+                    )
+                })
+                .collect();
 
         // Now we do a real announcement
         let secret = Scalar::random(rng);
@@ -119,6 +123,7 @@ impl Proof {
         let real_chal = chal - sum;
         let real_response = secret + witness.witness * real_chal;
 
+        challenges[witness.index] = real_chal;
         responses[witness.index] = real_response;
 
         Self {
@@ -140,25 +145,28 @@ impl Proof {
 
         let chal = challenge(&self.statement, &self.announcement, &self.metadata);
 
-        let mut ok = true;
-
         let sum = self.response.challenges.iter().sum();
-        ok = chal == sum && ok;
-
-        let it = self
-            .announcement
-            .ciphertext_announcements
-            .iter()
-            .zip(self.announcement.nullifier_announcements.iter())
-            .zip(self.response.challenges.iter())
-            .zip(self.response.responses.iter())
-            .map(|(((ct_ann, null_ann), chal), resp)| (ct_ann, null_ann, chal, resp));
-
-        for (ct_ann, null_ann, chal, resp) in it {
-            ok = resp * pk == ct_ann + chal * message && ok;
-            ok = resp * null_base == null_ann + chal * nullifier && ok;
+        if chal != sum {
+            return false;
         }
-        ok
+
+        let it = izip!(
+            self.statement.ciphertexts.iter(),
+            self.announcement.ciphertext_announcements.iter(),
+            self.announcement.nullifier_announcements.iter(),
+            self.response.challenges.iter(),
+            self.response.responses.iter()
+        );
+
+        for (ct, ct_ann, null_ann, chal, resp) in it {
+            if resp * pk != ct_ann + chal * (ct - message) {
+                return false;
+            }
+            if resp * null_base != null_ann + chal * nullifier {
+                return false;
+            }
+        }
+        true
     }
 }
 
@@ -190,42 +198,92 @@ fn challenge(statement: &Statement, announcement: &Announcement, metadata: &[u8]
 
 #[cfg(test)]
 mod tests {
+    use rand_core_06::RngCore;
 
     use super::*;
 
+    fn rand_params() -> PublicParams {
+        let rng = &mut rng();
+        PublicParams {
+            nullifier_base: Element::random(rng),
+            public_key: Element::random(rng),
+            message: Element::random(rng),
+        }
+    }
+
+    fn rand_metadata() -> [u8; 32] {
+        let mut buf = [0u8; 32];
+        rng().fill_bytes(&mut buf);
+        buf
+    }
+
     #[test]
     fn valid_proof_verifies() {
-        // let DLog { h, x } = DLog::rand_dlog();
-        // let metadata: [u8; 32] = rand_bytes();
+        let params = rand_params();
+        let witness = Witness::rand(&params, 5);
+        let metadata = rand_metadata();
 
-        // let p = Proof::prove(&x, &h, &metadata);
+        let proof = Proof::prove(&witness, &metadata);
 
-        // assert!(p.verify());
-        todo!()
+        assert!(proof.verify());
     }
 
     #[test]
-    fn proof_for_a_different_claimant_is_rejected() {
-        // let DLog { h, x } = DLog::rand_dlog();
-        // let metadata: [u8; 32] = rand_bytes();
+    fn valid_proof_verifies_with_a_single_ciphertext() {
+        let params = rand_params();
+        let witness = Witness::rand(&params, 1);
+        let metadata = rand_metadata();
 
-        // let mut p = Proof::prove(&x, &h, &metadata);
+        let proof = Proof::prove(&witness, &metadata);
 
-        // p.metadata = Vec::from(rand_bytes());
-
-        // assert!(!p.verify());
-        todo!()
+        assert!(proof.verify());
     }
 
     #[test]
-    fn proof_for_wrong_target_is_rejected() {
-        // let DLog { h, .. } = DLog::rand_dlog();
-        // let metadata: [u8; 32] = rand_bytes();
+    fn proof_with_tampered_metadata_is_rejected() {
+        let params = rand_params();
+        let witness = Witness::rand(&params, 5);
+        let metadata = rand_metadata();
 
-        // let new_x = random_scalar();
-        // let p = Proof::prove(&new_x, &h, &metadata);
+        let mut proof = Proof::prove(&witness, &metadata);
+        proof.metadata = rand_metadata().to_vec();
 
-        // assert!(!p.verify());
-        todo!()
+        assert!(!proof.verify());
+    }
+
+    #[test]
+    fn proof_with_tampered_nullifier_is_rejected() {
+        let params = rand_params();
+        let witness = Witness::rand(&params, 5);
+        let metadata = rand_metadata();
+
+        let mut proof = Proof::prove(&witness, &metadata);
+        proof.statement.nullifier = Element::random(&mut rng());
+
+        assert!(!proof.verify());
+    }
+
+    #[test]
+    fn proof_with_tampered_ciphertext_is_rejected() {
+        let params = rand_params();
+        let witness = Witness::rand(&params, 5);
+        let metadata = rand_metadata();
+
+        let mut proof = Proof::prove(&witness, &metadata);
+        proof.statement.ciphertexts[0] = Element::random(&mut rng());
+
+        assert!(!proof.verify());
+    }
+
+    #[test]
+    fn proof_with_wrong_public_key_is_rejected() {
+        let params = rand_params();
+        let witness = Witness::rand(&params, 5);
+        let metadata = rand_metadata();
+
+        let mut proof = Proof::prove(&witness, &metadata);
+        proof.statement.params.public_key = Element::random(&mut rng());
+
+        assert!(!proof.verify());
     }
 }
