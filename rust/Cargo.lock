@@ -1005,9 +1005,13 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "cryptography",
+ "curve25519-dalek",
  "ed25519-dalek",
  "generic-array",
+ "group",
+ "rand_core 0.6.4",
  "serde",
+ "sha2 0.10.9",
  "votesecure-protocol-library",
  "wasm-bindgen",
 ]
@@ -1181,6 +1185,7 @@ dependencies = [
  "curve25519-dalek-derive",
  "digest 0.10.7",
  "fiat-crypto",
+ "group",
  "rand_core 0.6.4",
  "rustc_version",
  "serde",
@@ -3006,9 +3011,8 @@ name = "smart-contract"
 version = "0.1.0"
 dependencies = [
  "anchor-lang",
- "curve25519-dalek",
+ "common",
  "litesvm",
- "rand_core 0.6.4",
  "solana-curve25519",
  "solana-keypair",
  "solana-message",

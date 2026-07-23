@@ -11,7 +11,7 @@
 //! truncation clears the top 4 bits so `e` is always a canonical (< L)
 //! scalar without a full modular reduction.
 
-use curve25519_dalek::{RistrettoPoint as Element, Scalar};
+pub use curve25519_dalek::{RistrettoPoint as Element, Scalar, ristretto::CompressedRistretto};
 use group::Group;
 use rand_core_06::CryptoRngCore;
 use sha2::{Digest, Sha256};
@@ -35,6 +35,23 @@ impl DLog {
         let x = random_scalar();
         let h = x * Element::generator();
         Self { x, h }
+    }
+
+    pub fn from_bytes(witness: &[u8], statement: &[u8]) -> Result<Self, &'static str> {
+        let witness_bytes = witness.try_into().map_err(|_| "witness was not 32 bytes")?;
+        let witness = Scalar::from_canonical_bytes(witness_bytes)
+            .into_option()
+            .ok_or("witness was not canonical")?;
+
+        let statement = CompressedRistretto::from_slice(statement)
+            .map_err(|_| "statement was not 32 bytes")?
+            .decompress()
+            .ok_or("statement was not canonical")?;
+
+        Ok(Self {
+            h: statement,
+            x: witness,
+        })
     }
 }
 

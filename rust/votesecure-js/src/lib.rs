@@ -1,9 +1,11 @@
 mod ballot_check;
 mod bulletins;
+mod puzzle;
 mod voting_application;
 
 pub use ballot_check::*;
 pub use bulletins::*;
+pub use puzzle::*;
 pub use voting_application::*;
 
 /// Deserializes the JSON body of a 2xx response.
