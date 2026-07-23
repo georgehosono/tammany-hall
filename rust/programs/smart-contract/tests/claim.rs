@@ -1,8 +1,9 @@
 use anchor_lang::solana_program::{instruction::Instruction, system_program};
 use anchor_lang::{InstructionData, ToAccountMetas};
-use curve25519_dalek::{constants::RISTRETTO_BASEPOINT_POINT, scalar::Scalar};
+use common::puzzle::*;
 use litesvm::LiteSVM;
-use rand_core::OsRng;
+use rand;
+use solana_big_mod_exp::big_mod_exp;
 use solana_keypair::Keypair;
 use solana_message::Message;
 use solana_pubkey::Pubkey;
@@ -10,14 +11,6 @@ use solana_signer::Signer;
 use solana_transaction::Transaction;
 
 const PROGRAM_BYTES: &[u8] = include_bytes!("../../../target/deploy/smart_contract.so");
-
-/// Mirrors the on-chain `truncate_scalar` in lib.rs: clears the top 4 bits so
-/// the value is < 2^252 < L, guaranteeing a canonical scalar without a full
-/// modular reduction.
-fn truncate_scalar(mut bytes: [u8; 32]) -> [u8; 32] {
-    bytes[31] &= 0x0f;
-    bytes
-}
 
 fn setup() -> (LiteSVM, Keypair) {
     let mut svm = LiteSVM::new();
@@ -33,30 +26,14 @@ fn setup() -> (LiteSVM, Keypair) {
     (svm, payer)
 }
 
-/// Off-chain proof generation: honest prover knows `x`, computes a Schnorr
-/// commitment/response bound to `claimant`, matching the on-chain challenge
-/// derivation in `claim`.
-fn prove(x: Scalar, target: [u8; 32], claimant: &Pubkey) -> ([u8; 32], [u8; 32]) {
-    let r = Scalar::random(&mut OsRng);
-    let commitment = (RISTRETTO_BASEPOINT_POINT * r).compress().to_bytes();
-
-    let challenge = solana_sha256_hasher::hashv(&[&commitment, &target, claimant.as_ref()]);
-    let e: Scalar = Option::from(Scalar::from_canonical_bytes(truncate_scalar(
-        challenge.to_bytes(),
-    )))
-    .expect("truncated bytes are canonical");
-    let response = (r + e * x).to_bytes();
-
-    (commitment, response)
-}
-
 fn initialize(
     svm: &mut LiteSVM,
     payer: &Keypair,
-    target: [u8; 32],
+    statement: Element,
     reward_lamports: u64,
 ) -> Keypair {
     let puzzle = Keypair::new();
+    let statement = statement.compress().to_bytes();
 
     let ix = Instruction {
         program_id: smart_contract::ID,
@@ -67,7 +44,7 @@ fn initialize(
         }
         .to_account_metas(None),
         data: smart_contract::instruction::Initialize {
-            target,
+            statement,
             reward_lamports,
         }
         .data(),
@@ -80,14 +57,15 @@ fn initialize(
     puzzle
 }
 
-#[allow(clippy::result_large_err)]
 fn claim(
     svm: &mut LiteSVM,
     puzzle: &Pubkey,
     claimant: &Keypair,
-    commitment: [u8; 32],
-    response: [u8; 32],
+    commitment: Element,
+    response: Scalar,
 ) -> Result<litesvm::types::TransactionMetadata, litesvm::types::FailedTransactionMetadata> {
+    let commitment = commitment.compress().to_bytes();
+    let response = response.to_bytes();
     let ix = Instruction {
         program_id: smart_contract::ID,
         accounts: smart_contract::accounts::Claim {
@@ -111,17 +89,23 @@ fn claim(
 fn valid_proof_claims_reward_and_closes_puzzle() {
     let (mut svm, payer) = setup();
 
-    let x = Scalar::random(&mut OsRng);
-    let target = (RISTRETTO_BASEPOINT_POINT * x).compress().to_bytes();
+    let DLog {
+        x: witness,
+        h: statement,
+    } = DLog::rand_dlog();
     let reward_lamports = 1_000_000_000;
 
-    let puzzle = initialize(&mut svm, &payer, target, reward_lamports);
+    let puzzle = initialize(&mut svm, &payer, statement, reward_lamports);
 
     let claimant = Keypair::new();
     svm.airdrop(&claimant.pubkey(), 1_000_000_000).unwrap();
     let balance_before = svm.get_balance(&claimant.pubkey()).unwrap();
 
-    let (commitment, response) = prove(x, target, &claimant.pubkey());
+    let Proof {
+        commitment,
+        response,
+        ..
+    } = Proof::prove(&witness, &statement, &claimant.pubkey().to_bytes());
     claim(&mut svm, &puzzle.pubkey(), &claimant, commitment, response)
         .expect("valid proof should be accepted");
 
@@ -134,17 +118,23 @@ fn valid_proof_claims_reward_and_closes_puzzle() {
 fn proof_for_a_different_claimant_is_rejected() {
     let (mut svm, payer) = setup();
 
-    let x = Scalar::random(&mut OsRng);
-    let target = (RISTRETTO_BASEPOINT_POINT * x).compress().to_bytes();
-    let puzzle = initialize(&mut svm, &payer, target, 1_000_000_000);
+    let DLog {
+        x: witness,
+        h: statement,
+    } = DLog::rand_dlog();
+    let reward_lamports = 1_000_000_000;
+
+    let puzzle = initialize(&mut svm, &payer, statement, reward_lamports);
 
     let intended_claimant = Keypair::new();
     let attacker = Keypair::new();
     svm.airdrop(&attacker.pubkey(), 1_000_000_000).unwrap();
 
-    // Proof generated for `intended_claimant`...
-    let (commitment, response) = prove(x, target, &intended_claimant.pubkey());
-    // ...but the attacker tries to claim it for themselves.
+    let Proof {
+        commitment,
+        response,
+        ..
+    } = Proof::prove(&witness, &statement, &intended_claimant.pubkey().to_bytes());
     let result = claim(&mut svm, &puzzle.pubkey(), &attacker, commitment, response);
 
     assert!(result.is_err());
@@ -158,8 +148,10 @@ fn report_costs() {
     let (mut svm, payer) = setup();
     let puzzle_kp = Keypair::new();
 
-    let x = Scalar::random(&mut OsRng);
-    let target = (RISTRETTO_BASEPOINT_POINT * x).compress().to_bytes();
+    let DLog {
+        x: witness,
+        h: statement,
+    } = DLog::rand_dlog();
     let reward_lamports = 1_000_000_000;
 
     let init_ix = Instruction {
@@ -171,7 +163,7 @@ fn report_costs() {
         }
         .to_account_metas(None),
         data: smart_contract::instruction::Initialize {
-            target,
+            statement: statement.compress().to_bytes(),
             reward_lamports,
         }
         .data(),
@@ -185,7 +177,11 @@ fn report_costs() {
 
     let claimant = Keypair::new();
     svm.airdrop(&claimant.pubkey(), 1_000_000_000).unwrap();
-    let (commitment, response) = prove(x, target, &claimant.pubkey());
+    let Proof {
+        commitment,
+        response,
+        ..
+    } = Proof::prove(&witness, &statement, &claimant.pubkey().to_bytes());
     let claim_meta = claim(
         &mut svm,
         &puzzle_kp.pubkey(),
@@ -211,14 +207,35 @@ fn report_costs() {
 fn garbage_proof_is_rejected() {
     let (mut svm, payer) = setup();
 
-    let x = Scalar::random(&mut OsRng);
-    let target = (RISTRETTO_BASEPOINT_POINT * x).compress().to_bytes();
-    let puzzle = initialize(&mut svm, &payer, target, 1_000_000_000);
+    let DLog { h: statement, .. } = DLog::rand_dlog();
+    let puzzle = initialize(&mut svm, &payer, statement, 1_000_000_000);
 
     let claimant = Keypair::new();
     svm.airdrop(&claimant.pubkey(), 1_000_000_000).unwrap();
 
-    let result = claim(&mut svm, &puzzle.pubkey(), &claimant, [1; 32], [2; 32]);
+    let result = claim(
+        &mut svm,
+        &puzzle.pubkey(),
+        &claimant,
+        Element::from_uniform_bytes(&[0x44; 64]),
+        Scalar::from_bytes_mod_order_wide(&[0x55; 64]),
+    );
 
     assert!(result.is_err());
+}
+
+#[test]
+fn reduce_mod() {
+    // The order of the Ristretto base point
+    let L: &[u8] = &[
+        0xed, 0xd3, 0xf5, 0x5c, 0x1a, 0x63, 0x12, 0x58, 0xd6, 0x9c, 0xf7, 0xa2, 0xde, 0xf9, 0xde,
+        0x14, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x10,
+    ];
+
+    let big_num: [u8; 32] = rand::random();
+    let dalek = Scalar::from_bytes_mod_order(big_num);
+    let solana: &[u8] = &big_mod_exp(&big_num, &[1], L).unwrap();
+
+    assert_eq!(dalek.as_bytes(), solana);
 }

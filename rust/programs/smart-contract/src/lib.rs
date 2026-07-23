@@ -1,4 +1,5 @@
 use anchor_lang::prelude::*;
+use solana_big_mod_exp::big_mod_exp;
 use solana_curve25519::ristretto::{
     PodRistrettoPoint, add_ristretto, multiply_ristretto, validate_ristretto,
 };
@@ -13,22 +14,16 @@ const RISTRETTO_BASEPOINT: PodRistrettoPoint = PodRistrettoPoint([
     0x58, 0xe3, 0x0b, 0x6a, 0xa5, 0x82, 0xdd, 0x8d, 0xb6, 0xa6, 0x59, 0x45, 0xe0, 0x8d, 0x2d, 0x76,
 ]);
 
-/// Clears the top 4 bits of a 32-byte little-endian value so it's < 2^252.
-/// The group order L = 2^252 + small_delta, so any value < 2^252 is
-/// automatically a canonical (< L) scalar - no comparison or subtraction
-/// needed. multiply_ristretto requires a canonical scalar, so raw Fiat-Shamir
-/// hash output must be brought into range before use; a hash is a public
-/// value, so losing 4 bits of challenge space (2^252 remaining) has no
-/// effect on soundness.
-fn truncate_scalar(mut bytes: [u8; 32]) -> [u8; 32] {
-    bytes[31] &= 0x0f;
-    bytes
-}
+// The order of the Ristretto base point
+const RISTRETTO_ORDER_L: &[u8] = &[
+    0xed, 0xd3, 0xf5, 0x5c, 0x1a, 0x63, 0x12, 0x58, 0xd6, 0x9c, 0xf7, 0xa2, 0xde, 0xf9, 0xde, 0x14,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10,
+];
 
 #[error_code]
 pub enum Error {
     #[msg("target is not a valid Ristretto point")]
-    InvalidTarget,
+    InvalidStatement,
     #[msg("proof commitment is not a valid Ristretto point")]
     InvalidCommitment,
     #[msg("proof does not verify against the target")]
@@ -40,7 +35,7 @@ pub enum Error {
 #[account]
 #[derive(InitSpace, Debug)]
 pub struct DiscreteLogPuzzle {
-    pub target: [u8; 32],
+    pub statement: [u8; 32],
 }
 
 #[derive(Accounts, Debug)]
@@ -70,15 +65,15 @@ pub mod smart_contract {
 
     pub fn initialize(
         ctx: Context<Initialize>,
-        target: [u8; 32],
+        statement: [u8; 32],
         reward_lamports: u64,
     ) -> Result<()> {
         require!(
-            validate_ristretto(&PodRistrettoPoint(target)),
-            Error::InvalidTarget
+            validate_ristretto(&PodRistrettoPoint(statement)),
+            Error::InvalidStatement
         );
 
-        ctx.accounts.puzzle.target = target;
+        ctx.accounts.puzzle.statement = statement;
 
         let cpi_accounts = anchor_lang::system_program::Transfer {
             from: ctx.accounts.payer.to_account_info(),
@@ -96,20 +91,25 @@ pub mod smart_contract {
     /// copying (commitment, response) out of the mempool.
     /// Verifies response*G == commitment + e*target.
     pub fn claim(ctx: Context<Claim>, commitment: [u8; 32], response: [u8; 32]) -> Result<()> {
-        let target = PodRistrettoPoint(ctx.accounts.puzzle.target);
+        let statement = PodRistrettoPoint(ctx.accounts.puzzle.statement);
         let commitment = PodRistrettoPoint(commitment);
         require!(validate_ristretto(&commitment), Error::InvalidCommitment);
 
         let challenge = hashv(&[
             &commitment.0,
-            &target.0,
+            &statement.0,
             ctx.accounts.claimant.key().as_ref(),
         ]);
-        let e = PodScalar(truncate_scalar(challenge.to_bytes()));
+
+        let reduced = big_mod_exp(challenge.as_bytes(), &[1], RISTRETTO_ORDER_L)
+            .ok_or(Error::InvalidProof)?
+            .try_into()
+            .map_err(|_| Error::InvalidProof)?;
+        let e = PodScalar(reduced);
 
         let lhs = multiply_ristretto(&PodScalar(response), &RISTRETTO_BASEPOINT)
             .ok_or(Error::InvalidProof)?;
-        let e_target = multiply_ristretto(&e, &target).ok_or(Error::InvalidProof)?;
+        let e_target = multiply_ristretto(&e, &statement).ok_or(Error::InvalidProof)?;
         let rhs = add_ristretto(&commitment, &e_target).ok_or(Error::InvalidProof)?;
 
         require!(lhs == rhs, Error::InvalidProof);
