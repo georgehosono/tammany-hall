@@ -2802,12 +2802,15 @@ dependencies = [
 name = "sell-vote"
 version = "0.1.0"
 dependencies = [
+ "borsh",
+ "bytemuck",
  "curve25519-dalek",
  "itertools 0.15.0",
  "rand 0.10.2",
  "rand_core 0.6.4",
  "sha2 0.10.9",
  "solana-curve25519",
+ "solana-sha256-hasher",
 ]
 
 [[package]]

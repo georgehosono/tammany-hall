@@ -170,6 +170,49 @@ impl Proof {
     }
 }
 
+/// Exports a proof to the Borsh-serializable wire format `crate::solana_verifier`
+/// uses, so it can be submitted in a Solana instruction and verified on-chain
+/// via `solana_verifier::Proof::verify`.
+impl From<&Proof> for crate::solana_verifier::Proof {
+    fn from(p: &Proof) -> Self {
+        crate::solana_verifier::Proof {
+            statement: crate::solana_verifier::Statement {
+                ciphertexts: p
+                    .statement
+                    .ciphertexts
+                    .iter()
+                    .map(|e| e.compress().to_bytes())
+                    .collect(),
+                nullifier: p.statement.nullifier.compress().to_bytes(),
+                params: crate::solana_verifier::PublicParams {
+                    nullifier_base: p.statement.params.nullifier_base.compress().to_bytes(),
+                    public_key: p.statement.params.public_key.compress().to_bytes(),
+                    message: p.statement.params.message.compress().to_bytes(),
+                },
+            },
+            announcement: crate::solana_verifier::Announcement {
+                ciphertext_announcements: p
+                    .announcement
+                    .ciphertext_announcements
+                    .iter()
+                    .map(|e| e.compress().to_bytes())
+                    .collect(),
+                nullifier_announcements: p
+                    .announcement
+                    .nullifier_announcements
+                    .iter()
+                    .map(|e| e.compress().to_bytes())
+                    .collect(),
+            },
+            response: crate::solana_verifier::Response {
+                challenges: p.response.challenges.iter().map(Scalar::to_bytes).collect(),
+                responses: p.response.responses.iter().map(Scalar::to_bytes).collect(),
+            },
+            metadata: p.metadata.clone(),
+        }
+    }
+}
+
 fn challenge(statement: &Statement, announcement: &Announcement, metadata: &[u8]) -> Scalar {
     let mut hasher = Sha256::new();
     statement
@@ -285,5 +328,39 @@ mod tests {
         proof.statement.params.public_key = Element::random(&mut rng());
 
         assert!(!proof.verify());
+    }
+
+    /// A proof generated here, exported to the Borsh wire format, and
+    /// round-tripped through (de)serialization must verify identically via
+    /// `solana_verifier::Proof::verify` - that's the on-chain-safe
+    /// reimplementation actually deployed, so this is the check that matters.
+    #[test]
+    fn proof_verifies_after_export_to_solana_wire_format() {
+        let params = rand_params();
+        let witness = Witness::rand(&params, 5);
+        let metadata = rand_metadata();
+
+        let proof = Proof::prove(&witness, &metadata);
+        assert!(proof.verify(), "sanity: the dalek-based proof itself must verify");
+
+        let wire: crate::solana_verifier::Proof = (&proof).into();
+        let bytes = borsh::to_vec(&wire).expect("borsh serialization should succeed");
+        let round_tripped: crate::solana_verifier::Proof =
+            borsh::from_slice(&bytes).expect("borsh deserialization should succeed");
+
+        assert!(round_tripped.verify());
+    }
+
+    #[test]
+    fn exported_proof_with_tampered_metadata_is_rejected_on_chain() {
+        let params = rand_params();
+        let witness = Witness::rand(&params, 5);
+        let metadata = rand_metadata();
+
+        let proof = Proof::prove(&witness, &metadata);
+        let mut wire: crate::solana_verifier::Proof = (&proof).into();
+        wire.metadata = rand_metadata().to_vec();
+
+        assert!(!wire.verify());
     }
 }

@@ -4,17 +4,21 @@ version = "0.1.0"
 edition.workspace = true
 
 [dependencies]
+borsh = { version = "1.8.0", features = ["derive"] }
+bytemuck.workspace = true
 itertools.workspace = true
 solana-curve25519.workspace = true
+solana-sha256-hasher = { workspace = true, features = ["sha2"] }
 
+# curve25519-dalek must never be a dependency of the on-chain build - it does
+# its own point/scalar arithmetic in software, and linking it into a BPF
+# program causes stack-frame-overflow miscompilations (see the smart-contract
+# program's history). Only the host-side prover may depend on it.
 [target.'cfg(not(target_os = "solana"))'.dependencies]
-curve25519-dalek.workspace = true
+curve25519-dalek = { workspace = true, features = ["serde"] }
 sha2.workspace = true
 rand.workspace = true
 rand_core-06 = { version = "0.6.4", package = "rand_core", features = ["getrandom"]}
-
-[target.'cfg(target_os = "solana")'.dependencies]
-solana-curve25519.workspace = true
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))'] }
