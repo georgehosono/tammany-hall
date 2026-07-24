@@ -172,7 +172,10 @@ impl Proof {
 
 /// Exports a proof to the Borsh-serializable wire format `crate::solana_verifier`
 /// uses, so it can be submitted in a Solana instruction and verified on-chain
-/// via `solana_verifier::Proof::verify`.
+/// via `solana_verifier::Proof::verify`. Note this deliberately drops
+/// `params` - on-chain, those come from the contract's own account state
+/// rather than the (attacker-supplied) instruction data. Use
+/// `From<&PublicParams>` to derive the matching on-chain params separately.
 impl From<&Proof> for crate::solana_verifier::Proof {
     fn from(p: &Proof) -> Self {
         crate::solana_verifier::Proof {
@@ -184,11 +187,6 @@ impl From<&Proof> for crate::solana_verifier::Proof {
                     .map(|e| e.compress().to_bytes())
                     .collect(),
                 nullifier: p.statement.nullifier.compress().to_bytes(),
-                params: crate::solana_verifier::PublicParams {
-                    nullifier_base: p.statement.params.nullifier_base.compress().to_bytes(),
-                    public_key: p.statement.params.public_key.compress().to_bytes(),
-                    message: p.statement.params.message.compress().to_bytes(),
-                },
             },
             announcement: crate::solana_verifier::Announcement {
                 ciphertext_announcements: p
@@ -209,6 +207,16 @@ impl From<&Proof> for crate::solana_verifier::Proof {
                 responses: p.response.responses.iter().map(Scalar::to_bytes).collect(),
             },
             metadata: p.metadata.clone(),
+        }
+    }
+}
+
+impl From<&PublicParams> for crate::solana_verifier::PublicParams {
+    fn from(p: &PublicParams) -> Self {
+        crate::solana_verifier::PublicParams {
+            nullifier_base: p.nullifier_base.compress().to_bytes(),
+            public_key: p.public_key.compress().to_bytes(),
+            message: p.message.compress().to_bytes(),
         }
     }
 }
@@ -348,7 +356,8 @@ mod tests {
         let round_tripped: crate::solana_verifier::Proof =
             borsh::from_slice(&bytes).expect("borsh deserialization should succeed");
 
-        assert!(round_tripped.verify());
+        let onchain_params: crate::solana_verifier::PublicParams = (&params).into();
+        assert!(round_tripped.verify(&onchain_params));
     }
 
     #[test]
@@ -361,6 +370,7 @@ mod tests {
         let mut wire: crate::solana_verifier::Proof = (&proof).into();
         wire.metadata = rand_metadata().to_vec();
 
-        assert!(!wire.verify());
+        let onchain_params: crate::solana_verifier::PublicParams = (&params).into();
+        assert!(!wire.verify(&onchain_params));
     }
 }

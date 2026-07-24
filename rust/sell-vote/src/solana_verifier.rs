@@ -35,7 +35,6 @@ pub struct PublicParams {
 pub struct Statement {
     pub ciphertexts: Vec<[u8; 32]>,
     pub nullifier: [u8; 32],
-    pub params: PublicParams,
 }
 
 #[derive(Clone, Debug, BorshSerialize, BorshDeserialize)]
@@ -59,8 +58,11 @@ pub struct Proof {
 }
 
 impl Proof {
+    /// `params` comes from the contract's own account state, not from the
+    /// submitted proof - it's fixed per-election and trusted, so it isn't
+    /// part of the (attacker-supplied) instruction data.
     #[must_use]
-    pub fn verify(&self) -> bool {
+    pub fn verify(&self, params: &PublicParams) -> bool {
         let n = self.statement.ciphertexts.len();
         if self.announcement.ciphertext_announcements.len() != n
             || self.announcement.nullifier_announcements.len() != n
@@ -71,9 +73,9 @@ impl Proof {
             return false;
         }
 
-        let pk = PodRistrettoPoint(self.statement.params.public_key);
-        let null_base = PodRistrettoPoint(self.statement.params.nullifier_base);
-        let message = PodRistrettoPoint(self.statement.params.message);
+        let pk = PodRistrettoPoint(params.public_key);
+        let null_base = PodRistrettoPoint(params.nullifier_base);
+        let message = PodRistrettoPoint(params.message);
         let nullifier = PodRistrettoPoint(self.statement.nullifier);
 
         if !validate_ristretto(&pk)
