@@ -7,7 +7,6 @@ resolution = true
 skip-lint = false
 
 [programs.localnet]
-smart-contract = "73vPom7DZ6n1QLLcsDNJyJUwFzgp5BbvVTCho2f69q1D"
 sell-vote-contract = "CJxg1ezJjGjKGaowwxP1cSeMYiqBKhQBQZGMdzNxTuUk"
 
 [provider]

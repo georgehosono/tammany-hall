@@ -1004,15 +1004,9 @@ name = "common"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
- "cryptography",
- "curve25519-dalek",
  "ed25519-dalek",
  "generic-array",
- "group",
- "rand 0.10.2",
- "rand_core 0.6.4",
  "serde",
- "sha2 0.10.9",
  "votesecure-protocol-library",
  "wasm-bindgen",
 ]
@@ -3062,24 +3056,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8ed6a63f02c8539c91a8685a86f4099661ba3da017932f6ebbea6de3f0fa7c90"
 
 [[package]]
-name = "smart-contract"
-version = "0.1.0"
-dependencies = [
- "anchor-lang",
- "bytemuck",
- "common",
- "curve25519-dalek",
- "litesvm",
- "solana-curve25519",
- "solana-keypair",
- "solana-message",
- "solana-pubkey 4.2.0",
- "solana-sha256-hasher",
- "solana-signer",
- "solana-transaction",
-]
-
-[[package]]
 name = "socket2"
 version = "0.6.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5093,7 +5069,6 @@ dependencies = [
  "base64 0.22.1",
  "common",
  "console_error_panic_hook",
- "cryptography",
  "getrandom 0.2.17",
  "getrandom 0.3.4",
  "getrandom 0.4.3",
