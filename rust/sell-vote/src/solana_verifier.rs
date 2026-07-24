@@ -100,7 +100,11 @@ impl Proof {
             .iter()
             .fold([0u8; 32], |acc, c| add_scalars_mod_l(acc, *c));
 
-        let chal = reduce_mod_l(challenge(&self.statement, &self.announcement, &self.metadata));
+        let chal = reduce_mod_l(challenge(
+            &self.statement,
+            &self.announcement,
+            &self.metadata,
+        ));
         if sum != chal {
             return false;
         }
@@ -120,7 +124,10 @@ impl Proof {
             let chal = PodScalar(*chal);
             let resp = PodScalar(*resp);
 
-            if !validate_ristretto(&ct) || !validate_ristretto(&ct_ann) || !validate_ristretto(&null_ann) {
+            if !validate_ristretto(&ct)
+                || !validate_ristretto(&ct_ann)
+                || !validate_ristretto(&null_ann)
+            {
                 return false;
             }
 
@@ -259,6 +266,26 @@ fn add_scalars_mod_l(a: [u8; 32], b: [u8; 32]) -> [u8; 32] {
         sum
     };
     bytemuck::cast(reduced)
+}
+
+/// Anchor's `#[program]`/`#[derive(Accounts)]` macros require every
+/// instruction-arg type to implement `IdlBuild`, but only when the
+/// `idl-build` feature is active (Anchor CLI's separate IDL-generation
+/// build pass, e.g. via `anchor build`/`anchor test`). It's not otherwise
+/// needed to use these types as instruction args - only to describe them
+/// in the generated IDL - so the default (no-op) impls are enough: the
+/// types just won't get a type definition in the IDL.
+#[cfg(feature = "idl-build")]
+mod idl_build {
+    use anchor_lang::prelude::IdlBuild;
+
+    use super::{Announcement, Proof, PublicParams, Response, Statement};
+
+    impl IdlBuild for PublicParams {}
+    impl IdlBuild for Statement {}
+    impl IdlBuild for Announcement {}
+    impl IdlBuild for Response {}
+    impl IdlBuild for Proof {}
 }
 
 #[cfg(test)]

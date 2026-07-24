@@ -1,0 +1,36 @@
+[package]
+name = "sell-vote-contract"
+version = "0.1.0"
+edition.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+name = "sell_vote_contract"
+
+[features]
+default = []
+cpi = ["no-entrypoint"]
+no-entrypoint = []
+no-log-ix-name = []
+idl-build = ["anchor-lang/idl-build", "sell-vote/idl-build"]
+anchor-debug = []
+custom-heap = []
+custom-panic = []
+
+[dependencies]
+anchor-lang.workspace = true
+solana-curve25519.workspace = true
+sell-vote = { path = "../../sell-vote" }
+
+[dev-dependencies]
+litesvm = { workspace = true, features = ["register-tracing"] }
+solana-keypair.workspace = true
+solana-message.workspace = true
+solana-pubkey.workspace = true
+solana-signer.workspace = true
+solana-transaction = { workspace = true, features = ["wincode"] }
+curve25519-dalek.workspace = true
+rand_core-06 = { version = "0.6.4", package = "rand_core", features = ["getrandom"] }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))'] }

@@ -2802,6 +2802,7 @@ dependencies = [
 name = "sell-vote"
 version = "0.1.0"
 dependencies = [
+ "anchor-lang",
  "borsh",
  "bytemuck",
  "curve25519-dalek",
@@ -2811,6 +2812,23 @@ dependencies = [
  "sha2 0.10.9",
  "solana-curve25519",
  "solana-sha256-hasher",
+]
+
+[[package]]
+name = "sell-vote-contract"
+version = "0.1.0"
+dependencies = [
+ "anchor-lang",
+ "curve25519-dalek",
+ "litesvm",
+ "rand_core 0.6.4",
+ "sell-vote",
+ "solana-curve25519",
+ "solana-keypair",
+ "solana-message",
+ "solana-pubkey 4.2.0",
+ "solana-signer",
+ "solana-transaction",
 ]
 
 [[package]]
