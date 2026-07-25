@@ -9,6 +9,7 @@ fn rng() -> impl rand_core_06::CryptoRngCore {
 
 #[derive(Clone)]
 pub struct PublicParams {
+    pub ciphertexts: Vec<Element>,
     pub nullifier_base: Element,
     pub public_key: Element,
     pub message: Element,
@@ -16,7 +17,6 @@ pub struct PublicParams {
 
 #[derive(Clone)]
 pub struct Statement {
-    pub ciphertexts: Vec<Element>,
     pub nullifier: Element,
     pub params: PublicParams,
 }
@@ -25,32 +25,6 @@ pub struct Witness {
     pub witness: Scalar,
     pub index: usize,
     pub statement: Statement,
-}
-
-impl Witness {
-    pub fn rand(params: &PublicParams, n: usize) -> Self {
-        let rng = &mut rng();
-
-        let mut ciphertexts: Vec<Element> = (0..n).map(|_| Element::random(rng)).collect();
-
-        let index: usize = rand::random_range(0..n);
-        let witness = Scalar::random(rng);
-        ciphertexts[index] = (witness * params.public_key) + params.message;
-
-        let nullifier = witness * params.nullifier_base;
-
-        let statement = Statement {
-            ciphertexts,
-            nullifier,
-            params: params.clone(),
-        };
-
-        Witness {
-            statement,
-            witness,
-            index,
-        }
-    }
 }
 
 pub struct Announcement {
@@ -77,16 +51,18 @@ impl Proof {
         let null_base = witness.statement.params.nullifier_base;
         let message = witness.statement.params.message;
         let nullifier = witness.statement.nullifier;
-        let ciphertexts = &witness.statement.ciphertexts;
+        let ciphertexts = &witness.statement.params.ciphertexts;
 
         let mut responses: Vec<Scalar> = witness
             .statement
+            .params
             .ciphertexts
             .iter()
             .map(|_| Scalar::random(rng))
             .collect();
         let mut challenges: Vec<Scalar> = witness
             .statement
+            .params
             .ciphertexts
             .iter()
             .map(|_| Scalar::random(rng))
@@ -151,7 +127,7 @@ impl Proof {
         }
 
         let it = izip!(
-            self.statement.ciphertexts.iter(),
+            self.statement.params.ciphertexts.iter(),
             self.announcement.ciphertext_announcements.iter(),
             self.announcement.nullifier_announcements.iter(),
             self.response.challenges.iter(),
@@ -180,12 +156,6 @@ impl From<&Proof> for crate::solana_verifier::Proof {
     fn from(p: &Proof) -> Self {
         crate::solana_verifier::Proof {
             statement: crate::solana_verifier::Statement {
-                ciphertexts: p
-                    .statement
-                    .ciphertexts
-                    .iter()
-                    .map(|e| e.compress().to_bytes())
-                    .collect(),
                 nullifier: p.statement.nullifier.compress().to_bytes(),
             },
             announcement: crate::solana_verifier::Announcement {
@@ -214,6 +184,11 @@ impl From<&Proof> for crate::solana_verifier::Proof {
 impl From<&PublicParams> for crate::solana_verifier::PublicParams {
     fn from(p: &PublicParams) -> Self {
         crate::solana_verifier::PublicParams {
+            ciphertexts: p
+                .ciphertexts
+                .iter()
+                .map(|ct| ct.compress().to_bytes())
+                .collect(),
             nullifier_base: p.nullifier_base.compress().to_bytes(),
             public_key: p.public_key.compress().to_bytes(),
             message: p.message.compress().to_bytes(),
@@ -224,6 +199,7 @@ impl From<&PublicParams> for crate::solana_verifier::PublicParams {
 fn challenge(statement: &Statement, announcement: &Announcement, metadata: &[u8]) -> Scalar {
     let mut hasher = Sha256::new();
     statement
+        .params
         .ciphertexts
         .iter()
         .for_each(|ct| hasher.update(ct.compress().as_bytes()));
@@ -253,13 +229,35 @@ mod tests {
 
     use super::*;
 
-    fn rand_params() -> PublicParams {
+    fn rand_params(n: usize) -> (PublicParams, Witness) {
         let rng = &mut rng();
-        PublicParams {
-            nullifier_base: Element::random(rng),
-            public_key: Element::random(rng),
-            message: Element::random(rng),
-        }
+        let public_key = Element::random(rng);
+        let message = Element::random(rng);
+        let nullifier_base = Element::random(rng);
+
+        let mut ciphertexts: Vec<Element> = (0..n).map(|_| Element::random(rng)).collect();
+        let index: usize = rand::random_range(0..n);
+        let witness = Scalar::random(rng);
+        ciphertexts[index] = (witness * public_key) + message;
+        let nullifier = witness * nullifier_base;
+
+        let params = PublicParams {
+            ciphertexts,
+            nullifier_base,
+            public_key,
+            message,
+        };
+        let statement = Statement {
+            nullifier,
+            params: params.clone(),
+        };
+        let witness = Witness {
+            statement,
+            witness,
+            index,
+        };
+
+        (params, witness)
     }
 
     fn rand_metadata() -> [u8; 32] {
@@ -270,8 +268,7 @@ mod tests {
 
     #[test]
     fn valid_proof_verifies() {
-        let params = rand_params();
-        let witness = Witness::rand(&params, 5);
+        let (_params, witness) = rand_params(5);
         let metadata = rand_metadata();
 
         let proof = Proof::prove(&witness, &metadata);
@@ -281,8 +278,7 @@ mod tests {
 
     #[test]
     fn valid_proof_verifies_with_a_single_ciphertext() {
-        let params = rand_params();
-        let witness = Witness::rand(&params, 1);
+        let (_params, witness) = rand_params(5);
         let metadata = rand_metadata();
 
         let proof = Proof::prove(&witness, &metadata);
@@ -292,8 +288,7 @@ mod tests {
 
     #[test]
     fn proof_with_tampered_metadata_is_rejected() {
-        let params = rand_params();
-        let witness = Witness::rand(&params, 5);
+        let (_params, witness) = rand_params(5);
         let metadata = rand_metadata();
 
         let mut proof = Proof::prove(&witness, &metadata);
@@ -304,8 +299,7 @@ mod tests {
 
     #[test]
     fn proof_with_tampered_nullifier_is_rejected() {
-        let params = rand_params();
-        let witness = Witness::rand(&params, 5);
+        let (_params, witness) = rand_params(5);
         let metadata = rand_metadata();
 
         let mut proof = Proof::prove(&witness, &metadata);
@@ -316,20 +310,18 @@ mod tests {
 
     #[test]
     fn proof_with_tampered_ciphertext_is_rejected() {
-        let params = rand_params();
-        let witness = Witness::rand(&params, 5);
+        let (_params, witness) = rand_params(5);
         let metadata = rand_metadata();
 
         let mut proof = Proof::prove(&witness, &metadata);
-        proof.statement.ciphertexts[0] = Element::random(&mut rng());
+        proof.statement.params.ciphertexts[0] = Element::random(&mut rng());
 
         assert!(!proof.verify());
     }
 
     #[test]
     fn proof_with_wrong_public_key_is_rejected() {
-        let params = rand_params();
-        let witness = Witness::rand(&params, 5);
+        let (_params, witness) = rand_params(5);
         let metadata = rand_metadata();
 
         let mut proof = Proof::prove(&witness, &metadata);
@@ -344,12 +336,14 @@ mod tests {
     /// reimplementation actually deployed, so this is the check that matters.
     #[test]
     fn proof_verifies_after_export_to_solana_wire_format() {
-        let params = rand_params();
-        let witness = Witness::rand(&params, 5);
+        let (params, witness) = rand_params(5);
         let metadata = rand_metadata();
 
         let proof = Proof::prove(&witness, &metadata);
-        assert!(proof.verify(), "sanity: the dalek-based proof itself must verify");
+        assert!(
+            proof.verify(),
+            "sanity: the dalek-based proof itself must verify"
+        );
 
         let wire: crate::solana_verifier::Proof = (&proof).into();
         let bytes = borsh::to_vec(&wire).expect("borsh serialization should succeed");
@@ -362,8 +356,7 @@ mod tests {
 
     #[test]
     fn exported_proof_with_tampered_metadata_is_rejected_on_chain() {
-        let params = rand_params();
-        let witness = Witness::rand(&params, 5);
+        let (params, witness) = rand_params(5);
         let metadata = rand_metadata();
 
         let proof = Proof::prove(&witness, &metadata);

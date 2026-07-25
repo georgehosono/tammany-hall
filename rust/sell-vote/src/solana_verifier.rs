@@ -24,8 +24,9 @@ use solana_curve25519::ristretto::{
 use solana_curve25519::scalar::PodScalar;
 use solana_sha256_hasher::hashv;
 
-#[derive(Clone, Copy, Debug, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Debug, BorshSerialize, BorshDeserialize)]
 pub struct PublicParams {
+    pub ciphertexts: Vec<[u8; 32]>,
     pub nullifier_base: [u8; 32],
     pub public_key: [u8; 32],
     pub message: [u8; 32],
@@ -33,7 +34,6 @@ pub struct PublicParams {
 
 #[derive(Clone, Debug, BorshSerialize, BorshDeserialize)]
 pub struct Statement {
-    pub ciphertexts: Vec<[u8; 32]>,
     pub nullifier: [u8; 32],
 }
 
@@ -63,7 +63,7 @@ impl Proof {
     /// part of the (attacker-supplied) instruction data.
     #[must_use]
     pub fn verify(&self, params: &PublicParams) -> bool {
-        let n = self.statement.ciphertexts.len();
+        let n = params.ciphertexts.len();
         if self.announcement.ciphertext_announcements.len() != n
             || self.announcement.nullifier_announcements.len() != n
             || self.response.challenges.len() != n
@@ -101,6 +101,7 @@ impl Proof {
             .fold([0u8; 32], |acc, c| add_scalars_mod_l(acc, *c));
 
         let chal = reduce_mod_l(challenge(
+            params,
             &self.statement,
             &self.announcement,
             &self.metadata,
@@ -110,7 +111,7 @@ impl Proof {
         }
 
         let it = izip!(
-            self.statement.ciphertexts.iter(),
+            params.ciphertexts.iter(),
             self.announcement.ciphertext_announcements.iter(),
             self.announcement.nullifier_announcements.iter(),
             self.response.challenges.iter(),
@@ -165,15 +166,20 @@ impl Proof {
     }
 }
 
-fn challenge(statement: &Statement, announcement: &Announcement, metadata: &[u8]) -> [u8; 32] {
+fn challenge(
+    params: &PublicParams,
+    statement: &Statement,
+    announcement: &Announcement,
+    metadata: &[u8],
+) -> [u8; 32] {
     let mut refs: Vec<&[u8]> = Vec::with_capacity(
-        statement.ciphertexts.len()
+        params.ciphertexts.len()
             + 1
             + announcement.ciphertext_announcements.len()
             + announcement.nullifier_announcements.len()
             + 1,
     );
-    for ct in &statement.ciphertexts {
+    for ct in &params.ciphertexts {
         refs.push(ct);
     }
     refs.push(&statement.nullifier);
