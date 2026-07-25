@@ -22,28 +22,37 @@ pub enum Error {
 
 /// A standing, reusable offer to buy proof of a vote: `reward_lamports` (paid
 /// out of this account's escrowed balance) for each disjunctive
-/// Sigma-protocol proof that one of the buyer-chosen `ciphertexts` in a
-/// `sell` call is `w*public_key + message` for some `w`, without revealing
-/// which one. `nullifier_base` and `public_key` are the sale's fixed group
-/// elements; `message` is the vote content the buyer is paying to see
-/// proved. The account is never closed, so its escrow can be topped up with
-/// an ordinary lamport transfer at any time to fund further payouts.
+/// Sigma-protocol proof that one of the fixed `ciphertexts` below is
+/// `w*public_key + message` for some `w`, without revealing which one.
+/// `ciphertexts`, `nullifier_base`, and `public_key` are the sale's fixed
+/// group elements, set once at `initialize` time; `message` is the vote
+/// content the buyer is paying to see proved. The account is never closed,
+/// so its escrow can be topped up with an ordinary lamport transfer at any
+/// time to fund further payouts.
 #[account]
-#[derive(InitSpace, Debug)]
+#[derive(Debug)]
 pub struct VoteSale {
     pub nullifier_base: [u8; 32],
     pub public_key: [u8; 32],
     pub message: [u8; 32],
     pub reward_lamports: u64,
+    pub ciphertexts: Vec<[u8; 32]>,
 }
 
 impl VoteSale {
     fn params(&self) -> PublicParams {
         PublicParams {
+            ciphertexts: self.ciphertexts.clone(),
             nullifier_base: self.nullifier_base,
             public_key: self.public_key,
             message: self.message,
         }
+    }
+
+    /// discriminator + nullifier_base + public_key + message + reward_lamports
+    /// + a Borsh `Vec<[u8; 32]>` (4-byte length prefix, then 32 bytes each).
+    fn space(num_ciphertexts: usize) -> usize {
+        8 + 32 + 32 + 32 + 8 + 4 + num_ciphertexts * 32
     }
 }
 
@@ -59,13 +68,19 @@ pub struct SpentNullifier {
 }
 
 #[derive(Accounts, Debug)]
+#[instruction(
+    nullifier_base: [u8; 32],
+    public_key: [u8; 32],
+    message: [u8; 32],
+    ciphertexts: Vec<[u8; 32]>,
+)]
 pub struct Initialize<'info> {
     #[account(mut)]
     payer: Signer<'info>,
     #[account(
         init,
         payer = payer,
-        space = 8 + VoteSale::INIT_SPACE,
+        space = VoteSale::space(ciphertexts.len()),
     )]
     sale: Account<'info, VoteSale>,
     system_program: Program<'info, System>,
@@ -98,6 +113,7 @@ pub mod sell_vote_contract {
         nullifier_base: [u8; 32],
         public_key: [u8; 32],
         message: [u8; 32],
+        ciphertexts: Vec<[u8; 32]>,
         reward_lamports: u64,
         escrow_lamports: u64,
     ) -> Result<()> {
@@ -118,6 +134,7 @@ pub mod sell_vote_contract {
         ctx.accounts.sale.public_key = public_key;
         ctx.accounts.sale.message = message;
         ctx.accounts.sale.reward_lamports = reward_lamports;
+        ctx.accounts.sale.ciphertexts = ciphertexts;
 
         let cpi_accounts = anchor_lang::system_program::Transfer {
             from: ctx.accounts.payer.to_account_info(),
@@ -131,7 +148,7 @@ pub mod sell_vote_contract {
 
     /// Pays `sale.reward_lamports` out of the sale's escrow by proving
     /// knowledge of a randomizer `w` and secret index `i` such that
-    /// `proof.statement.ciphertexts[i] = w*public_key + message` and
+    /// `sale.ciphertexts[i] = w*public_key + message` and
     /// `proof.statement.nullifier = w*nullifier_base`, against this sale's
     /// fixed public params, without revealing `i`. The sale account stays
     /// open afterward so further sellers can be paid out of the same
@@ -164,7 +181,11 @@ pub mod sell_vote_contract {
         require!(sale_info.lamports() >= required, Error::InsufficientEscrow);
 
         **sale_info.try_borrow_mut_lamports()? -= reward;
-        **ctx.accounts.seller.to_account_info().try_borrow_mut_lamports()? += reward;
+        **ctx
+            .accounts
+            .seller
+            .to_account_info()
+            .try_borrow_mut_lamports()? += reward;
 
         Ok(())
     }
