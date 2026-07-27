@@ -4,6 +4,29 @@ use solana_curve25519::ristretto::{PodRistrettoPoint, validate_ristretto};
 
 declare_id!("CJxg1ezJjGjKGaowwxP1cSeMYiqBKhQBQZGMdzNxTuUk");
 
+/// Solana's enforced ceiling for a requested BPF heap frame. Callers that
+/// need more heap than the 32KB default (see `ALLOCATOR` below) must
+/// include a `ComputeBudgetInstruction::request_heap_frame(MAX_HEAP_FRAME_BYTES)`
+/// instruction in the same transaction.
+pub const MAX_HEAP_FRAME_BYTES: u32 = 256 * 1024;
+
+/// Anchor's default on-chain allocator hardcodes a 32KB heap
+/// (`solana_program::entrypoint::HEAP_LENGTH`) no matter how much heap a
+/// caller requests via `ComputeBudgetInstruction::request_heap_frame` - that
+/// instruction only enlarges the memory region the runtime hands the
+/// program, not what the program's own allocator believes it owns. The
+/// `custom-heap` feature (see Cargo.toml) opts out of that default so this
+/// allocator - matching the runtime's actual max grantable heap - is used
+/// instead.
+#[cfg(all(feature = "custom-heap", target_os = "solana"))]
+#[global_allocator]
+static ALLOCATOR: anchor_lang::solana_program::entrypoint::BumpAllocator = unsafe {
+    anchor_lang::solana_program::entrypoint::BumpAllocator::with_fixed_address_range(
+        anchor_lang::solana_program::entrypoint::HEAP_START_ADDRESS as usize,
+        MAX_HEAP_FRAME_BYTES as usize,
+    )
+};
+
 #[error_code]
 pub enum Error {
     #[msg("nullifier base is not a valid Ristretto point")]
@@ -51,7 +74,7 @@ impl VoteSale {
 
     /// discriminator + nullifier_base + public_key + message + reward_lamports
     /// + a Borsh `Vec<[u8; 32]>` (4-byte length prefix, then 32 bytes each).
-    fn space(num_ciphertexts: usize) -> usize {
+    pub fn space(num_ciphertexts: usize) -> usize {
         8 + 32 + 32 + 32 + 8 + 4 + num_ciphertexts * 32
     }
 }
@@ -68,19 +91,43 @@ pub struct SpentNullifier {
 }
 
 #[derive(Accounts, Debug)]
-#[instruction(
-    nullifier_base: [u8; 32],
-    public_key: [u8; 32],
-    message: [u8; 32],
-    ciphertexts: Vec<[u8; 32]>,
-)]
 pub struct Initialize<'info> {
     #[account(mut)]
     payer: Signer<'info>,
     #[account(
         init,
         payer = payer,
-        space = VoteSale::space(ciphertexts.len()),
+        space = VoteSale::space(0),
+    )]
+    sale: Account<'info, VoteSale>,
+    system_program: Program<'info, System>,
+}
+
+/// A transaction can only carry ~1232 bytes total, and `ciphertexts` is
+/// embedded directly in instruction data (Borsh: 4-byte length prefix + 32
+/// bytes each) - so a large ciphertext list can't be passed to `initialize`
+/// in one call. Instead it's built up by repeated `add_ciphertexts` calls,
+/// each growing the account via `realloc` and appending its batch. This is
+/// the same create-then-append shape Anchor's own IDL account uses for the
+/// same reason.
+///
+/// Once `sale` has grown past a few KB, callers must also include a
+/// `ComputeBudgetInstruction::request_heap_frame` instruction in the same
+/// transaction (up to the 256KB max). `Account<'info, VoteSale>` deserializes
+/// the whole existing `ciphertexts` Vec on entry, `extend` reallocates it
+/// again on top of that, and the exit hook reserializes the whole thing back
+/// out - several full-size copies of `sale`'s data coexist in the BPF heap
+/// at once, well before `sale` itself approaches the default 32KB heap size.
+#[derive(Accounts, Debug)]
+#[instruction(ciphertexts: Vec<[u8; 32]>)]
+pub struct AddCiphertexts<'info> {
+    #[account(mut)]
+    payer: Signer<'info>,
+    #[account(
+        mut,
+        realloc = sale.to_account_info().data_len() + ciphertexts.len() * 32,
+        realloc::payer = payer,
+        realloc::zero = false,
     )]
     sale: Account<'info, VoteSale>,
     system_program: Program<'info, System>,
@@ -113,7 +160,6 @@ pub mod sell_vote_contract {
         nullifier_base: [u8; 32],
         public_key: [u8; 32],
         message: [u8; 32],
-        ciphertexts: Vec<[u8; 32]>,
         reward_lamports: u64,
         escrow_lamports: u64,
     ) -> Result<()> {
@@ -134,7 +180,6 @@ pub mod sell_vote_contract {
         ctx.accounts.sale.public_key = public_key;
         ctx.accounts.sale.message = message;
         ctx.accounts.sale.reward_lamports = reward_lamports;
-        ctx.accounts.sale.ciphertexts = ciphertexts;
 
         let cpi_accounts = anchor_lang::system_program::Transfer {
             from: ctx.accounts.payer.to_account_info(),
@@ -143,6 +188,17 @@ pub mod sell_vote_contract {
         let cpi_ctx = CpiContext::new(anchor_lang::system_program::ID, cpi_accounts);
         anchor_lang::system_program::transfer(cpi_ctx, escrow_lamports)?;
 
+        Ok(())
+    }
+
+    /// Appends `ciphertexts` to `sale`'s fixed ciphertext list. Called
+    /// however many times it takes (each call sized to fit in one
+    /// transaction, see `AddCiphertexts`) to build up a large list before
+    /// any `sell` is expected against it. Every existing ciphertext keeps
+    /// its index, so this never invalidates a proof built against an
+    /// earlier prefix of the list.
+    pub fn add_ciphertexts(ctx: Context<AddCiphertexts>, ciphertexts: Vec<[u8; 32]>) -> Result<()> {
+        ctx.accounts.sale.ciphertexts.extend(ciphertexts);
         Ok(())
     }
 

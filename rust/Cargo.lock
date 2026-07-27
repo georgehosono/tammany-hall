@@ -2817,6 +2817,7 @@ dependencies = [
  "litesvm",
  "rand_core 0.6.4",
  "sell-vote",
+ "solana-compute-budget-interface",
  "solana-curve25519",
  "solana-keypair",
  "solana-message",

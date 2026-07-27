@@ -5,6 +5,8 @@ use litesvm::LiteSVM;
 use rand_core_06::{OsRng, RngCore};
 use sell_vote::prover::{Proof, PublicParams, Statement, Witness};
 use sell_vote::solana_verifier;
+use sell_vote_contract::{MAX_HEAP_FRAME_BYTES, VoteSale};
+use solana_compute_budget_interface::ComputeBudgetInstruction;
 use solana_keypair::Keypair;
 use solana_message::Message;
 use solana_pubkey::Pubkey;
@@ -85,6 +87,37 @@ fn setup() -> (LiteSVM, Keypair) {
     (svm, payer)
 }
 
+/// A transaction can only carry ~1232 bytes, so `ciphertexts` can't just be
+/// passed to `initialize` in one call once the list gets large - each batch
+/// here is sized to comfortably fit in one `add_ciphertexts` transaction
+/// (see the doc comment on `AddCiphertexts` in the program for the byte
+/// accounting this is based on).
+const CIPHERTEXTS_PER_TX: usize = 20;
+
+fn add_ciphertexts(svm: &mut LiteSVM, payer: &Keypair, sale: &Pubkey, ciphertexts: &[[u8; 32]]) {
+    for batch in ciphertexts.chunks(CIPHERTEXTS_PER_TX) {
+        let heap_ix = ComputeBudgetInstruction::request_heap_frame(MAX_HEAP_FRAME_BYTES);
+        let ix = Instruction {
+            program_id: sell_vote_contract::ID,
+            accounts: sell_vote_contract::accounts::AddCiphertexts {
+                payer: payer.pubkey(),
+                sale: *sale,
+                system_program: system_program::ID,
+            }
+            .to_account_metas(None),
+            data: sell_vote_contract::instruction::AddCiphertexts {
+                ciphertexts: batch.to_vec(),
+            }
+            .data(),
+        };
+
+        let msg = Message::new(&[heap_ix, ix], Some(&payer.pubkey()));
+        let tx = Transaction::new(&[payer], msg, svm.latest_blockhash());
+        svm.send_transaction(tx)
+            .expect("add_ciphertexts should succeed");
+    }
+}
+
 fn initialize(
     svm: &mut LiteSVM,
     payer: &Keypair,
@@ -107,16 +140,18 @@ fn initialize(
             nullifier_base: onchain_params.nullifier_base,
             public_key: onchain_params.public_key,
             message: onchain_params.message,
-            ciphertexts: onchain_params.ciphertexts,
             reward_lamports,
             escrow_lamports,
         }
         .data(),
     };
 
-    let msg = Message::new(&[ix], Some(&payer.pubkey()));
+    let heap_ix = ComputeBudgetInstruction::request_heap_frame(MAX_HEAP_FRAME_BYTES);
+    let msg = Message::new(&[heap_ix, ix], Some(&payer.pubkey()));
     let tx = Transaction::new(&[payer, &sale], msg, svm.latest_blockhash());
     svm.send_transaction(tx).expect("initialize should succeed");
+
+    add_ciphertexts(svm, payer, &sale.pubkey(), &onchain_params.ciphertexts);
 
     sale
 }
@@ -149,7 +184,8 @@ fn sell(
         data: sell_vote_contract::instruction::Sell { proof }.data(),
     };
 
-    let msg = Message::new(&[ix], Some(&seller.pubkey()));
+    let heap_ix = ComputeBudgetInstruction::request_heap_frame(MAX_HEAP_FRAME_BYTES);
+    let msg = Message::new(&[heap_ix, ix], Some(&seller.pubkey()));
     let tx = Transaction::new(&[seller], msg, svm.latest_blockhash());
     svm.send_transaction(tx)
 }
@@ -338,6 +374,40 @@ fn garbage_proof_is_rejected() {
     assert!(result.is_err());
 }
 
+/// 1000 ciphertexts is far past what fits in a single `initialize`
+/// transaction (~1232 bytes total caps that around 25) - this only works
+/// because `initialize` no longer takes `ciphertexts` at all, and `sale`
+/// helper builds the list up via `add_ciphertexts` in `CIPHERTEXTS_PER_TX`-
+/// sized batches instead.
+///
+/// This only exercises pool-building, not `sell` - `sell`'s proof size is
+/// O(N) in `sale.ciphertexts.len()` (its statement covers every ciphertext
+/// on the account, not just the real slot), so a proof against a 1000-entry
+/// list is already too big to fit in a Solana message at all, independent of
+/// this test's `add_ciphertexts` batching. That's the pre-existing proof-size
+/// scaling limit the disjunctive Sigma-protocol proof has (see the project's
+/// proof-scaling design notes), not something this test is meant to cover;
+/// `sell`'s correctness is covered separately at realistic N by the other
+/// tests in this file.
+#[test]
+fn large_ciphertext_list_is_built_up_across_multiple_transactions() {
+    let (mut svm, payer) = setup();
+
+    let n = 1000;
+    let (params, _witness) = rand_witness(n);
+    assert!(
+        n > CIPHERTEXTS_PER_TX,
+        "test only proves something if this doesn't fit in one tx"
+    );
+
+    let sale = initialize(&mut svm, &payer, &params, 1_000_000_000, 1_000_000_000);
+
+    assert_eq!(
+        svm.get_account(&sale.pubkey()).unwrap().data.len(),
+        VoteSale::space(n)
+    );
+}
+
 /// Not a correctness check - prints what it actually costs to call this
 /// program, run with `cargo test -p sell-vote-contract --test sell
 /// report_costs -- --nocapture`.
@@ -345,7 +415,7 @@ fn garbage_proof_is_rejected() {
 fn report_costs() {
     let (mut svm, payer) = setup();
 
-    let (params, witness) = rand_witness(5);
+    let (params, _witness) = rand_witness(1000);
     let reward_lamports = 1_000_000_000;
 
     let sale_kp = Keypair::new();
@@ -362,33 +432,76 @@ fn report_costs() {
             nullifier_base: onchain_params.nullifier_base,
             public_key: onchain_params.public_key,
             message: onchain_params.message,
-            ciphertexts: onchain_params.ciphertexts,
             reward_lamports,
             escrow_lamports: 10 * reward_lamports,
         }
         .data(),
     };
-    let msg = Message::new(&[init_ix], Some(&payer.pubkey()));
+    let heap_ix = ComputeBudgetInstruction::request_heap_frame(MAX_HEAP_FRAME_BYTES);
+    let msg = Message::new(&[heap_ix, init_ix], Some(&payer.pubkey()));
     let tx = Transaction::new(&[&payer, &sale_kp], msg, svm.latest_blockhash());
-    let init_meta = svm.send_transaction(tx).expect("initialize should succeed");
+    let init_meta = svm
+        .send_transaction(tx)
+        .inspect_err(|err| eprintln!("{}", err.meta.pretty_logs()))
+        .expect("initialize should succeed");
+
+    let mut add_ciphertexts_cu = 0;
+    let mut add_ciphertexts_calls = 0;
+    for batch in onchain_params.ciphertexts.chunks(CIPHERTEXTS_PER_TX) {
+        let heap_ix = ComputeBudgetInstruction::request_heap_frame(MAX_HEAP_FRAME_BYTES);
+        let ix = Instruction {
+            program_id: sell_vote_contract::ID,
+            accounts: sell_vote_contract::accounts::AddCiphertexts {
+                payer: payer.pubkey(),
+                sale: sale_kp.pubkey(),
+                system_program: system_program::ID,
+            }
+            .to_account_metas(None),
+            data: sell_vote_contract::instruction::AddCiphertexts {
+                ciphertexts: batch.to_vec(),
+            }
+            .data(),
+        };
+        let msg = Message::new(&[heap_ix, ix], Some(&payer.pubkey()));
+        let tx = Transaction::new(&[&payer], msg, svm.latest_blockhash());
+        let meta = svm
+            .send_transaction(tx)
+            .expect("add_ciphertexts should succeed");
+        add_ciphertexts_cu += meta.compute_units_consumed;
+        add_ciphertexts_calls += 1;
+    }
 
     let sale_account_len = svm.get_account(&sale_kp.pubkey()).unwrap().data.len();
     let rent_exempt_lamports = svm.minimum_balance_for_rent_exemption(sale_account_len);
 
+    // `sell`'s proof is O(N) in the sale's ciphertext count, so a proof
+    // against the 1000-entry sale above is already too big to fit in a
+    // Solana message - that's the pre-existing proof-size scaling limit,
+    // not something measurable here. Report `sell`'s cost against a
+    // separate, realistically-sized sale instead.
+    let (small_params, witness) = rand_witness(5);
+    let small_sale = initialize(
+        &mut svm,
+        &payer,
+        &small_params,
+        reward_lamports,
+        10 * reward_lamports,
+    );
     let seller = Keypair::new();
     svm.airdrop(&seller.pubkey(), 1_000_000_000).unwrap();
     let proof = Proof::prove(&witness, &seller.pubkey().to_bytes());
-    let sell_meta = sell(&mut svm, &sale_kp.pubkey(), &seller, (&proof).into())
+    let sell_meta = sell(&mut svm, &small_sale.pubkey(), &seller, (&proof).into())
         .expect("valid proof should be accepted");
 
     eprintln!("account size (sale): {sale_account_len} bytes");
     eprintln!("rent-exempt minimum for that size: {rent_exempt_lamports} lamports");
     eprintln!(
-        "initialize: {} CU, {} lamports tx fee",
+        "initialize:      {} CU, {} lamports tx fee",
         init_meta.compute_units_consumed, init_meta.fee
     );
+    eprintln!("add_ciphertexts: {add_ciphertexts_calls} calls, {add_ciphertexts_cu} CU total");
     eprintln!(
-        "sell:       {} CU, {} lamports tx fee",
+        "sell (N=5):      {} CU, {} lamports tx fee",
         sell_meta.compute_units_consumed, sell_meta.fee
     );
 }
