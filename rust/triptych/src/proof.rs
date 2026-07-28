@@ -190,6 +190,22 @@ fn powers<S: Field>(x: S, upto: usize) -> Vec<S> {
     out
 }
 
+/// Inverts every element of `values` using a single `Field::invert()` call
+/// plus `O(n)` multiplications (Montgomery's batch inversion), via `ff`'s
+/// own `BatchInverter` rather than a hand-rolled prefix-product walk.
+/// `BatchInverter` silently leaves zero elements as zero instead of
+/// erroring - checked for up front instead, since every caller here needs
+/// to reject a zero, not silently treat it as its own inverse.
+fn batch_invert<G: MultiscalarMul>(values: &[G::Scalar]) -> Option<Vec<G::Scalar>> {
+    if values.iter().any(|v| bool::from(v.is_zero())) {
+        return None;
+    }
+    let mut inverses = values.to_vec();
+    let mut scratch = vec![G::Scalar::ZERO; values.len()];
+    ff::BatchInverter::invert_with_external_scratch(&mut inverses, &mut scratch);
+    Some(inverses)
+}
+
 /// Proves that `m_list[l] - message = r*gens.g`, for `m_list` of length
 /// `2^m` and a public `message` shared by the whole list, without
 /// revealing `l`. `metadata` binds the proof to a specific claimant (see
@@ -447,20 +463,28 @@ pub fn verify<G: MultiscalarMul>(
     }
 
     // Coefficient products t_k, updated one Gray-code digit at a time -
-    // shared between checks 3 and 4 below.
+    // shared between checks 3 and 4 below. Each of the `n_total - 1`
+    // transitions needs `f_full[idx][old]`'s inverse; rather than calling
+    // `invert()` separately for each (by far the most expensive operation
+    // here - Fermat exponentiation, ~253 squarings), batch all of them into
+    // a single `invert()` call plus O(n_total) multiplications via
+    // `batch_invert` (Montgomery's trick).
+    let transitions: Vec<(usize, i64, i64)> = gray_transitions(N as i64, m).collect();
+    let old_vals: Vec<G::Scalar> = transitions[1..]
+        .iter()
+        .map(|&(idx, old, _)| f_full[idx][old as usize])
+        .collect();
+    let inverses = batch_invert::<G>(&old_vals).ok_or(VerifyError::ZeroCoefficient)?;
+
     let mut t_k = vec![G::Scalar::ZERO; n_total];
     let mut t = f_full.iter().fold(G::Scalar::ONE, |acc, row| acc * row[0]);
-    let mut sum_t = G::Scalar::ZERO;
-    for (k_idx, (idx, old, new)) in gray_transitions(N as i64, m).enumerate() {
-        if k_idx > 0 {
-            let old_val = f_full[idx][old as usize];
-            let new_val = f_full[idx][new as usize];
-            let inv =
-                Option::<G::Scalar>::from(old_val.invert()).ok_or(VerifyError::ZeroCoefficient)?;
-            t *= inv * new_val;
-        }
+    let mut sum_t = t;
+    t_k[0] = t;
+    for (k_idx, &(idx, _, new)) in transitions[1..].iter().enumerate() {
+        let new_val = f_full[idx][new as usize];
+        t *= inverses[k_idx] * new_val;
         sum_t += t;
-        t_k[k_idx] = t;
+        t_k[k_idx + 1] = t;
     }
     let x_pows = powers(challenge_x, m - 1);
 

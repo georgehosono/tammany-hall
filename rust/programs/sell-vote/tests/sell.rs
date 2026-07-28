@@ -308,7 +308,8 @@ fn proof_for_a_different_seller_is_rejected() {
     let attacker = Keypair::new();
     svm.airdrop(&attacker.pubkey(), 1_000_000_000).unwrap();
 
-    let proof = prove(&witness, &intended_seller.pubkey().to_bytes()).expect("prove should succeed");
+    let proof =
+        prove(&witness, &intended_seller.pubkey().to_bytes()).expect("prove should succeed");
     let result = sell(&mut svm, &sale.pubkey(), &attacker, (&proof).into());
 
     assert!(result.is_err());
@@ -425,7 +426,7 @@ fn sell_succeeds_well_past_the_old_disjunctive_proof_ceiling() {
     let (mut svm, payer) = setup();
 
     let (params, witness) = rand_witness(32);
-    let sale = initialize(&mut svm, &payer, &params, 1_000_000_000, 1_000_000_000);
+    let sale = initialize(&mut svm, &payer, &params, 1_000_000_000, 10_000_000_000);
 
     let seller = Keypair::new();
     svm.airdrop(&seller.pubkey(), 1_000_000_000).unwrap();
@@ -550,12 +551,20 @@ fn report_costs() {
                 n.trailing_zeros(),
                 sell_meta.compute_units_consumed,
                 sell_meta.fee,
-                if ix_data_len <= PACKET_DATA_SIZE { "within" } else { "OVER" },
+                if ix_data_len <= PACKET_DATA_SIZE {
+                    "within"
+                } else {
+                    "OVER"
+                },
             ),
             Err(err) => eprintln!(
                 "sell (N={n}, m={}): FAILED - {ix_data_len} bytes of instruction data ({} of the {PACKET_DATA_SIZE}-byte packet limit): {}",
                 n.trailing_zeros(),
-                if ix_data_len <= PACKET_DATA_SIZE { "within" } else { "OVER" },
+                if ix_data_len <= PACKET_DATA_SIZE {
+                    "within"
+                } else {
+                    "OVER"
+                },
                 err.meta.pretty_logs(),
             ),
         }

@@ -1,3 +1,41 @@
+//! MUST be built with:
+//! ```sh
+//! anchor build -p sell_vote_contract --no-idl -- --arch v2
+//! cp target/sbpfv2-solana-solana/release/sell_vote_contract.so target/deploy/sell_vote_contract.so
+//! ```
+//! (or a later `--arch`) - **not** the default `anchor build -p sell_vote_contract`.
+//! `sell_vote::solana_scalar::SolanaScalar`'s `ff`-derived field arithmetic
+//! (`invert`/`sqrt`, both compiled from `ff_derive`'s addition-chain
+//! exponentiation codegen - see that module's docs) produces functions
+//! whose estimated stack frames run to ~8KB, double the classic SBFv0/v1
+//! per-function limit of 4096 bytes (confirmed via the build's own
+//! diagnostics: `Stack offset ... exceeded max offset of 4096 ... Estimated
+//! function frame size: 8000 bytes` for `invert`). Under the default arch
+//! that's silent undefined behavior at *runtime*, not a build failure -
+//! `verify` (which calls `invert` through `triptych`'s batched inversion)
+//! corrupts an adjacent stack frame and crashes with
+//! `Access violation in stack frame N`. `--arch v2` targets Solana's newer
+//! SBF ABI (dynamic/relaxed stack frames instead of the static per-function
+//! budget), which has no such ceiling - not something tunable from this
+//! crate's own `Cargo.toml`/`Anchor.toml` (`Anchor.toml`'s `[build]` table
+//! isn't read by this Anchor CLI version; confirmed by observing the same
+//! stack-offset warnings persist with an `arch` key added there). `--no-idl`
+//! is required alongside it only because this Anchor CLI version forwards
+//! `-- --arch v2` to its separate IDL-generation build too, which doesn't
+//! accept `--arch` and would otherwise fail the whole command (harmless to
+//! skip here - nothing in this workspace consumes the generated IDL).
+//!
+//! The `cp` step is not optional: `anchor build`'s own copy into
+//! `target/deploy/` (what `tests/sell.rs` actually loads via
+//! `include_bytes!`) is not `--arch`-aware - it copies from
+//! `target/sbpf-solana-solana/release/` (the default v0 build output)
+//! regardless of which arch was actually requested via `-- --arch v2`,
+//! silently leaving a v0 binary in `target/deploy/` even on a build that
+//! otherwise reports success. Confirmed with `readelf -h
+//! target/deploy/sell_vote_contract.so | grep Flags`: a correct v2 build
+//! shows `Flags: 0x2`; the (wrong) default-copy result shows `Flags: 0x0`
+//! even right after passing `--arch v2`.
+
 use anchor_lang::prelude::*;
 use sell_vote::solana_verifier::{self, PublicParams};
 use solana_curve25519::ristretto::{PodRistrettoPoint, validate_ristretto};
