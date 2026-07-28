@@ -4988,6 +4988,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "triptych"
+version = "0.1.0"
+dependencies = [
+ "curve25519-dalek",
+ "ff",
+ "group",
+ "rand_chacha 0.3.1",
+ "rand_core 0.6.4",
+ "sha2 0.10.9",
+ "subtle",
+]
+
+[[package]]
 name = "typenum"
 version = "1.20.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

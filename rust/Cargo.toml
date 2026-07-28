@@ -1,5 +1,5 @@
 [workspace]
-members = ["common", "votesecure-js", "services", "programs/sell-vote", "sell-vote"]
+members = ["common", "votesecure-js", "services", "programs/sell-vote", "sell-vote", "triptych"]
 resolver = "2"
 
 [workspace.package]
@@ -46,10 +46,13 @@ solana-signer = "3.0.1"
 solana-transaction = "4.1.5"
 solana-compute-budget-interface = "3.0.0"
 group = "0.13.0"
+ff = "0.13.1"
+subtle = "2.6.1"
 bytemuck = "1.25.2"
 rand = "0.10.2"
+rand_chacha = "0.3.1"
 itertools = "0.15.0"
-rand_core-06 = "0.6.4"
+rand_core-06 = { version = "0.6.4", package = "rand_core" }
 
 
 # Profile settings for Anchor
