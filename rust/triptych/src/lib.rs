@@ -16,7 +16,7 @@ mod proof;
 
 pub use generators::Generators;
 pub use msm::MultiscalarMul;
-pub use proof::{Proof, ProveError, RecoveredAux, VerifyError, prove, verify};
+pub use proof::{Proof, ProveError, VerifyError, prove, verify};
 
 /// The digit base Triptych decomposes the `2^m`-sized anonymity set into.
 /// The reference implementation's `gray()`/`com_matrix()` helpers are
@@ -67,21 +67,10 @@ mod tests {
         let m = 4;
         let (gens, m_list, message, l, r) = rand_instance(m);
 
-        let proof = prove(
-            &gens,
-            &m_list,
-            message,
-            l,
-            r,
-            m,
-            None,
-            Scalar::ZERO,
-            Scalar::ZERO,
-            &mut OsRng,
-        )
-        .expect("prove should succeed");
+        let proof =
+            prove(&gens, &m_list, message, l, r, m, &mut OsRng).expect("prove should succeed");
 
-        let result = verify(
+        verify(
             &gens,
             &m_list,
             message,
@@ -90,7 +79,6 @@ mod tests {
             &mut OsRng,
         )
         .expect("verify should succeed");
-        assert_eq!(result, vec![None]);
     }
 
     #[test]
@@ -98,19 +86,8 @@ mod tests {
         let m = 4;
         let (gens, m_list, message, l, r) = rand_instance(m);
 
-        let proof = prove(
-            &gens,
-            &m_list,
-            message,
-            l,
-            r,
-            m,
-            None,
-            Scalar::ZERO,
-            Scalar::ZERO,
-            &mut OsRng,
-        )
-        .expect("prove should succeed");
+        let proof =
+            prove(&gens, &m_list, message, l, r, m, &mut OsRng).expect("prove should succeed");
 
         let wrong_message = message + gens.g;
         assert_eq!(
@@ -139,36 +116,13 @@ mod tests {
         let mut m_list = m_list;
         m_list[l2] = gens.g * r2 + message;
 
-        let proof1 = prove(
-            &gens,
-            &m_list,
-            message,
-            l1,
-            r1,
-            m,
-            None,
-            Scalar::ZERO,
-            Scalar::ZERO,
-            &mut OsRng,
-        )
-        .expect("prove should succeed");
-        let proof2 = prove(
-            &gens,
-            &m_list,
-            message,
-            l2,
-            r2,
-            m,
-            None,
-            Scalar::ZERO,
-            Scalar::ZERO,
-            &mut OsRng,
-        )
-        .expect("prove should succeed");
+        let proof1 =
+            prove(&gens, &m_list, message, l1, r1, m, &mut OsRng).expect("prove should succeed");
+        let proof2 =
+            prove(&gens, &m_list, message, l2, r2, m, &mut OsRng).expect("prove should succeed");
 
-        let result = verify(&gens, &m_list, message, &[proof1, proof2], m, &mut OsRng)
+        verify(&gens, &m_list, message, &[proof1, proof2], m, &mut OsRng)
             .expect("verify should succeed");
-        assert_eq!(result, vec![None, None]);
     }
 
     #[test]
@@ -176,19 +130,8 @@ mod tests {
         let m = 4;
         let (gens, m_list, message, l, r) = rand_instance(m);
 
-        let mut proof = prove(
-            &gens,
-            &m_list,
-            message,
-            l,
-            r,
-            m,
-            None,
-            Scalar::ZERO,
-            Scalar::ZERO,
-            &mut OsRng,
-        )
-        .expect("prove should succeed");
+        let mut proof =
+            prove(&gens, &m_list, message, l, r, m, &mut OsRng).expect("prove should succeed");
         proof.z += Scalar::ONE;
 
         assert_eq!(
@@ -209,37 +152,15 @@ mod tests {
         let m = 4;
         let (gens, m_list, message, l, r) = rand_instance(m);
 
-        let proof1 = prove(
-            &gens,
-            &m_list,
-            message,
-            l,
-            r,
-            m,
-            None,
-            Scalar::ZERO,
-            Scalar::ZERO,
-            &mut OsRng,
-        )
-        .expect("prove should succeed");
+        let proof1 =
+            prove(&gens, &m_list, message, l, r, m, &mut OsRng).expect("prove should succeed");
         // Same r (and so the same key image j), a different index.
         let mut m_list2 = m_list.clone();
         let l2 = (l + 1) % m_list.len();
         m_list2[l2] = gens.g * r + message;
 
-        let proof2 = prove(
-            &gens,
-            &m_list2,
-            message,
-            l2,
-            r,
-            m,
-            None,
-            Scalar::ZERO,
-            Scalar::ZERO,
-            &mut OsRng,
-        )
-        .expect("prove should succeed");
+        let proof2 =
+            prove(&gens, &m_list2, message, l2, r, m, &mut OsRng).expect("prove should succeed");
 
         assert_eq!(proof1.j, proof2.j);
     }
@@ -251,54 +172,9 @@ mod tests {
 
         let wrong_r = r + Scalar::ONE;
         assert_eq!(
-            prove(
-                &gens,
-                &m_list,
-                message,
-                l,
-                wrong_r,
-                m,
-                None,
-                Scalar::ZERO,
-                Scalar::ZERO,
-                &mut OsRng
-            ),
+            prove(&gens, &m_list, message, l, wrong_r, m, &mut OsRng),
             Err(ProveError::BadCommitment)
         );
-    }
-
-    #[test]
-    fn seeded_proof_recovers_aux_data() {
-        let m = 4;
-        let (gens, m_list, message, l, r) = rand_instance(m);
-        let seed = b"a shared seed known to prover and recovering verifier";
-        let aux1 = Scalar::from(42u64);
-        let aux2 = Scalar::from(1337u64);
-
-        let proof = prove(
-            &gens,
-            &m_list,
-            message,
-            l,
-            r,
-            m,
-            Some(seed),
-            aux1,
-            aux2,
-            &mut OsRng,
-        )
-        .expect("prove should succeed");
-
-        let result = verify(
-            &gens,
-            &m_list,
-            message,
-            std::slice::from_ref(&proof),
-            m,
-            &mut OsRng,
-        )
-        .expect("verify should succeed");
-        assert_eq!(result, vec![Some((aux1, aux2))]);
     }
 
     /// `with_base` lets a caller state the relation against an
@@ -327,32 +203,10 @@ mod tests {
             })
             .collect();
 
-        let proof1 = prove(
-            &gens1,
-            &m_list,
-            message,
-            l,
-            r,
-            m,
-            None,
-            Scalar::ZERO,
-            Scalar::ZERO,
-            &mut OsRng,
-        )
-        .expect("prove should succeed");
-        let proof2 = prove(
-            &gens2,
-            &m_list,
-            message,
-            l,
-            r,
-            m,
-            None,
-            Scalar::ZERO,
-            Scalar::ZERO,
-            &mut OsRng,
-        )
-        .expect("prove should succeed");
+        let proof1 =
+            prove(&gens1, &m_list, message, l, r, m, &mut OsRng).expect("prove should succeed");
+        let proof2 =
+            prove(&gens2, &m_list, message, l, r, m, &mut OsRng).expect("prove should succeed");
 
         verify(
             &gens1,

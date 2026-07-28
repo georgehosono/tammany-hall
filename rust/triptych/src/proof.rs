@@ -34,9 +34,13 @@
 //! reference's exact hash outputs - its Fiat-Shamir hashing goes through an
 //! undocumented `hash_to_scalar`/`transcript.Transcript` pair we don't have
 //! the source for. Every hash used here goes through this crate's own
-//! `Transcript` (see `hash.rs`) instead, with an explicit domain-separation
-//! label per purpose (the main challenge `x`, and the seeded data-hiding
-//! scalars).
+//! `Transcript` (see `hash.rs`) instead.
+//!
+//! This port also drops the reference's optional data-hiding feature
+//! (`seed`/`aux1`/`aux2`, which let the prover deterministically re-derive
+//! its blinding scalars from a seed so a matching verifier could recover a
+//! small embedded payload) - unused here, so it's gone rather than kept
+//! as dead surface.
 //!
 //! `prove`/`verify` index several parallel per-digit/per-index arrays
 //! (`f`, `gi_scalars`, `x_pows`, ...) by the same loop variable at once, so
@@ -53,7 +57,7 @@ use rand_core_06::RngCore;
 use crate::DECOMPOSITION_BASE as N;
 use crate::generators::Generators;
 use crate::gray::{gray_digits, gray_transitions};
-use crate::hash::{Transcript, seeded_scalar};
+use crate::hash::Transcript;
 use crate::msm::MultiscalarMul;
 
 /// A Triptych proof that the prover knows `r` such that
@@ -89,7 +93,6 @@ pub struct Proof<G: MultiscalarMul> {
     pub z_a: G::Scalar,
     pub z_c: G::Scalar,
     pub z: G::Scalar,
-    pub seed: Option<Vec<u8>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -166,15 +169,6 @@ fn powers<S: Field>(x: S, upto: usize) -> Vec<S> {
 /// Proves that `m_list[l] - message = r*gens.g`, for `m_list` of length
 /// `2^m` and a public `message` shared by the whole list, without
 /// revealing `l`.
-///
-/// `seed`, `aux1`, and `aux2` implement Triptych's optional data-hiding
-/// feature: when `seed` is given, the proof's blinding scalars are
-/// deterministically re-derived from it (rather than sampled), in a way
-/// that lets anyone who also knows `seed` recover `aux1`/`aux2` from the
-/// proof via `verify` - a side channel for embedding a small amount of
-/// recoverable data (e.g. a payment amount) in the proof itself. Pass
-/// `None`/`Scalar::ZERO`/`Scalar::ZERO` to disable this and sample normally.
-#[allow(clippy::too_many_arguments)]
 pub fn prove<G>(
     gens: &Generators<G>,
     m_list: &[G],
@@ -182,9 +176,6 @@ pub fn prove<G>(
     l: usize,
     r: G::Scalar,
     m: usize,
-    seed: Option<&[u8]>,
-    aux1: G::Scalar,
-    aux2: G::Scalar,
     rng: &mut impl RngCore,
 ) -> Result<Proof<G>, ProveError>
 where
@@ -207,20 +198,10 @@ where
     let r_inv = r.invert().into_option().ok_or(ProveError::BadCommitment)?;
     let j = gens.u * r_inv;
 
-    let (r_a, r_b, r_c, r_d) = match seed {
-        None => (
-            G::Scalar::random(&mut *rng),
-            G::Scalar::random(&mut *rng),
-            G::Scalar::random(&mut *rng),
-            G::Scalar::random(&mut *rng),
-        ),
-        Some(seed) => (
-            seeded_scalar::<G>(seed, m_list, &message, &j, b"rA") + aux1,
-            seeded_scalar::<G>(seed, m_list, &message, &j, b"rB"),
-            seeded_scalar::<G>(seed, m_list, &message, &j, b"rC"),
-            seeded_scalar::<G>(seed, m_list, &message, &j, b"rD") + aux2,
-        ),
-    };
+    let r_a = G::Scalar::random(&mut *rng);
+    let r_b = G::Scalar::random(&mut *rng);
+    let r_c = G::Scalar::random(&mut *rng);
+    let r_d = G::Scalar::random(&mut *rng);
 
     // Commit to zero-row-sum blinders.
     let mut a: Vec<[G::Scalar; N]> = (0..m)
@@ -331,19 +312,11 @@ where
         z_a,
         z_c,
         z,
-        seed: seed.map(<[u8]>::to_vec),
     })
 }
 
-/// The recovered `(aux1, aux2)` data-hiding payload for each proof passed to
-/// `verify`, in the same order - `None` for any proof that didn't carry a
-/// `seed`.
-pub type RecoveredAux<G> =
-    Vec<Option<(<G as MultiscalarMul>::Scalar, <G as MultiscalarMul>::Scalar)>>;
-
 /// Batch-verifies `proofs` against a common `m_list`/`message` of length
-/// `2^m`, returning the recovered `(aux1, aux2)` per proof (present only
-/// for proofs that carried a `seed`) if every proof is valid.
+/// `2^m`.
 ///
 /// Bound only by `MultiscalarMul`, not `PrimeGroup`: every per-proof check
 /// below is scalar-field arithmetic (Fiat-Shamir hashing, the Gray-code
@@ -362,7 +335,7 @@ pub fn verify<G: MultiscalarMul>(
     proofs: &[Proof<G>],
     m: usize,
     rng: &mut impl RngCore,
-) -> Result<RecoveredAux<G>, VerifyError> {
+) -> Result<(), VerifyError> {
     if m <= 1 {
         return Err(VerifyError::InvalidDimension);
     }
@@ -384,7 +357,6 @@ pub fn verify<G: MultiscalarMul>(
 
     let mut scalars: Vec<G::Scalar> = Vec::new();
     let mut points: Vec<G> = Vec::new();
-    let mut aux = Vec::with_capacity(proofs.len());
 
     for proof in proofs {
         if proof.f.len() != m || proof.f.iter().any(|row| row.len() != N - 1) {
@@ -427,16 +399,6 @@ pub fn verify<G: MultiscalarMul>(
                     .fold(G::Scalar::ZERO, |acc, &v| acc + v);
             f_full.push(full_row);
         }
-
-        aux.push(proof.seed.as_deref().map(|seed| {
-            let aux1 = proof.z_a
-                - (seeded_scalar::<G>(seed, m_list, &message, &proof.j, b"rB") * challenge_x
-                    + seeded_scalar::<G>(seed, m_list, &message, &proof.j, b"rA"));
-            let aux2 = proof.z_c
-                - (seeded_scalar::<G>(seed, m_list, &message, &proof.j, b"rC") * challenge_x
-                    + seeded_scalar::<G>(seed, m_list, &message, &proof.j, b"rD"));
-            (aux1, aux2)
-        }));
 
         for j_idx in 0..m {
             for i in 0..N {
@@ -519,5 +481,5 @@ pub fn verify<G: MultiscalarMul>(
         return Err(VerifyError::VerificationFailed);
     }
 
-    Ok(aux)
+    Ok(())
 }

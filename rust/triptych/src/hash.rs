@@ -1,6 +1,5 @@
 //! Deterministic hashing helpers: nothing-up-my-sleeve group generators, and
-//! the Fiat-Shamir transcript used for both the main proof challenge and the
-//! optional seeded data-hiding scalars.
+//! the Fiat-Shamir transcript used for the main proof challenge.
 //!
 //! The reference implementation gets its generators `H`, `U`, and `Gi[j][i]`
 //! from `dumb25519.hash_to_point`, a Ristretto-specific hash-to-curve
@@ -17,8 +16,6 @@ use group::prime::PrimeGroup;
 use rand_chacha::ChaCha20Rng;
 use rand_chacha::rand_core::SeedableRng;
 use sha2::{Digest, Sha256, Sha512};
-
-use crate::msm::MultiscalarMul;
 
 /// Derives a deterministic, uniformly-distributed group element from
 /// `parts`. Each part is length-prefixed before hashing so that e.g.
@@ -71,26 +68,4 @@ impl Transcript {
         let bytes: [u8; 64] = digest.into();
         S::from_uniform_bytes(&bytes)
     }
-}
-
-/// Adapted from the reference's `hash_to_scalar(seed, M, P, J, K, tag)`,
-/// used to deterministically re-derive `rA`/`rB`/`rC`/`rD` from a seed (and,
-/// on the verifier side, to recover `aux1`/`aux2`) instead of sampling them
-/// at random - the mechanism behind Triptych's optional data-hiding
-/// feature. Drops `P`/`K` from the hash inputs along with the rest of the
-/// second relation (see `proof.rs`'s module docs).
-pub(crate) fn seeded_scalar<G: MultiscalarMul>(
-    seed: &[u8],
-    m_list: &[G],
-    message: &G,
-    j: &G,
-    tag: &[u8],
-) -> G::Scalar {
-    Transcript::new(b"Triptych seeded scalar")
-        .append_bytes(seed)
-        .append_points(m_list)
-        .append_point(message)
-        .append_point(j)
-        .append_bytes(tag)
-        .challenge::<G::Scalar>()
 }
