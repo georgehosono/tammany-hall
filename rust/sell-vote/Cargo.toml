@@ -10,6 +10,11 @@ bytemuck.workspace = true
 itertools.workspace = true
 solana-curve25519.workspace = true
 solana-sha256-hasher = { workspace = true, features = ["sha2"] }
+triptych = { path = "../triptych" }
+ff.workspace = true
+group.workspace = true
+subtle.workspace = true
+rand_core-06.workspace = true
 
 [features]
 # Lets `solana_verifier`'s wire-format types be used as Anchor instruction

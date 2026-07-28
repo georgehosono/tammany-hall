@@ -78,7 +78,42 @@ impl<G: Copy> Generators<G> {
         self.gi.len()
     }
 
-    pub(crate) fn gi(&self, j: usize, i: usize) -> G {
+    /// `Gi[j][i]`, the digit-commitment generator for row `j`, column `i`.
+    pub fn gi(&self, j: usize, i: usize) -> G {
         self.gi[j][i]
+    }
+}
+
+impl<G> Generators<G> {
+    /// Builds `Generators` directly from already-computed points, with no
+    /// bound on `G` at all - unlike `new`/`with_base`, this does no
+    /// hashing or point arithmetic itself.
+    ///
+    /// For a backend that only implements `MultiscalarMul` (not
+    /// `PrimeGroup`), `new`/`with_base` aren't callable at all, since
+    /// deriving `h`/`u`/`gi` needs `G::random`. Since those are meant to be
+    /// fixed public constants anyway, the intended use is: compute them
+    /// once with a `PrimeGroup`-backed `G` (e.g. via `with_base`), and
+    /// reconstruct the same `Generators` for the `MultiscalarMul`-only `G`
+    /// from the resulting (hardcoded) point values here - typically via
+    /// `map`, applied to the `PrimeGroup`-backed `Generators`.
+    pub fn from_parts(g: G, h: G, u: G, gi: Vec<[G; DECOMPOSITION_BASE]>) -> Self {
+        Self { g, h, u, gi }
+    }
+
+    /// Converts every point in these `Generators` to another
+    /// representation, e.g. `RistrettoPoint`'s compressed encoding on its
+    /// way to a Solana-native `G2`.
+    pub fn map<G2>(&self, mut f: impl FnMut(&G) -> G2) -> Generators<G2> {
+        Generators {
+            g: f(&self.g),
+            h: f(&self.h),
+            u: f(&self.u),
+            gi: self
+                .gi
+                .iter()
+                .map(|row| row.each_ref().map(&mut f))
+                .collect(),
+        }
     }
 }

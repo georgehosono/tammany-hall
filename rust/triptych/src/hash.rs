@@ -17,6 +17,24 @@ use rand_chacha::ChaCha20Rng;
 use rand_chacha::rand_core::SeedableRng;
 use sha2::{Digest, Sha256, Sha512};
 
+/// A scalar that can be deterministically derived from a wide (64-byte)
+/// hash output. This is the one piece of `ff::FromUniformBytes` this crate
+/// actually needs - defined as our own trait rather than using that one
+/// directly because `FromUniformBytes<N>: PrimeField` is a hard supertrait
+/// bound, and `PrimeField` requires a long list of FFT-related constants
+/// (`S`, `ROOT_OF_UNITY`, `MULTIPLICATIVE_GENERATOR`, ...) that need real
+/// number-theoretic derivation and that this crate's logic never touches.
+/// `MultiscalarMul::Scalar` only needs `ff::Field` plus this.
+pub trait FromWideBytes: Sized {
+    fn from_wide_bytes(bytes: &[u8; 64]) -> Self;
+}
+
+impl<S: ff::PrimeField + FromUniformBytes<64>> FromWideBytes for S {
+    fn from_wide_bytes(bytes: &[u8; 64]) -> Self {
+        Self::from_uniform_bytes(bytes)
+    }
+}
+
 /// Derives a deterministic, uniformly-distributed group element from
 /// `parts`. Each part is length-prefixed before hashing so that e.g.
 /// `[b"Gi", b"1", b"2"]` and `[b"Gi", b"12"]` can never collide.
@@ -63,9 +81,9 @@ impl Transcript {
         self
     }
 
-    pub(crate) fn challenge<S: FromUniformBytes<64>>(&mut self) -> S {
+    pub(crate) fn challenge<S: FromWideBytes>(&mut self) -> S {
         let digest = self.0.clone().finalize();
         let bytes: [u8; 64] = digest.into();
-        S::from_uniform_bytes(&bytes)
+        S::from_wide_bytes(&bytes)
     }
 }

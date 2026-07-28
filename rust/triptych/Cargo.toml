@@ -9,7 +9,8 @@ ff.workspace = true
 subtle.workspace = true
 sha2.workspace = true
 rand_chacha.workspace = true
-rand_core-06 = { workspace = true, features = ["getrandom"] }
+rand_core-06.workspace = true
 
 [dev-dependencies]
 curve25519-dalek.workspace = true
+rand_core-06 = { workspace = true, features = ["getrandom"] }

@@ -30,11 +30,35 @@
 //! coefficients. That keeps `verify` from needing any point arithmetic
 //! beyond `MultiscalarMul`, same as everywhere else in this module.
 //!
-//! Beyond that reduction, this port also does not attempt to reproduce the
-//! reference's exact hash outputs - its Fiat-Shamir hashing goes through an
-//! undocumented `hash_to_scalar`/`transcript.Transcript` pair we don't have
-//! the source for. Every hash used here goes through this crate's own
-//! `Transcript` (see `hash.rs`) instead.
+//! `verify` doesn't take an `rng`, and doesn't batch multiple proofs. The
+//! reference's `verify` draws four random weights per proof specifically so
+//! several *independent* linear checks (see the four blocks in `verify`
+//! below) can be combined into one multiscalar-mul instead of several -
+//! that's a batching optimization, not something any of those checks needs
+//! for its own soundness (each one is already, on its own, a self-contained
+//! "does this specific linear combination equal zero" check). Since `verify`
+//! here only ever checks one proof and doesn't need to minimize the number
+//! of `multiscalar_mul` calls that badly, it just runs the four checks
+//! separately and deterministically - which also sidesteps needing *any*
+//! randomness source inside `verify`, real or Fiat-Shamir-derived. That
+//! matters because the intended verifier for this crate (a Solana program)
+//! has no entropy source at all: every validator must compute the identical
+//! result, so there's nothing to draw a real `rng` from, and there's no
+//! need to reach for a Fiat-Shamir workaround when the weights were never
+//! required in the first place.
+//!
+//! `metadata` binds a proof to a specific claimant (e.g. a Solana account
+//! pubkey) by folding it into the Fiat-Shamir challenge, the same purpose
+//! the pre-Triptych version of this project's proof format used its own
+//! `metadata` field for: without it, a valid proof observed in-flight could
+//! be captured and resubmitted by a different claimant before the original
+//! submitter's transaction lands.
+//!
+//! This port also does not attempt to reproduce the reference's exact hash
+//! outputs - its Fiat-Shamir hashing goes through an undocumented
+//! `hash_to_scalar`/`transcript.Transcript` pair we don't have the source
+//! for. Every hash used here goes through this crate's own `Transcript`
+//! (see `hash.rs`) instead.
 //!
 //! This port also drops the reference's optional data-hiding feature
 //! (`seed`/`aux1`/`aux2`, which let the prover deterministically re-derive
@@ -43,11 +67,11 @@
 //! as dead surface.
 //!
 //! `prove`/`verify` index several parallel per-digit/per-index arrays
-//! (`f`, `gi_scalars`, `x_pows`, ...) by the same loop variable at once, so
-//! this module opts out of clippy's iterator-style suggestions for those
-//! loops - rewriting them per-array would obscure, not clarify, that they
-//! move in lockstep, and risks introducing a transcription bug in code
-//! that's been checked line-for-line against the reference.
+//! (`f`, `x_pows`, ...) by the same loop variable at once, so this module
+//! opts out of clippy's iterator-style suggestions for those loops -
+//! rewriting them per-array would obscure, not clarify, that they move in
+//! lockstep, and risks introducing a transcription bug in code that's been
+//! checked line-for-line against the reference.
 #![allow(clippy::needless_range_loop)]
 
 use ff::{Field, FromUniformBytes, PrimeField};
@@ -62,11 +86,10 @@ use crate::msm::MultiscalarMul;
 
 /// A Triptych proof that the prover knows `r` such that
 /// `m_list[l] - message = r*g` for some secret index `l`, without revealing
-/// `l`. `j` is a key image,
-/// deterministic in `r` alone - two proofs built from the same `r` (even
-/// against different `m_list`s) always carry the same `j`, which is what
-/// lets a verifier detect and reject reuse of the same underlying secret
-/// without learning what it is.
+/// `l`. `j` is a key image, deterministic in `r` alone - two proofs built
+/// from the same `r` (even against different `m_list`s) always carry the
+/// same `j`, which is what lets a verifier detect and reject reuse of the
+/// same underlying secret without learning what it is.
 ///
 /// Field names match the reference implementation's `Proof` class
 /// (`J,A,B,C,D,X,Y,f,zA,zC,z`; the reference's `K` doesn't exist here - see
@@ -109,10 +132,10 @@ pub enum ProveError {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VerifyError {
-    /// Triptych's batch verification requires `m > 1`.
+    /// `verify`'s decomposition into independent checks requires `m > 1`.
     InvalidDimension,
     /// `m_list` didn't have exactly `2^m` entries, `gens` wasn't built for
-    /// this dimension, or a proof's `f` had the wrong shape.
+    /// this dimension, or the proof's `f`/`x`/`y` had the wrong shape.
     SizeMismatch,
     /// A malformed proof produced a zero coefficient where the verifier's
     /// incremental Gray-code update needs to invert it. An honestly
@@ -120,7 +143,8 @@ pub enum VerifyError {
     /// challenge itself is degenerate; treat it as a rejected proof rather
     /// than let the division fail.
     ZeroCoefficient,
-    /// The final aggregated check did not evaluate to the identity.
+    /// One of the four independent checks (see the module docs) did not
+    /// evaluate to the identity.
     VerificationFailed,
 }
 
@@ -168,7 +192,9 @@ fn powers<S: Field>(x: S, upto: usize) -> Vec<S> {
 
 /// Proves that `m_list[l] - message = r*gens.g`, for `m_list` of length
 /// `2^m` and a public `message` shared by the whole list, without
-/// revealing `l`.
+/// revealing `l`. `metadata` binds the proof to a specific claimant (see
+/// the module docs) - it must match what's passed to `verify` exactly.
+#[allow(clippy::too_many_arguments)]
 pub fn prove<G>(
     gens: &Generators<G>,
     m_list: &[G],
@@ -176,6 +202,7 @@ pub fn prove<G>(
     l: usize,
     r: G::Scalar,
     m: usize,
+    metadata: &[u8],
     rng: &mut impl RngCore,
 ) -> Result<Proof<G>, ProveError>
 where
@@ -282,6 +309,7 @@ where
         .append_point(&commit_d)
         .append_points(&x_vec)
         .append_points(&y_vec)
+        .append_bytes(metadata)
         .challenge::<G::Scalar>();
 
     let f: Vec<Vec<G::Scalar>> = (0..m)
@@ -315,26 +343,25 @@ where
     })
 }
 
-/// Batch-verifies `proofs` against a common `m_list`/`message` of length
-/// `2^m`.
+/// Verifies `proof` against `m_list`/`message` of length `2^m`. `metadata`
+/// must match what `proof` was built with (see the module docs).
 ///
-/// Bound only by `MultiscalarMul`, not `PrimeGroup`: every per-proof check
-/// below is scalar-field arithmetic (Fiat-Shamir hashing, the Gray-code
-/// coefficient products, ...) that never touches `G`'s group operations
-/// directly - the (scalar, point) pairs it produces just get collected and
-/// handed to a single `G::multiscalar_mul` call at the very end (`message`
-/// included - see the module docs for how it avoids needing its own point
-/// subtraction). That's the only curve arithmetic this function does,
-/// which is what lets it run against a backend - like a Solana program
-/// wrapping the `solana_curve25519` syscalls - whose only efficient
-/// primitive *is* a single batched multiscalar multiplication.
+/// Bound only by `MultiscalarMul`, not `PrimeGroup`: every step below is
+/// scalar-field arithmetic (Fiat-Shamir hashing, the Gray-code coefficient
+/// products, ...) or building up the (scalar, point) pairs for one of the
+/// four independent checks (see the module docs for why there are four
+/// separate checks rather than one combined one) - `G`'s group operations
+/// are never touched directly, only via `G::multiscalar_mul`. That's what
+/// lets this run against a backend - like a Solana program wrapping the
+/// `solana_curve25519` syscalls - whose only efficient primitive *is* a
+/// single batched multiscalar multiplication.
 pub fn verify<G: MultiscalarMul>(
     gens: &Generators<G>,
     m_list: &[G],
     message: G,
-    proofs: &[Proof<G>],
+    proof: &Proof<G>,
+    metadata: &[u8],
     m: usize,
-    rng: &mut impl RngCore,
 ) -> Result<(), VerifyError> {
     if m <= 1 {
         return Err(VerifyError::InvalidDimension);
@@ -348,135 +375,129 @@ pub fn verify<G: MultiscalarMul>(
     if gens.dimension() != m {
         return Err(VerifyError::SizeMismatch);
     }
-
-    let mut gi_scalars: Vec<[G::Scalar; N]> = vec![[G::Scalar::ZERO; N]; m];
-    let mut h_scalar = G::Scalar::ZERO;
-    let mut g_scalar = G::Scalar::ZERO;
-    let mut u_scalar = G::Scalar::ZERO;
-    let mut mk_scalars = vec![G::Scalar::ZERO; n_total];
-
-    let mut scalars: Vec<G::Scalar> = Vec::new();
-    let mut points: Vec<G> = Vec::new();
-
-    for proof in proofs {
-        if proof.f.len() != m || proof.f.iter().any(|row| row.len() != N - 1) {
-            return Err(VerifyError::SizeMismatch);
-        }
-        if proof.x.len() != m || proof.y.len() != m {
-            return Err(VerifyError::SizeMismatch);
-        }
-
-        // Four random nonzero weights, so this proof's checks can be
-        // linearly combined into the batch without a cheating prover being
-        // able to cancel another proof's terms against theirs.
-        let [w1, w2, w3, w4] = loop {
-            let w: [G::Scalar; 4] = core::array::from_fn(|_| G::Scalar::random(&mut *rng));
-            if w.iter().all(|wi| !bool::from(wi.is_zero())) {
-                break w;
-            }
-        };
-
-        let challenge_x = Transcript::new(b"Triptych x")
-            .append_points(m_list)
-            .append_point(&message)
-            .append_point(&proof.j)
-            .append_point(&proof.a)
-            .append_point(&proof.b)
-            .append_point(&proof.c)
-            .append_point(&proof.d)
-            .append_points(&proof.x)
-            .append_points(&proof.y)
-            .challenge::<G::Scalar>();
-
-        // Reconstruct the full f matrix: f[j][0] = x - sum(f[j][1..]).
-        let mut f_full: Vec<[G::Scalar; N]> = Vec::with_capacity(m);
-        for row in &proof.f {
-            let mut full_row = [G::Scalar::ZERO; N];
-            full_row[1..N].copy_from_slice(row);
-            full_row[0] = challenge_x
-                - full_row[1..N]
-                    .iter()
-                    .fold(G::Scalar::ZERO, |acc, &v| acc + v);
-            f_full.push(full_row);
-        }
-
-        for j_idx in 0..m {
-            for i in 0..N {
-                let f_ji = f_full[j_idx][i];
-                gi_scalars[j_idx][i] += w1 * f_ji + w2 * f_ji * (challenge_x - f_ji);
-            }
-        }
-
-        h_scalar += w1 * proof.z_a + w2 * proof.z_c;
-
-        scalars.push(-w1);
-        points.push(proof.a);
-        scalars.push(-w1 * challenge_x);
-        points.push(proof.b);
-        scalars.push(-w2 * challenge_x);
-        points.push(proof.c);
-        scalars.push(-w2);
-        points.push(proof.d);
-
-        // Coefficient products t, updated one Gray-code digit at a time.
-        let mut t = f_full.iter().fold(G::Scalar::ONE, |acc, row| acc * row[0]);
-        let mut sum_t = G::Scalar::ZERO;
-        for (k_idx, (idx, old, new)) in gray_transitions(N as i64, m).enumerate() {
-            if k_idx > 0 {
-                let old_val = f_full[idx][old as usize];
-                let new_val = f_full[idx][new as usize];
-                let inv = Option::<G::Scalar>::from(old_val.invert())
-                    .ok_or(VerifyError::ZeroCoefficient)?;
-                t *= inv * new_val;
-            }
-            sum_t += t;
-            mk_scalars[k_idx] += w3 * t;
-        }
-
-        // The reference's `U,K` term here is `scalars.push(w4*sum_t*mu);
-        // points.push(K)` - with `K` fixed to the identity, that pair
-        // contributes nothing to the sum regardless of its scalar, so it's
-        // dropped rather than computed. `u_scalar` itself is unrelated to
-        // `K`/`mu` and stays.
-        u_scalar += w4 * sum_t;
-
-        let x_pows = powers(challenge_x, m - 1);
-        for j_idx in 0..m {
-            scalars.push(-w3 * x_pows[j_idx]);
-            points.push(proof.x[j_idx]);
-            scalars.push(-w4 * x_pows[j_idx]);
-            points.push(proof.y[j_idx]);
-        }
-
-        g_scalar -= w3 * proof.z;
-        scalars.push(-w4 * proof.z);
-        points.push(proof.j);
+    if proof.f.len() != m || proof.f.iter().any(|row| row.len() != N - 1) {
+        return Err(VerifyError::SizeMismatch);
+    }
+    if proof.x.len() != m || proof.y.len() != m {
+        return Err(VerifyError::SizeMismatch);
     }
 
+    let challenge_x = Transcript::new(b"Triptych x")
+        .append_points(m_list)
+        .append_point(&message)
+        .append_point(&proof.j)
+        .append_point(&proof.a)
+        .append_point(&proof.b)
+        .append_point(&proof.c)
+        .append_point(&proof.d)
+        .append_points(&proof.x)
+        .append_points(&proof.y)
+        .append_bytes(metadata)
+        .challenge::<G::Scalar>();
+
+    // Reconstruct the full f matrix: f[j][0] = x - sum(f[j][1..]).
+    let mut f_full: Vec<[G::Scalar; N]> = Vec::with_capacity(m);
+    for row in &proof.f {
+        let mut full_row = [G::Scalar::ZERO; N];
+        full_row[1..N].copy_from_slice(row);
+        full_row[0] = challenge_x
+            - full_row[1..N]
+                .iter()
+                .fold(G::Scalar::ZERO, |acc, &v| acc + v);
+        f_full.push(full_row);
+    }
+
+    // Check 1: f is a valid opening of A + x*B under (Gi, H).
+    let mut scalars = Vec::with_capacity(m * N + 2);
+    let mut points = Vec::with_capacity(m * N + 2);
     for j_idx in 0..m {
         for i in 0..N {
-            scalars.push(gi_scalars[j_idx][i]);
+            scalars.push(f_full[j_idx][i]);
             points.push(gens.gi(j_idx, i));
         }
     }
-    let mut mk_total = G::Scalar::ZERO;
-    for k_idx in 0..n_total {
-        scalars.push(mk_scalars[k_idx]);
-        points.push(m_list[k_idx]);
-        mk_total += mk_scalars[k_idx];
-    }
-    // sum_k mk_scalars[k]*(m_list[k]-message), split the same way as in
-    // `prove` (see the module docs): the m_list[k] terms above plus this
-    // one extra `-message` term weighted by the total of mk_scalars.
-    scalars.push(-mk_total);
-    points.push(message);
-    scalars.push(g_scalar);
-    points.push(gens.g);
-    scalars.push(h_scalar);
+    scalars.push(proof.z_a);
     points.push(gens.h);
-    scalars.push(u_scalar);
-    points.push(gens.u);
+    scalars.push(-G::Scalar::ONE);
+    points.push(proof.a);
+    scalars.push(-challenge_x);
+    points.push(proof.b);
+    if G::multiscalar_mul(&scalars, &points) != G::identity() {
+        return Err(VerifyError::VerificationFailed);
+    }
 
+    // Check 2: f*(x-f) is a valid opening of x*C + D under (Gi, H).
+    let mut scalars = Vec::with_capacity(m * N + 2);
+    let mut points = Vec::with_capacity(m * N + 2);
+    for j_idx in 0..m {
+        for i in 0..N {
+            let f_ji = f_full[j_idx][i];
+            scalars.push(f_ji * (challenge_x - f_ji));
+            points.push(gens.gi(j_idx, i));
+        }
+    }
+    scalars.push(proof.z_c);
+    points.push(gens.h);
+    scalars.push(-challenge_x);
+    points.push(proof.c);
+    scalars.push(-G::Scalar::ONE);
+    points.push(proof.d);
+    if G::multiscalar_mul(&scalars, &points) != G::identity() {
+        return Err(VerifyError::VerificationFailed);
+    }
+
+    // Coefficient products t_k, updated one Gray-code digit at a time -
+    // shared between checks 3 and 4 below.
+    let mut t_k = vec![G::Scalar::ZERO; n_total];
+    let mut t = f_full.iter().fold(G::Scalar::ONE, |acc, row| acc * row[0]);
+    let mut sum_t = G::Scalar::ZERO;
+    for (k_idx, (idx, old, new)) in gray_transitions(N as i64, m).enumerate() {
+        if k_idx > 0 {
+            let old_val = f_full[idx][old as usize];
+            let new_val = f_full[idx][new as usize];
+            let inv =
+                Option::<G::Scalar>::from(old_val.invert()).ok_or(VerifyError::ZeroCoefficient)?;
+            t *= inv * new_val;
+        }
+        sum_t += t;
+        t_k[k_idx] = t;
+    }
+    let x_pows = powers(challenge_x, m - 1);
+
+    // Check 3: the M-side reconstruction - sum_k t_k*(m_list[k]-message)
+    // equals sum_j x^j*X[j] - z*G. This is the one check whose size scales
+    // with N (one term per ciphertext); the message term is split the same
+    // way `prove` splits it (see the module docs).
+    let mut scalars = Vec::with_capacity(n_total + m + 2);
+    let mut points = Vec::with_capacity(n_total + m + 2);
+    for k_idx in 0..n_total {
+        scalars.push(t_k[k_idx]);
+        points.push(m_list[k_idx]);
+    }
+    scalars.push(-sum_t);
+    points.push(message);
+    scalars.push(-proof.z);
+    points.push(gens.g);
+    for j_idx in 0..m {
+        scalars.push(-x_pows[j_idx]);
+        points.push(proof.x[j_idx]);
+    }
+    if G::multiscalar_mul(&scalars, &points) != G::identity() {
+        return Err(VerifyError::VerificationFailed);
+    }
+
+    // Check 4: the U/Y-side reconstruction - sum_t*U equals
+    // sum_j x^j*Y[j] + z*J.
+    let mut scalars = Vec::with_capacity(m + 2);
+    let mut points = Vec::with_capacity(m + 2);
+    scalars.push(sum_t);
+    points.push(gens.u);
+    scalars.push(-proof.z);
+    points.push(proof.j);
+    for j_idx in 0..m {
+        scalars.push(-x_pows[j_idx]);
+        points.push(proof.y[j_idx]);
+    }
     if G::multiscalar_mul(&scalars, &points) != G::identity() {
         return Err(VerifyError::VerificationFailed);
     }

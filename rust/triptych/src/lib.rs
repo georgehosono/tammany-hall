@@ -5,8 +5,10 @@
 //! and a native linking tag (key image).
 //!
 //! Ported from the implementation at <https://github.com/SarangNoether/skunkworks/tree/triptych>,
-//! specialized to a single, affine relation - see `proof.rs`'s module docs
-//! for why that's a sound reduction rather than a different protocol.
+//! specialized to a single, affine relation, with no batching/randomness in
+//! `verify` and no `PrimeField` requirement on the scalar type - see
+//! `proof.rs`'s and `msm.rs`'s module docs for why those are sound
+//! reductions rather than a different protocol.
 
 mod generators;
 mod gray;
@@ -15,6 +17,7 @@ mod msm;
 mod proof;
 
 pub use generators::Generators;
+pub use hash::FromWideBytes;
 pub use msm::MultiscalarMul;
 pub use proof::{Proof, ProveError, VerifyError, prove, verify};
 
@@ -31,6 +34,8 @@ mod tests {
     use curve25519_dalek::Scalar;
     use rand_core_06::OsRng;
     use rand_core_06::RngCore;
+
+    const METADATA: &[u8] = b"a claimant's identity, e.g. an account pubkey";
 
     /// Builds a random instance of the relation `m_list[l] - message = r*g`
     /// (using `gens.g`) for `2^m` entries.
@@ -67,18 +72,10 @@ mod tests {
         let m = 4;
         let (gens, m_list, message, l, r) = rand_instance(m);
 
-        let proof =
-            prove(&gens, &m_list, message, l, r, m, &mut OsRng).expect("prove should succeed");
+        let proof = prove(&gens, &m_list, message, l, r, m, METADATA, &mut OsRng)
+            .expect("prove should succeed");
 
-        verify(
-            &gens,
-            &m_list,
-            message,
-            std::slice::from_ref(&proof),
-            m,
-            &mut OsRng,
-        )
-        .expect("verify should succeed");
+        verify(&gens, &m_list, message, &proof, METADATA, m).expect("verify should succeed");
     }
 
     #[test]
@@ -86,43 +83,28 @@ mod tests {
         let m = 4;
         let (gens, m_list, message, l, r) = rand_instance(m);
 
-        let proof =
-            prove(&gens, &m_list, message, l, r, m, &mut OsRng).expect("prove should succeed");
+        let proof = prove(&gens, &m_list, message, l, r, m, METADATA, &mut OsRng)
+            .expect("prove should succeed");
 
         let wrong_message = message + gens.g;
         assert_eq!(
-            verify(
-                &gens,
-                &m_list,
-                wrong_message,
-                std::slice::from_ref(&proof),
-                m,
-                &mut OsRng,
-            ),
+            verify(&gens, &m_list, wrong_message, &proof, METADATA, m),
             Err(VerifyError::VerificationFailed)
         );
     }
 
     #[test]
-    fn batch_of_independent_proofs_verifies() {
+    fn proof_is_rejected_against_the_wrong_metadata() {
         let m = 4;
-        let (gens, m_list, message, l1, r1) = rand_instance(m);
-        let n = 1usize << m;
-        let mut l2 = (OsRng.next_u32() as usize) % n;
-        while l2 == l1 {
-            l2 = (OsRng.next_u32() as usize) % n;
-        }
-        let r2 = Scalar::random(&mut OsRng);
-        let mut m_list = m_list;
-        m_list[l2] = gens.g * r2 + message;
+        let (gens, m_list, message, l, r) = rand_instance(m);
 
-        let proof1 =
-            prove(&gens, &m_list, message, l1, r1, m, &mut OsRng).expect("prove should succeed");
-        let proof2 =
-            prove(&gens, &m_list, message, l2, r2, m, &mut OsRng).expect("prove should succeed");
+        let proof = prove(&gens, &m_list, message, l, r, m, METADATA, &mut OsRng)
+            .expect("prove should succeed");
 
-        verify(&gens, &m_list, message, &[proof1, proof2], m, &mut OsRng)
-            .expect("verify should succeed");
+        assert_eq!(
+            verify(&gens, &m_list, message, &proof, b"a different claimant", m),
+            Err(VerifyError::VerificationFailed)
+        );
     }
 
     #[test]
@@ -130,19 +112,12 @@ mod tests {
         let m = 4;
         let (gens, m_list, message, l, r) = rand_instance(m);
 
-        let mut proof =
-            prove(&gens, &m_list, message, l, r, m, &mut OsRng).expect("prove should succeed");
+        let mut proof = prove(&gens, &m_list, message, l, r, m, METADATA, &mut OsRng)
+            .expect("prove should succeed");
         proof.z += Scalar::ONE;
 
         assert_eq!(
-            verify(
-                &gens,
-                &m_list,
-                message,
-                std::slice::from_ref(&proof),
-                m,
-                &mut OsRng
-            ),
+            verify(&gens, &m_list, message, &proof, METADATA, m),
             Err(VerifyError::VerificationFailed)
         );
     }
@@ -152,15 +127,15 @@ mod tests {
         let m = 4;
         let (gens, m_list, message, l, r) = rand_instance(m);
 
-        let proof1 =
-            prove(&gens, &m_list, message, l, r, m, &mut OsRng).expect("prove should succeed");
+        let proof1 = prove(&gens, &m_list, message, l, r, m, METADATA, &mut OsRng)
+            .expect("prove should succeed");
         // Same r (and so the same key image j), a different index.
         let mut m_list2 = m_list.clone();
         let l2 = (l + 1) % m_list.len();
         m_list2[l2] = gens.g * r + message;
 
-        let proof2 =
-            prove(&gens, &m_list2, message, l2, r, m, &mut OsRng).expect("prove should succeed");
+        let proof2 = prove(&gens, &m_list2, message, l2, r, m, METADATA, &mut OsRng)
+            .expect("prove should succeed");
 
         assert_eq!(proof1.j, proof2.j);
     }
@@ -172,7 +147,7 @@ mod tests {
 
         let wrong_r = r + Scalar::ONE;
         assert_eq!(
-            prove(&gens, &m_list, message, l, wrong_r, m, &mut OsRng),
+            prove(&gens, &m_list, message, l, wrong_r, m, METADATA, &mut OsRng),
             Err(ProveError::BadCommitment)
         );
     }
@@ -203,29 +178,15 @@ mod tests {
             })
             .collect();
 
-        let proof1 =
-            prove(&gens1, &m_list, message, l, r, m, &mut OsRng).expect("prove should succeed");
-        let proof2 =
-            prove(&gens2, &m_list, message, l, r, m, &mut OsRng).expect("prove should succeed");
+        let proof1 = prove(&gens1, &m_list, message, l, r, m, METADATA, &mut OsRng)
+            .expect("prove should succeed");
+        let proof2 = prove(&gens2, &m_list, message, l, r, m, METADATA, &mut OsRng)
+            .expect("prove should succeed");
 
-        verify(
-            &gens1,
-            &m_list,
-            message,
-            std::slice::from_ref(&proof1),
-            m,
-            &mut OsRng,
-        )
-        .expect("verify against gens1 should succeed");
-        verify(
-            &gens2,
-            &m_list,
-            message,
-            std::slice::from_ref(&proof2),
-            m,
-            &mut OsRng,
-        )
-        .expect("verify against gens2 should succeed");
+        verify(&gens1, &m_list, message, &proof1, METADATA, m)
+            .expect("verify against gens1 should succeed");
+        verify(&gens2, &m_list, message, &proof2, METADATA, m)
+            .expect("verify against gens2 should succeed");
 
         // Same underlying secret r, but scoped to different u - the key
         // images must differ, or a nullifier built from j would leak that

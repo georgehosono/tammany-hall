@@ -14,9 +14,11 @@
 //! `vartime_multiscalar_mul`) - which is all `verify` actually needs at the
 //! group level. Everything else `verify` does is scalar-field arithmetic.
 
-use ff::{FromUniformBytes, PrimeField};
+use ff::{Field, FromUniformBytes};
 use group::GroupEncoding;
 use group::prime::PrimeGroup;
+
+use crate::hash::FromWideBytes;
 
 /// A group whose only required curve-arithmetic primitive is a single
 /// batched multiscalar multiplication. Implement this directly (rather than
@@ -28,8 +30,14 @@ use group::prime::PrimeGroup;
 /// Any [`PrimeGroup`] gets this for free (see the blanket impl below) via a
 /// naive fold, which is the right choice when individual operations
 /// genuinely are cheap.
+///
+/// Bounded by `ff::Field` rather than `ff::PrimeField` - nothing in this
+/// crate uses `PrimeField`'s canonical-byte-representation or FFT-related
+/// surface, so a backend's scalar type only needs to satisfy the smaller
+/// `Field` trait (see `FromWideBytes` for why hash-to-scalar doesn't need
+/// `PrimeField` either).
 pub trait MultiscalarMul: GroupEncoding + Copy + PartialEq {
-    type Scalar: PrimeField + FromUniformBytes<64>;
+    type Scalar: Field + FromWideBytes;
 
     fn identity() -> Self;
 
