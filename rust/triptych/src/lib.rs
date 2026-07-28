@@ -5,8 +5,8 @@
 //! and a native linking tag (key image).
 //!
 //! Ported from the implementation at <https://github.com/SarangNoether/skunkworks/tree/triptych>,
-//! specialized to a single relation - see `proof.rs`'s module docs for why
-//! that's a sound reduction rather than a different protocol.
+//! specialized to a single, affine relation - see `proof.rs`'s module docs
+//! for why that's a sound reduction rather than a different protocol.
 
 mod generators;
 mod gray;
@@ -32,40 +32,45 @@ mod tests {
     use rand_core_06::OsRng;
     use rand_core_06::RngCore;
 
+    /// Builds a random instance of the relation `m_list[l] - message = r*g`
+    /// (using `gens.g`) for `2^m` entries.
     fn rand_instance(
         m: usize,
     ) -> (
         Generators<RistrettoPoint>,
         Vec<RistrettoPoint>,
+        RistrettoPoint,
         usize,
         Scalar,
     ) {
         let n = 1usize << m;
         let gens = Generators::<RistrettoPoint>::new(m);
+        let message = RistrettoPoint::random(&mut OsRng);
         let l = (OsRng.next_u32() as usize) % n;
         let r = Scalar::random(&mut OsRng);
 
         let m_list: Vec<RistrettoPoint> = (0..n)
             .map(|i| {
                 if i == l {
-                    gens.g * r
+                    gens.g * r + message
                 } else {
                     RistrettoPoint::random(&mut OsRng)
                 }
             })
             .collect();
 
-        (gens, m_list, l, r)
+        (gens, m_list, message, l, r)
     }
 
     #[test]
     fn valid_proof_verifies() {
         let m = 4;
-        let (gens, m_list, l, r) = rand_instance(m);
+        let (gens, m_list, message, l, r) = rand_instance(m);
 
         let proof = prove(
             &gens,
             &m_list,
+            message,
             l,
             r,
             m,
@@ -76,15 +81,55 @@ mod tests {
         )
         .expect("prove should succeed");
 
-        let result = verify(&gens, &m_list, std::slice::from_ref(&proof), m, &mut OsRng)
-            .expect("verify should succeed");
+        let result = verify(
+            &gens,
+            &m_list,
+            message,
+            std::slice::from_ref(&proof),
+            m,
+            &mut OsRng,
+        )
+        .expect("verify should succeed");
         assert_eq!(result, vec![None]);
+    }
+
+    #[test]
+    fn proof_is_rejected_against_the_wrong_message() {
+        let m = 4;
+        let (gens, m_list, message, l, r) = rand_instance(m);
+
+        let proof = prove(
+            &gens,
+            &m_list,
+            message,
+            l,
+            r,
+            m,
+            None,
+            Scalar::ZERO,
+            Scalar::ZERO,
+            &mut OsRng,
+        )
+        .expect("prove should succeed");
+
+        let wrong_message = message + gens.g;
+        assert_eq!(
+            verify(
+                &gens,
+                &m_list,
+                wrong_message,
+                std::slice::from_ref(&proof),
+                m,
+                &mut OsRng,
+            ),
+            Err(VerifyError::VerificationFailed)
+        );
     }
 
     #[test]
     fn batch_of_independent_proofs_verifies() {
         let m = 4;
-        let (gens, m_list, l1, r1) = rand_instance(m);
+        let (gens, m_list, message, l1, r1) = rand_instance(m);
         let n = 1usize << m;
         let mut l2 = (OsRng.next_u32() as usize) % n;
         while l2 == l1 {
@@ -92,11 +137,12 @@ mod tests {
         }
         let r2 = Scalar::random(&mut OsRng);
         let mut m_list = m_list;
-        m_list[l2] = gens.g * r2;
+        m_list[l2] = gens.g * r2 + message;
 
         let proof1 = prove(
             &gens,
             &m_list,
+            message,
             l1,
             r1,
             m,
@@ -109,6 +155,7 @@ mod tests {
         let proof2 = prove(
             &gens,
             &m_list,
+            message,
             l2,
             r2,
             m,
@@ -119,7 +166,7 @@ mod tests {
         )
         .expect("prove should succeed");
 
-        let result = verify(&gens, &m_list, &[proof1, proof2], m, &mut OsRng)
+        let result = verify(&gens, &m_list, message, &[proof1, proof2], m, &mut OsRng)
             .expect("verify should succeed");
         assert_eq!(result, vec![None, None]);
     }
@@ -127,11 +174,12 @@ mod tests {
     #[test]
     fn proof_with_tampered_z_is_rejected() {
         let m = 4;
-        let (gens, m_list, l, r) = rand_instance(m);
+        let (gens, m_list, message, l, r) = rand_instance(m);
 
         let mut proof = prove(
             &gens,
             &m_list,
+            message,
             l,
             r,
             m,
@@ -144,7 +192,14 @@ mod tests {
         proof.z += Scalar::ONE;
 
         assert_eq!(
-            verify(&gens, &m_list, std::slice::from_ref(&proof), m, &mut OsRng),
+            verify(
+                &gens,
+                &m_list,
+                message,
+                std::slice::from_ref(&proof),
+                m,
+                &mut OsRng
+            ),
             Err(VerifyError::VerificationFailed)
         );
     }
@@ -152,11 +207,12 @@ mod tests {
     #[test]
     fn two_proofs_from_the_same_secret_share_a_key_image() {
         let m = 4;
-        let (gens, m_list, l, r) = rand_instance(m);
+        let (gens, m_list, message, l, r) = rand_instance(m);
 
         let proof1 = prove(
             &gens,
             &m_list,
+            message,
             l,
             r,
             m,
@@ -169,11 +225,12 @@ mod tests {
         // Same r (and so the same key image j), a different index.
         let mut m_list2 = m_list.clone();
         let l2 = (l + 1) % m_list.len();
-        m_list2[l2] = gens.g * r;
+        m_list2[l2] = gens.g * r + message;
 
         let proof2 = prove(
             &gens,
             &m_list2,
+            message,
             l2,
             r,
             m,
@@ -190,13 +247,14 @@ mod tests {
     #[test]
     fn bad_commitment_is_rejected_at_prove_time() {
         let m = 4;
-        let (gens, m_list, l, r) = rand_instance(m);
+        let (gens, m_list, message, l, r) = rand_instance(m);
 
         let wrong_r = r + Scalar::ONE;
         assert_eq!(
             prove(
                 &gens,
                 &m_list,
+                message,
                 l,
                 wrong_r,
                 m,
@@ -212,16 +270,34 @@ mod tests {
     #[test]
     fn seeded_proof_recovers_aux_data() {
         let m = 4;
-        let (gens, m_list, l, r) = rand_instance(m);
+        let (gens, m_list, message, l, r) = rand_instance(m);
         let seed = b"a shared seed known to prover and recovering verifier";
         let aux1 = Scalar::from(42u64);
         let aux2 = Scalar::from(1337u64);
 
-        let proof = prove(&gens, &m_list, l, r, m, Some(seed), aux1, aux2, &mut OsRng)
-            .expect("prove should succeed");
+        let proof = prove(
+            &gens,
+            &m_list,
+            message,
+            l,
+            r,
+            m,
+            Some(seed),
+            aux1,
+            aux2,
+            &mut OsRng,
+        )
+        .expect("prove should succeed");
 
-        let result = verify(&gens, &m_list, std::slice::from_ref(&proof), m, &mut OsRng)
-            .expect("verify should succeed");
+        let result = verify(
+            &gens,
+            &m_list,
+            message,
+            std::slice::from_ref(&proof),
+            m,
+            &mut OsRng,
+        )
+        .expect("verify should succeed");
         assert_eq!(result, vec![Some((aux1, aux2))]);
     }
 
@@ -238,12 +314,13 @@ mod tests {
         let gens1 = Generators::<RistrettoPoint>::with_base(g, u1, m);
         let gens2 = Generators::<RistrettoPoint>::with_base(g, u2, m);
 
+        let message = RistrettoPoint::random(&mut OsRng);
         let l = (OsRng.next_u32() as usize) % n;
         let r = Scalar::random(&mut OsRng);
         let m_list: Vec<RistrettoPoint> = (0..n)
             .map(|i| {
                 if i == l {
-                    g * r
+                    g * r + message
                 } else {
                     RistrettoPoint::random(&mut OsRng)
                 }
@@ -253,6 +330,7 @@ mod tests {
         let proof1 = prove(
             &gens1,
             &m_list,
+            message,
             l,
             r,
             m,
@@ -265,6 +343,7 @@ mod tests {
         let proof2 = prove(
             &gens2,
             &m_list,
+            message,
             l,
             r,
             m,
@@ -278,6 +357,7 @@ mod tests {
         verify(
             &gens1,
             &m_list,
+            message,
             std::slice::from_ref(&proof1),
             m,
             &mut OsRng,
@@ -286,6 +366,7 @@ mod tests {
         verify(
             &gens2,
             &m_list,
+            message,
             std::slice::from_ref(&proof2),
             m,
             &mut OsRng,

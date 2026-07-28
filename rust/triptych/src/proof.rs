@@ -3,9 +3,10 @@
 //! This is a single-relation specialization of the reference Python
 //! implementation, which natively proves a *pair* of relations at a shared
 //! hidden index: `M[l] = r*g` and `P[l] = s*g`, linked via a key image
-//! `j = r⁻¹·u` and `k = s·j`. This crate only needs the first: a caller
-//! wants to prove `m_list[l] = r*g` and get `r`'s key image as a nullifier,
-//! with no second list.
+//! `j = r⁻¹·u` and `k = s·j`. This crate only needs the first, and in an
+//! affine form: prove `m_list[l] - message = r*g` for a public `message`
+//! shared by the whole list, and get `r`'s key image as a nullifier, with
+//! no second list.
 //!
 //! Fixing `P[i]` to the identity for every `i` - as a public constant, not
 //! part of the proof - is what licenses dropping it entirely rather than
@@ -19,6 +20,15 @@
 //! nothing here is a new derivation, it's the same protocol with the second
 //! relation nailed to a trivial, publicly-known value and everything that
 //! becomes provably redundant as a result removed.
+//!
+//! `message` never needs its own point subtraction, on either side. Every
+//! place `m_list[i]` appears, it's always as `(scalar) * m_list[i]` summed
+//! over `i` - so `sum_i coeff_i*(m_list[i]-message)` is computed as
+//! `sum_i coeff_i*m_list[i] - (sum_i coeff_i)*message` instead: the same
+//! `m_list[i]` terms as if there were no `message` at all, plus exactly one
+//! extra scalar-multiplication of `message` by the *sum* of the
+//! coefficients. That keeps `verify` from needing any point arithmetic
+//! beyond `MultiscalarMul`, same as everywhere else in this module.
 //!
 //! Beyond that reduction, this port also does not attempt to reproduce the
 //! reference's exact hash outputs - its Fiat-Shamir hashing goes through an
@@ -46,8 +56,9 @@ use crate::gray::{gray_digits, gray_transitions};
 use crate::hash::{Transcript, seeded_scalar};
 use crate::msm::MultiscalarMul;
 
-/// A Triptych proof that the prover knows `r` such that `m_list[l] = r*g`
-/// for some secret index `l`, without revealing `l`. `j` is a key image,
+/// A Triptych proof that the prover knows `r` such that
+/// `m_list[l] - message = r*g` for some secret index `l`, without revealing
+/// `l`. `j` is a key image,
 /// deterministic in `r` alone - two proofs built from the same `r` (even
 /// against different `m_list`s) always carry the same `j`, which is what
 /// lets a verifier detect and reject reuse of the same underlying secret
@@ -88,8 +99,8 @@ pub enum ProveError {
     SizeMismatch,
     /// `gens` wasn't built for this proof's dimension `m`.
     GeneratorsMismatch,
-    /// `m_list[l] != r*g`, or `r` was zero (and so couldn't be inverted to
-    /// form the key image).
+    /// `m_list[l] - message != r*g`, or `r` was zero (and so couldn't be
+    /// inverted to form the key image).
     BadCommitment,
 }
 
@@ -152,8 +163,9 @@ fn powers<S: Field>(x: S, upto: usize) -> Vec<S> {
     out
 }
 
-/// Proves that `m_list[l] = r*gens.g`, for `m_list` of length `2^m`,
-/// without revealing `l`.
+/// Proves that `m_list[l] - message = r*gens.g`, for `m_list` of length
+/// `2^m` and a public `message` shared by the whole list, without
+/// revealing `l`.
 ///
 /// `seed`, `aux1`, and `aux2` implement Triptych's optional data-hiding
 /// feature: when `seed` is given, the proof's blinding scalars are
@@ -166,6 +178,7 @@ fn powers<S: Field>(x: S, upto: usize) -> Vec<S> {
 pub fn prove<G>(
     gens: &Generators<G>,
     m_list: &[G],
+    message: G,
     l: usize,
     r: G::Scalar,
     m: usize,
@@ -187,7 +200,7 @@ where
     if gens.dimension() != m {
         return Err(ProveError::GeneratorsMismatch);
     }
-    if m_list[l] != gens.g * r {
+    if m_list[l] != gens.g * r + message {
         return Err(ProveError::BadCommitment);
     }
 
@@ -202,10 +215,10 @@ where
             G::Scalar::random(&mut *rng),
         ),
         Some(seed) => (
-            seeded_scalar::<G>(seed, m_list, &j, b"rA") + aux1,
-            seeded_scalar::<G>(seed, m_list, &j, b"rB"),
-            seeded_scalar::<G>(seed, m_list, &j, b"rC"),
-            seeded_scalar::<G>(seed, m_list, &j, b"rD") + aux2,
+            seeded_scalar::<G>(seed, m_list, &message, &j, b"rA") + aux1,
+            seeded_scalar::<G>(seed, m_list, &message, &j, b"rB"),
+            seeded_scalar::<G>(seed, m_list, &message, &j, b"rC"),
+            seeded_scalar::<G>(seed, m_list, &message, &j, b"rD") + aux2,
         ),
     };
 
@@ -265,16 +278,22 @@ where
     let mut y_vec = vec![G::identity(); m];
     let rho: Vec<G::Scalar> = (0..m).map(|_| G::Scalar::random(&mut *rng)).collect();
     for j_idx in 0..m {
+        let mut p_col_sum = G::Scalar::ZERO;
         for i in 0..n_total {
             x_vec[j_idx] += m_list[i] * p[i][j_idx];
             y_vec[j_idx] += gens.u * p[i][j_idx];
+            p_col_sum += p[i][j_idx];
         }
+        // sum_i (m_list[i]-message)*p[i][j_idx], without ever computing
+        // m_list[i]-message as its own point (see the module docs).
+        x_vec[j_idx] -= message * p_col_sum;
         x_vec[j_idx] += gens.g * rho[j_idx];
         y_vec[j_idx] += j * rho[j_idx];
     }
 
     let challenge_x = Transcript::new(b"Triptych x")
         .append_points(m_list)
+        .append_point(&message)
         .append_point(&j)
         .append_point(&commit_a)
         .append_point(&commit_b)
@@ -322,22 +341,24 @@ where
 pub type RecoveredAux<G> =
     Vec<Option<(<G as MultiscalarMul>::Scalar, <G as MultiscalarMul>::Scalar)>>;
 
-/// Batch-verifies `proofs` against a common `m_list` of length `2^m`,
-/// returning the recovered `(aux1, aux2)` per proof (present only for
-/// proofs that carried a `seed`) if every proof is valid.
+/// Batch-verifies `proofs` against a common `m_list`/`message` of length
+/// `2^m`, returning the recovered `(aux1, aux2)` per proof (present only
+/// for proofs that carried a `seed`) if every proof is valid.
 ///
 /// Bound only by `MultiscalarMul`, not `PrimeGroup`: every per-proof check
 /// below is scalar-field arithmetic (Fiat-Shamir hashing, the Gray-code
 /// coefficient products, ...) that never touches `G`'s group operations
 /// directly - the (scalar, point) pairs it produces just get collected and
-/// handed to a single `G::multiscalar_mul` call at the very end. That's the
-/// only curve arithmetic this function does, which is what lets it run
-/// against a backend - like a Solana program wrapping the
-/// `solana_curve25519` syscalls - whose only efficient primitive *is* a
-/// single batched multiscalar multiplication.
+/// handed to a single `G::multiscalar_mul` call at the very end (`message`
+/// included - see the module docs for how it avoids needing its own point
+/// subtraction). That's the only curve arithmetic this function does,
+/// which is what lets it run against a backend - like a Solana program
+/// wrapping the `solana_curve25519` syscalls - whose only efficient
+/// primitive *is* a single batched multiscalar multiplication.
 pub fn verify<G: MultiscalarMul>(
     gens: &Generators<G>,
     m_list: &[G],
+    message: G,
     proofs: &[Proof<G>],
     m: usize,
     rng: &mut impl RngCore,
@@ -385,6 +406,7 @@ pub fn verify<G: MultiscalarMul>(
 
         let challenge_x = Transcript::new(b"Triptych x")
             .append_points(m_list)
+            .append_point(&message)
             .append_point(&proof.j)
             .append_point(&proof.a)
             .append_point(&proof.b)
@@ -408,11 +430,11 @@ pub fn verify<G: MultiscalarMul>(
 
         aux.push(proof.seed.as_deref().map(|seed| {
             let aux1 = proof.z_a
-                - (seeded_scalar::<G>(seed, m_list, &proof.j, b"rB") * challenge_x
-                    + seeded_scalar::<G>(seed, m_list, &proof.j, b"rA"));
+                - (seeded_scalar::<G>(seed, m_list, &message, &proof.j, b"rB") * challenge_x
+                    + seeded_scalar::<G>(seed, m_list, &message, &proof.j, b"rA"));
             let aux2 = proof.z_c
-                - (seeded_scalar::<G>(seed, m_list, &proof.j, b"rC") * challenge_x
-                    + seeded_scalar::<G>(seed, m_list, &proof.j, b"rD"));
+                - (seeded_scalar::<G>(seed, m_list, &message, &proof.j, b"rC") * challenge_x
+                    + seeded_scalar::<G>(seed, m_list, &message, &proof.j, b"rD"));
             (aux1, aux2)
         }));
 
@@ -475,10 +497,17 @@ pub fn verify<G: MultiscalarMul>(
             points.push(gens.gi(j_idx, i));
         }
     }
+    let mut mk_total = G::Scalar::ZERO;
     for k_idx in 0..n_total {
         scalars.push(mk_scalars[k_idx]);
         points.push(m_list[k_idx]);
+        mk_total += mk_scalars[k_idx];
     }
+    // sum_k mk_scalars[k]*(m_list[k]-message), split the same way as in
+    // `prove` (see the module docs): the m_list[k] terms above plus this
+    // one extra `-message` term weighted by the total of mk_scalars.
+    scalars.push(-mk_total);
+    points.push(message);
     scalars.push(g_scalar);
     points.push(gens.g);
     scalars.push(h_scalar);

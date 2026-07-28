@@ -82,12 +82,14 @@ impl Transcript {
 pub(crate) fn seeded_scalar<G: MultiscalarMul>(
     seed: &[u8],
     m_list: &[G],
+    message: &G,
     j: &G,
     tag: &[u8],
 ) -> G::Scalar {
     Transcript::new(b"Triptych seeded scalar")
         .append_bytes(seed)
         .append_points(m_list)
+        .append_point(message)
         .append_point(j)
         .append_bytes(tag)
         .challenge::<G::Scalar>()
