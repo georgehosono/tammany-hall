@@ -451,8 +451,8 @@ fn sell_succeeds_well_past_the_old_disjunctive_proof_ceiling() {
 }
 
 /// Not a correctness check - prints what it actually costs to call this
-/// program, run with `cargo test -p sell-vote-contract --test sell
-/// report_costs -- --nocapture`.
+/// program, run with
+/// `cargo test -p sell-vote-contract --test sell report_costs -- --nocapture`.
 #[test]
 fn report_costs() {
     let (mut svm, payer) = setup();
@@ -526,7 +526,7 @@ fn report_costs() {
     );
     eprintln!("add_ciphertexts: {add_ciphertexts_calls} calls, {add_ciphertexts_cu} CU total");
 
-    for n in [8usize, 32, 128] {
+    for n in [8usize, 32, 64, 128] {
         let (small_params, witness) = rand_witness(n);
         let small_sale = initialize(
             &mut svm,
