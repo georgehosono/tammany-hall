@@ -6,16 +6,16 @@
 
 use halo2_ed25519::halo2_base::{
     gates::GateInstructions,
+    poseidon::hasher::{spec::OptimizedPoseidonSpec, PoseidonHasher},
     utils::BigPrimeField,
     AssignedValue, Context,
-    QuantumCell::Constant,
 };
 use halo2_ed25519::halo2_ecc::fields::FieldChip;
 use halo2_ed25519::{
     ecc::FrChip,
     eddsa::{EddsaChip, PublicKey, Signature, MAX_APP_MESSAGE_LEN},
-    ristretto::RistrettoChip,
-    sha512::{variable::hash_var_len, Sha512Chips},
+    ristretto::{RistrettoChip, RistrettoPoint},
+    sha512::Sha512Chips,
 };
 
 use crate::cast_blob::{self, BLOB_LEN};
@@ -25,29 +25,22 @@ use crate::cast_blob::{self, BLOB_LEN};
 /// visibility for one type alias.
 type Scalar<F> = <FrChip<'static, F> as FieldChip<F>>::ReducedFieldPoint;
 
-/// Packs a non-native scalar's limbs into 32 little-endian bytes (ed25519's
-/// scalar field is ~253 bits, comfortably under 256). Small and local
-/// rather than reusing `halo2_ed25519::sha512::ops::bits_to_field`, which
-/// is `pub(crate)` there (an internal-only helper, not part of that
-/// crate's public API -- see its own visibility audit).
-fn scalar_to_bytes<F: BigPrimeField>(
-    gate: &impl GateInstructions<F>,
-    ctx: &mut Context<F>,
-    limbs: &[AssignedValue<F>],
-    limb_bits: usize,
-) -> [AssignedValue<F>; 32] {
-    let mut bits: Vec<AssignedValue<F>> = Vec::with_capacity(limbs.len() * limb_bits);
-    for &limb in limbs {
-        bits.extend(gate.num_to_bits(ctx, limb, limb_bits));
-    }
-    bits.resize(256, ctx.load_constant(F::ZERO));
-    std::array::from_fn(|i| {
-        gate.inner_product(
-            ctx,
-            bits[8 * i..8 * i + 8].iter().copied(),
-            (0..8).map(|k| Constant(F::from(1u64 << k))),
-        )
-    })
+/// Poseidon width/rate: the standard "128-bit security" BN254 parameters
+/// (`R_F=8` full rounds, `R_P=57` partial rounds) used throughout the
+/// halo2-lib ecosystem (e.g. `snark-verifier`'s own Poseidon tests use the
+/// same numbers) -- a demo nullifier doesn't need a bespoke round-count
+/// analysis on top of that.
+pub const POSEIDON_T: usize = 3;
+pub const POSEIDON_RATE: usize = 2;
+const POSEIDON_R_F: usize = 8;
+const POSEIDON_R_P: usize = 57;
+
+/// Builds (but doesn't yet initialize -- that needs a `Context`, see
+/// [`PoseidonHasher::initialize_consts`]) a hasher with the standard spec
+/// above, so callers don't need to know `R_F`/`R_P` themselves.
+pub fn new_poseidon_hasher<F: BigPrimeField>() -> PoseidonHasher<F, POSEIDON_T, POSEIDON_RATE> {
+    let spec = OptimizedPoseidonSpec::new::<POSEIDON_R_F, POSEIDON_R_P, 0>();
+    PoseidonHasher::new(spec)
 }
 
 /// Verifies one ballot-cast bulletin and returns `(valid, nullifier)`.
@@ -61,19 +54,24 @@ fn scalar_to_bytes<F: BigPrimeField>(
 ///   are needed.
 /// - `signature`: the DBB's signature over `blob`.
 /// - `w`: the secret witnessed ElGamal encryption randomizer.
+/// - `poseidon`: an already-`initialize_consts`-ed hasher (see
+///   [`new_poseidon_hasher`]) -- built and initialized once by the caller,
+///   not per call, matching how `Sha512Chips`/`EddsaChip`/`RistrettoChip`
+///   are already threaded through this codebase.
 #[allow(clippy::too_many_arguments)]
 pub fn verify_ballot_cast<F: BigPrimeField>(
     eddsa: &EddsaChip<F>,
     ristretto: &RistrettoChip<F>,
     sha512_chips: &Sha512Chips<F>,
+    poseidon: &PoseidonHasher<F, POSEIDON_T, POSEIDON_RATE>,
     ctx: &mut Context<F>,
     dbb_pubkey: &PublicKey<F>,
-    message_point: &halo2_ed25519::ristretto::RistrettoPoint<F>,
-    election_pubkey: &halo2_ed25519::ristretto::RistrettoPoint<F>,
+    message_point: &RistrettoPoint<F>,
+    election_pubkey: &RistrettoPoint<F>,
     blob_native: &[u8; BLOB_LEN],
     signature: &Signature<F>,
     w: &Scalar<F>,
-) -> (AssignedValue<F>, [AssignedValue<F>; 8]) {
+) -> (AssignedValue<F>, AssignedValue<F>) {
     let gate = eddsa.edwards.field_chip.gate();
 
     // Witness the blob once; both the signature check and ciphertext
@@ -102,19 +100,13 @@ pub fn verify_ballot_cast<F: BigPrimeField>(
 
     let valid = gate.and(ctx, sig_valid, relation_valid);
 
-    // Nullifier: SHA-512 of w's packed bytes. Binds redemption to knowledge
-    // of this specific w (and thus this specific ciphertext, since w is
-    // exactly the value satisfying the relation above) without revealing
-    // it -- reuses the existing SHA-512 gadget, not a new hash primitive.
-    // Returned as the 8 packed 64-bit digest words `hash_var_len` itself
-    // produces (the same representation `digest_to_scalar` consumes
-    // elsewhere in halo2-ed25519), not unpacked into individual bytes --
-    // nothing downstream needs byte granularity.
-    let w_bytes = scalar_to_bytes(gate, ctx, w.inner().limbs(), eddsa.edwards.limb_bits());
-    let mut nullifier_input = [zero; halo2_ed25519::sha512::variable::MAX_MESSAGE_LEN];
-    nullifier_input[..32].copy_from_slice(&w_bytes);
-    let nullifier_len = ctx.load_witness(F::from(32u64));
-    let nullifier = hash_var_len(sha512_chips, ctx, &nullifier_input, nullifier_len);
+    // Nullifier: Poseidon hash of w's limbs, natively over this circuit's
+    // own field -- binds redemption to knowledge of this specific w (and
+    // thus this specific ciphertext, since w is exactly the value
+    // satisfying the relation above) without revealing it. Cheap: no
+    // non-native arithmetic, unlike a second ristretto scalar
+    // multiplication, and no SHA-512 spread-table gadget either.
+    let nullifier = poseidon.hash_fix_len_array(ctx, gate, w.inner().limbs());
 
     (valid, nullifier)
 }

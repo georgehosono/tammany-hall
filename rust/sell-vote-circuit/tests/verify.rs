@@ -146,10 +146,14 @@ fn run_test(bundle: &TestBundle, tamper_blob_byte: Option<usize>, expect_valid: 
         blob[i] ^= 0x01;
     }
 
+    let mut poseidon = sell_vote_circuit::verify::new_poseidon_hasher();
+    poseidon.initialize_consts(ctx, gate);
+
     let (valid, _nullifier) = sell_vote_circuit::verify::verify_ballot_cast(
         &eddsa,
         &ristretto,
         &sha512_chips,
+        &poseidon,
         ctx,
         &dbb_pubkey,
         &message_point,
