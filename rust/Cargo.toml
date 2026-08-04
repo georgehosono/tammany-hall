@@ -1,5 +1,5 @@
 [workspace]
-members = ["common", "votesecure-js", "services", "programs/sell-vote", "sell-vote", "triptych", "halo2-ed25519", "sell-vote-circuit"]
+members = ["common", "votesecure-js", "services", "halo2-ed25519", "sell-vote-circuit"]
 resolver = "2"
 
 [workspace.package]
@@ -35,16 +35,8 @@ sha3 = "0.10.9"
 sha2 = "0.10.9"
 hex = "0.4.3"
 anchor-lang = "1.1.2"
-solana-curve25519 = "4.0.1"
-solana-sha256-hasher = "3.1.0"
 curve25519-dalek = { version = "4.1.3", features = ["group"] }
 litesvm = "0.14"
-solana-keypair = "3.1.2"
-solana-message = "4.2.4"
-solana-pubkey = "4"
-solana-signer = "3.0.1"
-solana-transaction = "4.1.5"
-solana-compute-budget-interface = "3.0.0"
 group = "0.13.0"
 ff = "0.13.1"
 subtle = "2.6.1"
