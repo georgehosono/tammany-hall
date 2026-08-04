@@ -1,5 +1,5 @@
 [workspace]
-members = ["common", "votesecure-js", "services", "programs/sell-vote", "sell-vote", "triptych"]
+members = ["common", "votesecure-js", "services", "programs/sell-vote", "sell-vote", "triptych", "halo2-ed25519", "sell-vote-circuit"]
 resolver = "2"
 
 [workspace.package]
