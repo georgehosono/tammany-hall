@@ -13,8 +13,6 @@ use solana_pubkey::Pubkey;
 use solana_signer::Signer;
 use solana_transaction::Transaction;
 
-const PROGRAM_BYTES: &[u8] = include_bytes!("../../../target/deploy/sell_vote_contract.so");
-
 /// Solana's over-the-wire transaction size limit
 /// (`solana_packet::PACKET_DATA_SIZE`) - 1280 (IPv6 minimum MTU) minus 40
 /// (IPv6 header) minus 8 (fragment header).
@@ -80,9 +78,9 @@ fn rand_witness(n: usize) -> (PublicParams, Witness) {
 
 fn setup() -> (LiteSVM, Keypair) {
     let mut svm = LiteSVM::new();
-    svm.add_program(
-        Pubkey::new_from_array(sell_vote_contract::ID.to_bytes()),
-        PROGRAM_BYTES,
+    svm.add_program_from_file(
+        sell_vote_contract::ID,
+        "../../target/deploy/sell_vote_contract.so",
     )
     .expect("program should load");
 
@@ -100,6 +98,7 @@ fn setup() -> (LiteSVM, Keypair) {
 const CIPHERTEXTS_PER_TX: usize = 20;
 
 fn add_ciphertexts(svm: &mut LiteSVM, payer: &Keypair, sale: &Pubkey, ciphertexts: &[[u8; 32]]) {
+    let mut call_idx = 0;
     for batch in ciphertexts.chunks(CIPHERTEXTS_PER_TX) {
         let heap_ix = ComputeBudgetInstruction::request_heap_frame(MAX_HEAP_FRAME_BYTES);
         let ix = Instruction {
@@ -118,8 +117,21 @@ fn add_ciphertexts(svm: &mut LiteSVM, payer: &Keypair, sale: &Pubkey, ciphertext
 
         let msg = Message::new(&[heap_ix, ix], Some(&payer.pubkey()));
         let tx = Transaction::new(&[payer], msg, svm.latest_blockhash());
-        svm.send_transaction(tx)
-            .expect("add_ciphertexts should succeed");
+        let account_len_before = svm.get_account(sale).map(|a| a.data.len()).unwrap_or(0);
+        match svm.send_transaction(tx) {
+            Ok(meta) => eprintln!(
+                "add_ciphertexts call {call_idx}: account was {account_len_before} bytes before, {} CU",
+                meta.compute_units_consumed
+            ),
+            Err(e) => {
+                eprintln!(
+                    "add_ciphertexts call {call_idx}: account was {account_len_before} bytes before, FAILED at {} CU",
+                    e.meta.compute_units_consumed
+                );
+                panic!("add_ciphertexts failed!\n{}", e.meta.pretty_logs());
+            }
+        }
+        call_idx += 1;
     }
 }
 
@@ -526,7 +538,7 @@ fn report_costs() {
     );
     eprintln!("add_ciphertexts: {add_ciphertexts_calls} calls, {add_ciphertexts_cu} CU total");
 
-    for n in [8usize, 32, 64, 128] {
+    for n in [131_072] {
         let (small_params, witness) = rand_witness(n);
         let small_sale = initialize(
             &mut svm,
@@ -544,6 +556,8 @@ fn report_costs() {
         }
         .data()
         .len();
+
+        eprintln!("n: {}; size: {}", n, ix_data_len);
 
         match sell(&mut svm, &small_sale.pubkey(), &seller, onchain_proof) {
             Ok(sell_meta) => eprintln!(

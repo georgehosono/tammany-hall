@@ -2856,6 +2856,7 @@ name = "sell-vote-contract"
 version = "0.1.0"
 dependencies = [
  "anchor-lang",
+ "bytemuck",
  "curve25519-dalek",
  "litesvm",
  "rand_core 0.6.4",

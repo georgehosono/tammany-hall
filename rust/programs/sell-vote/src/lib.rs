@@ -79,44 +79,91 @@ pub enum Error {
 
 /// A standing, reusable offer to buy proof of a vote: `reward_lamports`
 /// (paid out of this account's escrowed balance) for each Triptych proof
-/// that one of the fixed `ciphertexts` below is `w*public_key + message`
-/// for some `w`, without revealing which one - see the `triptych` and
+/// that one of the sale's fixed ciphertexts (see `ciphertexts_of` - they're
+/// not a field of this struct, see below) is `w*public_key + message` for
+/// some `w`, without revealing which one - see the `triptych` and
 /// `sell_vote::solana_verifier` crates/modules for the proof system itself.
-/// `ciphertexts` and `public_key` are the sale's fixed group elements, set
-/// once at `initialize` time (and grown via `add_ciphertexts`); `message`
-/// is the vote content the buyer is paying to see proved. There's no
-/// per-sale nullifier base - `sell_vote::solana_verifier` uses a single
-/// fixed one for every sale, by design (a seller's nullifier is the same
-/// no matter which sale they redeem against). `ciphertexts.len()` must be
-/// an exact power of two by the time `sell` is called against it (checked
-/// by `solana_verifier::Proof::verify`, not here) - the same client
-/// responsibility `add_ciphertexts` batching already is.
+/// The ciphertext list and `public_key` are the sale's fixed group
+/// elements, set once at `initialize` time (and grown via
+/// `add_ciphertexts`); `message` is the vote content the buyer is paying to
+/// see proved. There's no per-sale nullifier base - `sell_vote::solana_verifier`
+/// uses a single fixed one for every sale, by design (a seller's nullifier
+/// is the same no matter which sale they redeem against). The ciphertext
+/// count must be an exact power of two by the time `sell` is called against
+/// it (checked by `solana_verifier::Proof::verify`, not here) - the same
+/// client responsibility `add_ciphertexts` batching already is.
 ///
 /// The account is never closed, so its escrow can be topped up with an
 /// ordinary lamport transfer at any time to fund further payouts.
-#[account]
+///
+/// This is a `zero_copy` account with **no `ciphertexts` field** - only the
+/// fixed header above. The ciphertext list itself lives in the account's
+/// raw bytes past `HEADER_LEN`, managed directly (see `ciphertexts_of`,
+/// `AddCiphertexts`) instead of through Anchor's usual Borsh
+/// (de)serialization. That split exists because Anchor's normal `Account<T>`
+/// wrapper (what this used to be) deserializes and reserializes a `T`'s
+/// *entire* contents on every single instruction that touches it,
+/// regardless of how much of `T` that instruction actually needs to
+/// change - for `AddCiphertexts`, called repeatedly to grow a list that
+/// itself keeps getting larger, that made each call's cost scale with the
+/// list's *current* total size, not the size of the batch being added: an
+/// O(n) cost paid n times over building up to n entries is O(n^2) overall.
+/// Concretely, that capped a real list at only ~2,000 entries before a
+/// single `add_ciphertexts` call alone exceeded Solana's default per-tx
+/// compute budget - and even the maximum obtainable per-tx budget
+/// (1.4M CU) would only have pushed that ceiling to roughly \~14,500 entries,
+/// nowhere near enough for lists in the tens of thousands. `AccountLoader`
+/// doesn't have this problem: `load()`/`load_init()` cast a pointer over
+/// just `size_of::<VoteSale>()` bytes at the *start* of the account - O(1),
+/// regardless of how many bytes of raw ciphertexts follow - and there's no
+/// reserialize-on-exit at all, since a zero-copy account's fields are
+/// already written in place through the loaded reference. `AddCiphertexts`
+/// writes new ciphertexts directly into the newly-`realloc`'d tail of the
+/// account's bytes, so its cost is O(batch size) only, making the total
+/// cost of building up to n entries O(n) instead of O(n^2).
+#[account(zero_copy)]
+#[repr(C)]
 #[derive(Debug)]
 pub struct VoteSale {
     pub public_key: [u8; 32],
     pub message: [u8; 32],
     pub reward_lamports: u64,
-    pub ciphertexts: Vec<[u8; 32]>,
 }
 
-impl VoteSale {
-    fn params(&self) -> PublicParams {
-        PublicParams {
-            ciphertexts: self.ciphertexts.clone(),
-            public_key: self.public_key,
-            message: self.message,
-        }
-    }
+/// discriminator + `public_key` + `message` + `reward_lamports` - every
+/// byte of a `VoteSale` account from `HEADER_LEN` onward is raw ciphertext
+/// data (`[u8; 32]` entries, none of them Anchor/Borsh-framed), not part of
+/// the `VoteSale` struct itself.
+const HEADER_LEN: usize = 8 + 32 + 32 + 8;
 
-    /// discriminator + public_key + message + reward_lamports + a Borsh
-    /// `Vec<[u8; 32]>` (4-byte length prefix, then 32 bytes each).
+impl VoteSale {
     pub fn space(num_ciphertexts: usize) -> usize {
-        8 + 32 + 32 + 8 + 4 + num_ciphertexts * 32
+        HEADER_LEN + num_ciphertexts * 32
     }
+}
+
+/// Reads every ciphertext trailing `sale`'s fixed header directly off the
+/// account's raw bytes - seeing all of them is unavoidably O(n) (matching
+/// `triptych::verify`'s own O(n) reconstruction check, the one part of
+/// verification that's inherent to the list's size), but doing it via a
+/// direct byte-slice read costs nothing beyond that: no intermediate Borsh
+/// decoding, no second full-list copy the way reading `Account<VoteSale>`'s
+/// old `ciphertexts: Vec<[u8; 32]>` field followed by `.clone()`-ing it into
+/// a `PublicParams` would have.
+fn ciphertexts_of(sale_info: &AccountInfo) -> Result<Vec<[u8; 32]>> {
+    let data = sale_info.try_borrow_data()?;
+    Ok(data[HEADER_LEN..]
+        .chunks_exact(32)
+        .map(|chunk| chunk.try_into().unwrap())
+        .collect())
+}
+
+fn params(sale: &VoteSale, sale_info: &AccountInfo) -> Result<PublicParams> {
+    Ok(PublicParams {
+        ciphertexts: ciphertexts_of(sale_info)?,
+        public_key: sale.public_key,
+        message: sale.message,
+    })
 }
 
 /// Marker account whose existence records that `nullifier` has already been
@@ -139,11 +186,11 @@ pub struct Initialize<'info> {
         payer = payer,
         space = VoteSale::space(0),
     )]
-    sale: Account<'info, VoteSale>,
+    sale: AccountLoader<'info, VoteSale>,
     system_program: Program<'info, System>,
 }
 
-/// A transaction can only carry ~1232 bytes total, and `ciphertexts` is
+/// A transaction can only carry ~1232 bytes total, and ciphertexts are
 /// embedded directly in instruction data (Borsh: 4-byte length prefix + 32
 /// bytes each) - so a large ciphertext list can't be passed to `initialize`
 /// in one call. Instead it's built up by repeated `add_ciphertexts` calls,
@@ -153,11 +200,9 @@ pub struct Initialize<'info> {
 ///
 /// Once `sale` has grown past a few KB, callers must also include a
 /// `ComputeBudgetInstruction::request_heap_frame` instruction in the same
-/// transaction (up to the 256KB max). `Account<'info, VoteSale>` deserializes
-/// the whole existing `ciphertexts` Vec on entry, `extend` reallocates it
-/// again on top of that, and the exit hook reserializes the whole thing back
-/// out - several full-size copies of `sale`'s data coexist in the BPF heap
-/// at once, well before `sale` itself approaches the default 32KB heap size.
+/// transaction (up to the 256KB max) - `add_ciphertexts`'s own cost no
+/// longer scales with the account's current size (see `VoteSale`'s docs),
+/// but its heap use as a raw byte buffer still does.
 #[derive(Accounts, Debug)]
 #[instruction(ciphertexts: Vec<[u8; 32]>)]
 pub struct AddCiphertexts<'info> {
@@ -169,7 +214,7 @@ pub struct AddCiphertexts<'info> {
         realloc::payer = payer,
         realloc::zero = false,
     )]
-    sale: Account<'info, VoteSale>,
+    sale: AccountLoader<'info, VoteSale>,
     system_program: Program<'info, System>,
 }
 
@@ -177,7 +222,7 @@ pub struct AddCiphertexts<'info> {
 #[instruction(proof: solana_verifier::Proof)]
 pub struct Sell<'info> {
     #[account(mut)]
-    sale: Account<'info, VoteSale>,
+    sale: AccountLoader<'info, VoteSale>,
     #[account(
         init,
         payer = seller,
@@ -211,9 +256,12 @@ pub mod sell_vote_contract {
             Error::InvalidMessage
         );
 
-        ctx.accounts.sale.public_key = public_key;
-        ctx.accounts.sale.message = message;
-        ctx.accounts.sale.reward_lamports = reward_lamports;
+        {
+            let mut sale = ctx.accounts.sale.load_init()?;
+            sale.public_key = public_key;
+            sale.message = message;
+            sale.reward_lamports = reward_lamports;
+        }
 
         let cpi_accounts = anchor_lang::system_program::Transfer {
             from: ctx.accounts.payer.to_account_info(),
@@ -231,8 +279,19 @@ pub mod sell_vote_contract {
     /// any `sell` is expected against it. Every existing ciphertext keeps
     /// its index, so this never invalidates a proof built against an
     /// earlier prefix of the list.
+    ///
+    /// Writes straight into the tail of `sale`'s raw bytes that `realloc`
+    /// (see `AddCiphertexts`) just grew by exactly `ciphertexts.len() * 32`
+    /// - no read of, or write to, any byte that existed before this call
+    /// (see `VoteSale`'s docs for why that distinction is the whole point).
     pub fn add_ciphertexts(ctx: Context<AddCiphertexts>, ciphertexts: Vec<[u8; 32]>) -> Result<()> {
-        ctx.accounts.sale.ciphertexts.extend(ciphertexts);
+        let sale_info = ctx.accounts.sale.to_account_info();
+        let mut data = sale_info.try_borrow_mut_data()?;
+        let write_start = data.len() - ciphertexts.len() * 32;
+        for (i, ciphertext) in ciphertexts.iter().enumerate() {
+            let offset = write_start + i * 32;
+            data[offset..offset + 32].copy_from_slice(ciphertext);
+        }
         Ok(())
     }
 
@@ -253,15 +312,15 @@ pub mod sell_vote_contract {
     /// can only ever be sold once.
     pub fn sell(ctx: Context<Sell>, proof: solana_verifier::Proof) -> Result<()> {
         let metadata = ctx.accounts.seller.key().to_bytes();
-        require!(
-            proof.verify(&ctx.accounts.sale.params(), &metadata),
-            Error::InvalidProof
-        );
+        let sale_info = ctx.accounts.sale.to_account_info();
+        let (sale_params, reward) = {
+            let sale = ctx.accounts.sale.load()?;
+            (params(&sale, &sale_info)?, sale.reward_lamports)
+        };
+        require!(proof.verify(&sale_params, &metadata), Error::InvalidProof);
 
         ctx.accounts.spent_nullifier.nullifier = proof.nullifier();
 
-        let reward = ctx.accounts.sale.reward_lamports;
-        let sale_info = ctx.accounts.sale.to_account_info();
         let rent_exempt_minimum = Rent::get()?.minimum_balance(sale_info.data_len());
         let required = reward
             .checked_add(rent_exempt_minimum)

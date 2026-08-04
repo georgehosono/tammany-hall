@@ -21,6 +21,7 @@ custom-panic = []
 anchor-lang.workspace = true
 solana-curve25519.workspace = true
 sell-vote = { path = "../../sell-vote" }
+bytemuck.workspace = true
 
 [dev-dependencies]
 litesvm = { workspace = true, features = ["register-tracing"] }
