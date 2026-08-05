@@ -9,7 +9,7 @@ import {Halo2Verifier} from "./Halo2Verifier.sol";
 /// with the same nullifier.
 ///
 /// @dev Inherits `Halo2Verifier` rather than modifying its machine-generated
-/// body (which `sell-vote-circuit`'s `gen_verifier` binary regenerates from
+/// body (which `sell-vote`'s `gen_verifier` binary regenerates from
 /// scratch on every circuit change) -- the same pattern OpenVM's own
 /// production verifier wrapper (`OpenVmHalo2Verifier is Halo2Verifier`)
 /// uses. `claimPayout` reconstructs the raw calldata the inherited
@@ -67,7 +67,7 @@ contract BallotPayout is Halo2Verifier {
     receive() external payable {}
 
     /// @param nullifier The circuit's public instance for this proof.
-    /// @param proof Everything `sell-vote-circuit`'s proving library
+    /// @param proof Everything `sell-vote`'s proving library
     /// (`bin/prove_cli`, or `services`' `/prove` route) produces *after*
     /// the leading 32-byte nullifier word (split its calldata output at
     /// byte 32).

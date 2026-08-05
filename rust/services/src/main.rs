@@ -13,7 +13,7 @@ use axum::{
 };
 use digital_ballot_box::DbbState;
 use prover_service::ProverState;
-use sell_vote_circuit::demo_witness::demo_election_params;
+use sell_vote::demo_witness::demo_election_params;
 use tower_http::cors::CorsLayer;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 use votesecure::{
@@ -83,7 +83,7 @@ async fn main() {
     let eas_verifying_key = eas_signing_key.verifying_key();
 
     tracing::info!("Running local setup (SRS load + keygen) for /prove...");
-    let proving_ctx = sell_vote_circuit::prove::setup(&election);
+    let proving_ctx = sell_vote::prove::setup(&election);
     let prover_state = ProverState::new(proving_ctx, election);
 
     let port: u16 = std::env::var("PORT")

@@ -17,6 +17,6 @@ base64 = { workspace = true }
 uuid = { workspace = true }
 sha3 = { workspace = true }
 hex = { workspace = true }
-sell-vote-circuit = { workspace = true }
+sell-vote = { workspace = true }
 num_cpus = { workspace = true }
 rayon = { workspace = true }

@@ -1,5 +1,5 @@
 //! Server-side proving: `POST /prove` runs the real halo2 prover
-//! (`sell_vote_circuit::prove`) against a fresh demo ballot-cast bundle and
+//! (`sell_vote::prove`) against a fresh demo ballot-cast bundle and
 //! returns the nullifier and `BallotPayout.claimPayout` calldata as JSON.
 //! No request body -- this demo has no live bulletin board to pull a real
 //! voter's cast ballot from (see `demo_witness.rs`), so every call proves
@@ -17,9 +17,9 @@
 use std::sync::Arc;
 
 use axum::{Json, Router, extract::State, http::StatusCode, routing::post};
-use sell_vote_circuit::demo_witness::{ElectionParams, build_demo_bundle};
-use sell_vote_circuit::deploy::BallotCastWitness;
-use sell_vote_circuit::prove::{ProvingContext, prove};
+use sell_vote::demo_witness::{ElectionParams, build_demo_bundle};
+use sell_vote::deploy::BallotCastWitness;
+use sell_vote::prove::{ProvingContext, prove};
 use serde::Serialize;
 
 use crate::ApiError;

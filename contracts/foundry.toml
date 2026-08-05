@@ -70,7 +70,7 @@ code_size_limit = 50000
 bytecode_hash = "none"
 cbor_metadata = false
 # test/Halo2Verifier.t.sol reads the real-proof calldata fixture generated
-# by sell-vote-circuit's `gen_verifier` binary.
+# by sell-vote's `gen_verifier` binary.
 fs_permissions = [{ access = "read", path = "./test/fixtures" }]
 
 [profile.default.optimizer_details]

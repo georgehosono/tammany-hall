@@ -1,5 +1,5 @@
 [workspace]
-members = ["common", "votesecure-js", "services", "halo2-ed25519", "sell-vote-circuit"]
+members = ["common", "votesecure-js", "services", "halo2-ed25519", "sell-vote"]
 resolver = "2"
 
 [workspace.package]
@@ -52,7 +52,7 @@ halo2-ed25519 = { path = "halo2-ed25519" }
 num-bigint = "0.4"
 num-traits = "0.2"
 snark-verifier-sdk = "0.2.6"
-sell-vote-circuit = { path = "./sell-vote-circuit" }
+sell-vote = { path = "./sell-vote" }
 clap = { version = "4", features = ["derive"] }
 num_cpus = "1"
 rayon = "1"

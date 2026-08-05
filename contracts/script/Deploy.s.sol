@@ -13,7 +13,7 @@ contract DeployBallotPayout is Script {
     /// unique-nullifier claim.
     uint256 constant PAYOUT_AMOUNT = 0.01 ether;
 
-    /// Must match `sell_vote_circuit::demo_witness::demo_election_params()`'s
+    /// Must match `sell_vote::demo_witness::demo_election_params()`'s
     /// actual values exactly (real, circuit-enforced constants baked into
     /// `Halo2Verifier`'s bytecode by `bin/gen_verifier`) -- printed by that
     /// binary each run for exactly this purpose. These are demo values, not

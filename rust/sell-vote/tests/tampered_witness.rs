@@ -9,8 +9,8 @@ use halo2_ed25519::halo2_base::{
     halo2_proofs::{halo2curves::ff::PrimeField, plonk::keygen_pk, plonk::keygen_vk},
     utils::fs::gen_srs,
 };
-use sell_vote_circuit::deploy::{build_keygen_circuit, build_prover_circuit, BallotCastWitness};
-use sell_vote_circuit::demo_witness::{build_demo_bundle, demo_election_params};
+use sell_vote::deploy::{build_keygen_circuit, build_prover_circuit, BallotCastWitness};
+use sell_vote::demo_witness::{build_demo_bundle, demo_election_params};
 use snark_verifier_sdk::{evm::gen_evm_proof_shplonk, CircuitExt};
 
 const K: u32 = 20;

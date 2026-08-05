@@ -3564,7 +3564,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "sell-vote-circuit"
+name = "sell-vote"
 version = "0.1.0"
 dependencies = [
  "clap",
@@ -3719,7 +3719,7 @@ dependencies = [
  "hex",
  "num_cpus",
  "rayon",
- "sell-vote-circuit",
+ "sell-vote",
  "serde",
  "serde_json",
  "sha3 0.10.9",

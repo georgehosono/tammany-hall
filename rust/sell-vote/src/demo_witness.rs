@@ -19,7 +19,7 @@ pub fn hex_hash(tag: u8) -> String {
 }
 
 /// Fixed, non-secret demo election parameters: the DBB's signing key and the
-/// message/election-key group elements that `sell_vote_circuit::deploy`
+/// message/election-key group elements that `sell_vote::deploy`
 /// bakes as circuit *constants* (not witnesses). Fixed rather than randomly
 /// generated per run specifically so `bin/gen_verifier` and
 /// `bin/gen_calldata` -- separate processes, no shared state -- agree on the

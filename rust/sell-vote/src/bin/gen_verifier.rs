@@ -1,7 +1,7 @@
 //! Generates the verifier's Solidity source (`snark-verifier`'s EVM loader,
 //! source only -- no `solc` call) and nothing else. Only needs the fixed
-//! demo [`ElectionParams`][sell_vote_circuit::demo_witness::ElectionParams]
-//! -- the values `sell_vote_circuit::deploy::populate_circuit` bakes as
+//! demo [`ElectionParams`][sell_vote::demo_witness::ElectionParams]
+//! -- the values `sell_vote::deploy::populate_circuit` bakes as
 //! circuit *constants* -- not a witness: a verifying key depends only on
 //! the circuit's structure and those baked constants, never on the
 //! (per-proof, private) signature/blob/randomizer data. `bin/prove_cli`
@@ -20,8 +20,8 @@ use halo2_ed25519::halo2_base::halo2_proofs::{
     plonk::{keygen_pk, keygen_vk},
     poly::{commitment::Params, kzg::commitment::ParamsKZG},
 };
-use sell_vote_circuit::demo_witness::{demo_election_params, keygen_only_witness};
-use sell_vote_circuit::deploy::build_keygen_circuit;
+use sell_vote::demo_witness::{demo_election_params, keygen_only_witness};
+use sell_vote::deploy::build_keygen_circuit;
 use snark_verifier_sdk::SHPLONK;
 use snark_verifier_sdk::evm::gen_evm_verifier_sol_code;
 use votesecure::elections::string_to_election_hash;
@@ -92,7 +92,7 @@ fn main() {
     let pk = keygen_pk(&params, vk, &keygen_circuit).unwrap();
 
     println!("Generating verifier Solidity source...");
-    let sol_code = gen_evm_verifier_sol_code::<sell_vote_circuit::deploy::BallotCastCircuit, SHPLONK>(
+    let sol_code = gen_evm_verifier_sol_code::<sell_vote::deploy::BallotCastCircuit, SHPLONK>(
         &params,
         pk.get_vk(),
         vec![1],

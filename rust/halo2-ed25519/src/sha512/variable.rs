@@ -27,7 +27,7 @@ use super::{compress, iv, Block, Sha512Chips};
 /// that `eddsa::verify_eddsa_over_message` can hash `R || A || M` (a 64-byte
 /// prefix plus an application message `M` up to 1088 bytes) without needing
 /// a second, larger instantiation. Bumped from the original 1024-byte `M`
-/// budget for `sell-vote-circuit`'s ballot-cast blob (1044 bytes, per
+/// budget for `sell-vote`'s ballot-cast blob (1044 bytes, per
 /// Stage 0's empirical measurement against real `votesecure` types) plus
 /// some headroom, rather than adding a third gadget instantiation.
 pub const MAX_MESSAGE_LEN: usize = 1152;

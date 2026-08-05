@@ -17,7 +17,7 @@ use halo2_ed25519::{
     spread::{extract::ExtractChip, SpreadChip},
 };
 
-use sell_vote_circuit::demo_witness::{build_demo_bundle, demo_election_params, DemoBundle};
+use sell_vote::demo_witness::{build_demo_bundle, demo_election_params, DemoBundle};
 
 const K: u32 = 20;
 const LOOKUP_BITS: usize = 19;
@@ -61,10 +61,10 @@ fn run_test(bundle: &DemoBundle, tamper_blob_byte: Option<usize>, expect_valid: 
         blob[i] ^= 0x01;
     }
 
-    let mut poseidon = sell_vote_circuit::verify::new_poseidon_hasher();
+    let mut poseidon = sell_vote::verify::new_poseidon_hasher();
     poseidon.initialize_consts(ctx, gate);
 
-    let (valid, _nullifier) = sell_vote_circuit::verify::verify_ballot_cast(
+    let (valid, _nullifier) = sell_vote::verify::verify_ballot_cast(
         &eddsa,
         &ristretto,
         &sha512_chips,

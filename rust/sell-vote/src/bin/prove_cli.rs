@@ -2,7 +2,7 @@
 //! needed -- demonstrates that server-side proving (the demo's actual
 //! setup, see `services`' `/prove` route) is a deployment choice, not a
 //! hard requirement: this binary calls the exact same
-//! `sell_vote_circuit::prove::{setup, prove}` the server does, just
+//! `sell_vote::prove::{setup, prove}` the server does, just
 //! once-and-exit instead of long-lived. Replaces the old `bin/gen_calldata`
 //! (same underlying real proof, now via the shared library instead of
 //! duplicating its own keygen/proving code).
@@ -14,9 +14,9 @@ use std::path::PathBuf;
 
 use clap::Parser;
 
-use sell_vote_circuit::demo_witness::{build_demo_bundle, demo_election_params};
-use sell_vote_circuit::deploy::BallotCastWitness;
-use sell_vote_circuit::prove::{prove, setup};
+use sell_vote::demo_witness::{build_demo_bundle, demo_election_params};
+use sell_vote::deploy::BallotCastWitness;
+use sell_vote::prove::{prove, setup};
 
 #[derive(Parser)]
 #[command(about = "Prove the demo ballot-cast bundle locally and print/write the resulting BallotPayout.claimPayout calldata.")]
