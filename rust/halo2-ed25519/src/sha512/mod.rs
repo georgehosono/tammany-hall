@@ -181,14 +181,45 @@ pub fn compress<F: BigPrimeField>(
 
     let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h] = *state;
 
+    // `ch`/`maj`'s spread of a state word only depends on the word's value,
+    // not which slot (e/f/g or a/b/c) it's currently in -- and the
+    // compression loop's shift register moves each new value through
+    // multiple slots over the following rounds (new_e is `e`, then `f`, then
+    // `g`; new_a is `a`, then `b`, then `c`). Caching these and shifting them
+    // in lockstep with the state means only the one genuinely new value each
+    // round (new_a/new_e) needs a fresh spread, instead of re-spreading all
+    // six of e/f/g/a/b/c every round.
+    let mut spread_a = chunks::uniform_spread(chips.spread, gate, ctx, a);
+    let mut spread_b = chunks::uniform_spread(chips.spread, gate, ctx, b);
+    let mut spread_c = chunks::uniform_spread(chips.spread, gate, ctx, c);
+    let mut spread_e = chunks::uniform_spread(chips.spread, gate, ctx, e);
+    let mut spread_f = chunks::uniform_spread(chips.spread, gate, ctx, f);
+    let mut spread_g = chunks::uniform_spread(chips.spread, gate, ctx, g);
+
     for t in 0..80 {
         let big_s1 = chunks::big_sigma1(chips.spread, chips.extract, gate, ctx, e);
-        let ch_val = chunks::ch(chips.spread, chips.extract, gate, ctx, e, f, g);
+        let ch_val = chunks::ch_from_spreads(
+            chips.spread,
+            chips.extract,
+            gate,
+            ctx,
+            &spread_e,
+            &spread_f,
+            &spread_g,
+        );
         let k_t = ctx.load_constant(F::from(K[t]));
         let t1 = add_mod64(gate, ctx, &[h, big_s1, ch_val, k_t, w[t]]);
 
         let big_s0 = chunks::big_sigma0(chips.spread, chips.extract, gate, ctx, a);
-        let maj_val = chunks::maj(chips.spread, chips.extract, gate, ctx, a, b, c);
+        let maj_val = chunks::maj_from_spreads(
+            chips.spread,
+            chips.extract,
+            gate,
+            ctx,
+            &spread_a,
+            &spread_b,
+            &spread_c,
+        );
         let t2 = add_mod64(gate, ctx, &[big_s0, maj_val]);
 
         let new_a = add_mod64(gate, ctx, &[t1, t2]);
@@ -202,6 +233,15 @@ pub fn compress<F: BigPrimeField>(
         c = b;
         b = a;
         a = new_a;
+
+        // Shift the cache in lockstep: new g/f are old f/e, already spread;
+        // only the brand-new e needs a fresh one. Same for a/b/c.
+        spread_g = spread_f;
+        spread_f = spread_e;
+        spread_e = chunks::uniform_spread(chips.spread, gate, ctx, e);
+        spread_c = spread_b;
+        spread_b = spread_a;
+        spread_a = chunks::uniform_spread(chips.spread, gate, ctx, a);
     }
 
     let new_state = [a, b, c, d, e, f, g, h];

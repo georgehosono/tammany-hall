@@ -291,6 +291,56 @@ pub fn small_sigma1<F: BigPrimeField>(
     combine_and_extract(extract_chip, gate, ctx, &terms).0
 }
 
+/// The rotation-independent (`ch`/`maj`-style) piece widths for a 64-bit
+/// word, given the spread table's chunk width -- shared by [`uniform_spread`]
+/// and the `_from_spreads` variants below so callers computing spreads once
+/// and callers computing them fresh agree on the same cut points.
+fn uniform_widths(max_bits: usize) -> Vec<usize> {
+    piece_widths(&derive_cuts(&[], max_bits))
+}
+
+/// Spreads `value` using `ch`/`maj`'s uniform (rotation-independent) cuts.
+///
+/// Exists separately from [`ch`]/[`maj`] so [`super::super::sha512::compress`]
+/// can cache and reuse a state word's spread across rounds: SHA-512's
+/// compression loop is a shift register (`e,f,g` and `a,b,c` each round come
+/// from the previous round's `d..h`/`d..a`), and since `ch`/`maj` always use
+/// this same rotation-independent cut set regardless of which slot a value
+/// occupies, a value spread while it was `e` doesn't need re-spreading once
+/// it slides into `f` the next round -- only the one genuinely new value
+/// introduced per round (`new_a`/`new_e`) does.
+pub fn uniform_spread<F: BigPrimeField>(
+    spread_chip: &SpreadChip<F>,
+    gate: &impl GateInstructions<F>,
+    ctx: &mut Context<F>,
+    value: AssignedValue<F>,
+) -> Vec<AssignedValue<F>> {
+    let widths = uniform_widths(spread_chip.max_bits());
+    let (_, spreads) = spread_pieces(spread_chip, gate, ctx, value, &widths);
+    spreads
+}
+
+/// `Maj(a, b, c) = (a & b) ^ (a & c) ^ (b & c)` from each input's
+/// pre-computed [`uniform_spread`] -- see that function's docs for why this
+/// split exists.
+pub fn maj_from_spreads<F: BigPrimeField>(
+    spread_chip: &SpreadChip<F>,
+    extract_chip: &ExtractChip<F>,
+    gate: &impl GateInstructions<F>,
+    ctx: &mut Context<F>,
+    spreads_a: &[AssignedValue<F>],
+    spreads_b: &[AssignedValue<F>],
+    spreads_c: &[AssignedValue<F>],
+) -> AssignedValue<F> {
+    let widths = uniform_widths(spread_chip.max_bits());
+    let terms = vec![
+        identity_terms(&widths, spreads_a),
+        identity_terms(&widths, spreads_b),
+        identity_terms(&widths, spreads_c),
+    ];
+    combine_and_extract(extract_chip, gate, ctx, &terms).1
+}
+
 /// `Maj(a, b, c) = (a & b) ^ (a & c) ^ (b & c)`. Unrotated inputs, so uses
 /// the coarsest cut set (max-width pieces, no rotation constraint) rather
 /// than a Sigma-specific one.
@@ -303,17 +353,59 @@ pub fn maj<F: BigPrimeField>(
     b: AssignedValue<F>,
     c: AssignedValue<F>,
 ) -> AssignedValue<F> {
-    let cuts = derive_cuts(&[], spread_chip.max_bits());
-    let widths = piece_widths(&cuts);
-    let (_, spreads_a) = spread_pieces(spread_chip, gate, ctx, a, &widths);
-    let (_, spreads_b) = spread_pieces(spread_chip, gate, ctx, b, &widths);
-    let (_, spreads_c) = spread_pieces(spread_chip, gate, ctx, c, &widths);
-    let terms = vec![
-        identity_terms(&widths, &spreads_a),
-        identity_terms(&widths, &spreads_b),
-        identity_terms(&widths, &spreads_c),
-    ];
-    combine_and_extract(extract_chip, gate, ctx, &terms).1
+    let spreads_a = uniform_spread(spread_chip, gate, ctx, a);
+    let spreads_b = uniform_spread(spread_chip, gate, ctx, b);
+    let spreads_c = uniform_spread(spread_chip, gate, ctx, c);
+    maj_from_spreads(spread_chip, extract_chip, gate, ctx, &spreads_a, &spreads_b, &spreads_c)
+}
+
+/// `Ch(e, f, g) = (e & f) ^ (~e & g)` from each input's pre-computed
+/// [`uniform_spread`] -- see that function's docs for why this split exists.
+#[allow(non_snake_case)]
+pub fn ch_from_spreads<F: BigPrimeField>(
+    spread_chip: &SpreadChip<F>,
+    extract_chip: &ExtractChip<F>,
+    gate: &impl GateInstructions<F>,
+    ctx: &mut Context<F>,
+    spreads_e: &[AssignedValue<F>],
+    spreads_f: &[AssignedValue<F>],
+    spreads_g: &[AssignedValue<F>],
+) -> AssignedValue<F> {
+    let widths = uniform_widths(spread_chip.max_bits());
+
+    // spread(~e) per piece = spread(2^w - 1) - spread(e) -- a linear
+    // identity, no fresh lookup needed.
+    let not_spreads_e: Vec<_> = widths
+        .iter()
+        .zip(spreads_e)
+        .map(|(&w, &se)| {
+            let full_mask_spread = F::from(super::table::spread_bits((1u64 << w) - 1));
+            gate.sub(ctx, Constant(full_mask_spread), se)
+        })
+        .collect();
+
+    let and_ef =
+        combine_and_extract(extract_chip, gate, ctx, &[identity_terms(&widths, spreads_e), identity_terms(&widths, spreads_f)]).1;
+    let and_note_g = combine_and_extract(
+        extract_chip,
+        gate,
+        ctx,
+        &[identity_terms(&widths, &not_spreads_e), identity_terms(&widths, spreads_g)],
+    )
+    .1;
+
+    // `and_ef`/`and_note_g` are fresh values derived this round (not slid
+    // through the shift register), so these two spreads are never cacheable
+    // -- only the e/f/g (and a/b/c) inputs above are.
+    let (_, spreads_and_ef) = spread_pieces(spread_chip, gate, ctx, and_ef, &widths);
+    let (_, spreads_and_note_g) = spread_pieces(spread_chip, gate, ctx, and_note_g, &widths);
+    combine_and_extract(
+        extract_chip,
+        gate,
+        ctx,
+        &[identity_terms(&widths, &spreads_and_ef), identity_terms(&widths, &spreads_and_note_g)],
+    )
+    .0
 }
 
 /// `Ch(e, f, g) = (e & f) ^ (~e & g)`.
@@ -327,42 +419,10 @@ pub fn ch<F: BigPrimeField>(
     f: AssignedValue<F>,
     g: AssignedValue<F>,
 ) -> AssignedValue<F> {
-    let cuts = derive_cuts(&[], spread_chip.max_bits());
-    let widths = piece_widths(&cuts);
-    let (_, spreads_e) = spread_pieces(spread_chip, gate, ctx, e, &widths);
-    let (_, spreads_f) = spread_pieces(spread_chip, gate, ctx, f, &widths);
-    let (_, spreads_g) = spread_pieces(spread_chip, gate, ctx, g, &widths);
-
-    // spread(~e) per piece = spread(2^w - 1) - spread(e) -- a linear
-    // identity, no fresh lookup needed.
-    let not_spreads_e: Vec<_> = widths
-        .iter()
-        .zip(&spreads_e)
-        .map(|(&w, &se)| {
-            let full_mask_spread = F::from(super::table::spread_bits((1u64 << w) - 1));
-            gate.sub(ctx, Constant(full_mask_spread), se)
-        })
-        .collect();
-
-    let and_ef =
-        combine_and_extract(extract_chip, gate, ctx, &[identity_terms(&widths, &spreads_e), identity_terms(&widths, &spreads_f)]).1;
-    let and_note_g = combine_and_extract(
-        extract_chip,
-        gate,
-        ctx,
-        &[identity_terms(&widths, &not_spreads_e), identity_terms(&widths, &spreads_g)],
-    )
-    .1;
-
-    let (_, spreads_and_ef) = spread_pieces(spread_chip, gate, ctx, and_ef, &widths);
-    let (_, spreads_and_note_g) = spread_pieces(spread_chip, gate, ctx, and_note_g, &widths);
-    combine_and_extract(
-        extract_chip,
-        gate,
-        ctx,
-        &[identity_terms(&widths, &spreads_and_ef), identity_terms(&widths, &spreads_and_note_g)],
-    )
-    .0
+    let spreads_e = uniform_spread(spread_chip, gate, ctx, e);
+    let spreads_f = uniform_spread(spread_chip, gate, ctx, f);
+    let spreads_g = uniform_spread(spread_chip, gate, ctx, g);
+    ch_from_spreads(spread_chip, extract_chip, gate, ctx, &spreads_e, &spreads_f, &spreads_g)
 }
 
 #[cfg(test)]
