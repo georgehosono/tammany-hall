@@ -21,10 +21,10 @@ use halo2_ed25519::halo2_base::halo2_proofs::{
     poly::{commitment::Params, kzg::commitment::ParamsKZG},
 };
 use sell_vote_circuit::cast_blob::{BLOB_LEN, V_B_OFFSET};
-use sell_vote_circuit::deploy::{build_keygen_circuit, BallotCastWitness};
-use sell_vote_circuit::demo_witness::{demo_election_params, ElectionParams};
-use snark_verifier_sdk::evm::gen_evm_verifier_sol_code;
+use sell_vote_circuit::demo_witness::{ElectionParams, demo_election_params};
+use sell_vote_circuit::deploy::{BallotCastWitness, build_keygen_circuit};
 use snark_verifier_sdk::SHPLONK;
+use snark_verifier_sdk::evm::gen_evm_verifier_sol_code;
 
 const K: u32 = 20;
 const LOOKUP_BITS: usize = 19;
@@ -39,7 +39,9 @@ const LOOKUP_BITS: usize = 19;
 /// derived from `CARGO_MANIFEST_DIR` sidesteps that regardless of cwd,
 /// with no `unsafe` env mutation needed.
 fn read_params(manifest_dir: &Path, k: u32) -> ParamsKZG<Bn256> {
-    let path = manifest_dir.join("params").join(format!("kzg_bn254_{k}.srs"));
+    let path = manifest_dir
+        .join("params")
+        .join(format!("kzg_bn254_{k}.srs"));
     let file = File::open(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     ParamsKZG::<Bn256>::read(&mut BufReader::new(file)).unwrap()
 }
@@ -84,8 +86,14 @@ fn main() {
 
     let election = demo_election_params();
     println!("ElectionParams (for contracts/script/Deploy.s.sol's BallotPayout constructor args):");
-    println!("  dbbVerifyingKey = 0x{}", hex::encode(election.dbb_verifying_key_bytes()));
-    println!("  acceptedMessage = 0x{}", hex::encode(election.message_bytes()));
+    println!(
+        "  dbbVerifyingKey = 0x{}",
+        hex::encode(election.dbb_verifying_key_bytes())
+    );
+    println!(
+        "  acceptedMessage = 0x{}",
+        hex::encode(election.message_bytes())
+    );
     let witness = keygen_only_witness(&election);
 
     let (keygen_circuit, _config_params) = build_keygen_circuit(K, LOOKUP_BITS, &witness);
@@ -100,6 +108,14 @@ fn main() {
         pk.get_vk(),
         vec![1],
     );
+    // snark-verifier hardcodes an exact `pragma solidity 0.8.19;` (see
+    // snark-verifier-0.2.6/src/loader/evm/code.rs) -- an exact pin, not a
+    // range, which forge/solc enforce as a hard error against any other
+    // compiler version. Loosened to a caret range here so `foundry.toml`'s
+    // `solc =` stays the actual source of truth for which 0.8.x version
+    // this project builds with, rather than every regeneration silently
+    // re-pinning to 0.8.19 specifically.
+    let sol_code = sol_code.replacen("pragma solidity 0.8.19;", "pragma solidity ^0.8.19;", 1);
     std::fs::create_dir_all(sol_path.parent().unwrap()).unwrap();
     std::fs::write(&sol_path, sol_code).unwrap();
     println!("Wrote {}", sol_path.display());

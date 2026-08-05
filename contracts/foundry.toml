@@ -2,35 +2,62 @@
 src = "src"
 out = "out"
 libs = ["lib"]
-# Must match the `pragma solidity 0.8.19;` snark-verifier bakes into the
-# generated verifier (snark-verifier-0.2.6/src/loader/evm/code.rs).
-solc = "0.8.19"
-# Optimizer on, Yul optimizer off. This is the settled config -- see
-# conversation history for the full set of things tried and measured:
-#   optimizer=false                              -> 30,494 B, correct, no OOM
-#   optimizer=true, full Yul                     -> not actually an OOM
-#                                                    problem (confirmed via
-#                                                    a cgroup-capped run with
-#                                                    real swap backing it:
-#                                                    peaks ~20GB and then
-#                                                    hits a hard, deterministic
+# Loosened to `pragma solidity ^0.8.19;` in every .sol file (including the
+# generated Halo2Verifier.sol -- gen_verifier.rs rewrites snark-verifier's
+# hardcoded exact pin after generation) so this can pin to a specific 0.8.x
+# release independent of what snark-verifier hardcodes.
+solc = "0.8.36"
+# Optimizer on, Yul optimizer off. Full history, everything measured (not
+# guessed), across both solc 0.8.19 and 0.8.36:
+#   optimizer=false                              -> 30,494 B (0.8.19) /
+#                                                    ~29,862 B (0.8.36),
+#                                                    correct, no OOM
+#   optimizer=true, full Yul                     -> NOT a memory problem --
+#                                                    confirmed via cgroup-capped
+#                                                    runs with real swap behind
+#                                                    them on both versions: hits
+#                                                    a hard, deterministic
 #                                                    "Stack too deep" compile
-#                                                    error -- an EVM stack-depth
-#                                                    limit, not a memory limit)
-#   via_ir=true, optimizer=false                 -> same "Stack too deep"
+#                                                    error either way (0.8.19:
+#                                                    peak ~20GB/341s; 0.8.36:
+#                                                    peak ~22.6GB/582s -- 0.8.36
+#                                                    used slightly less peak
+#                                                    memory but took longer,
+#                                                    and still failed the same
+#                                                    way). This is the legacy
+#                                                    codegen backend's inherent
+#                                                    inability to fit this many
+#                                                    simultaneously-live locals
+#                                                    into the EVM's 16 usable
+#                                                    stack slots -- not
+#                                                    something memory/speed
+#                                                    improvements to the
+#                                                    optimizer (which the
+#                                                    0.8.19->0.8.36 changelog
+#                                                    does include) can fix.
+#   via_ir=true, optimizer=false                 -> same "Stack too deep",
+#                                                    both versions
 #   via_ir=true, optimizer=true                  -> "succeeds" but silently
 #                                                    strips the entire
-#                                                    assembly body -- deployed
-#                                                    bytecode decodes to an
-#                                                    unconditional revert(),
-#                                                    i.e. a broken contract
-#                                                    that looks like a size win
-#   optimizer=true, optimizer_details.yul=false  -> 29,950 B, correct, no OOM
-# via-ir is not viable for this contract shape on solc 0.8.19: it either
-# hits the same stack-depth error or silently produces dead code. Settled
-# on the last option -- strictly smaller than fully off, zero OOM risk,
-# and the only "optimized" path that's actually been verified correct via
-# forge test's real-proof calldata.
+#                                                    assembly body -- on
+#                                                    0.8.19 the deployed
+#                                                    bytecode decoded to a
+#                                                    67-byte unconditional
+#                                                    revert(); on 0.8.36 it's
+#                                                    even more aggressively
+#                                                    stripped, down to 3 bytes
+#                                                    (`0x5f80fd` = PUSH0 DUP1
+#                                                    REVERT). Not fixed
+#                                                    between versions --
+#                                                    worse, if anything.
+#   optimizer=true, optimizer_details.yul=false  -> 29,950 B (0.8.19) /
+#                                                    slightly smaller on
+#                                                    0.8.36, correct, no OOM
+# via-ir is not viable for this contract shape on any solc version tried:
+# it either hits the same stack-depth error or silently produces dead code.
+# Settled on the last option -- strictly smaller than fully off, zero OOM
+# risk, and the only "optimized" path verified correct via forge test's
+# real-proof calldata.
 optimizer = true
 optimizer_runs = 1
 # 40000 (Halo2Verifier's own margin) turned out not to be enough once
