@@ -83,6 +83,9 @@ fn main() {
     let sol_path = contracts_dir.join("src/Halo2Verifier.sol");
 
     let election = demo_election_params();
+    println!("ElectionParams (for contracts/script/Deploy.s.sol's BallotPayout constructor args):");
+    println!("  dbbVerifyingKey = 0x{}", hex::encode(election.dbb_verifying_key_bytes()));
+    println!("  acceptedMessage = 0x{}", hex::encode(election.message_bytes()));
     let witness = keygen_only_witness(&election);
 
     let (keygen_circuit, _config_params) = build_keygen_circuit(K, LOOKUP_BITS, &witness);

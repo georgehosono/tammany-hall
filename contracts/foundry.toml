@@ -33,7 +33,13 @@ solc = "0.8.19"
 # forge test's real-proof calldata.
 optimizer = true
 optimizer_runs = 1
-code_size_limit = 40000
+# 40000 (Halo2Verifier's own margin) turned out not to be enough once
+# BallotPayout (31,255 B runtime per `forge build --sizes`, larger than
+# Halo2Verifier's 29,899 B since it adds the nullifier registry/payout
+# logic) is deployed inside a test -- empirically, forge's actual CREATE-time
+# size check during test execution needs more headroom than the static
+# `--sizes` report's runtime-byte figure suggests. 50000 confirmed to work.
+code_size_limit = 50000
 bytecode_hash = "none"
 cbor_metadata = false
 # test/Halo2Verifier.t.sol reads the real-proof calldata fixture generated
