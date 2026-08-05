@@ -2,7 +2,7 @@
 //! real ElGamal encryption end to end, standing in for "one real ballot
 //! cast from the live system" -- this demo has no live bulletin board to
 //! pull an actual one from. Shared by the test suite (`MockProver` runs)
-//! and `bin/gen_calldata` (which needs a real witness to produce a real
+//! and `crate::prove` (which needs a real witness to produce a real
 //! proof).
 
 use vs_cryptography::traits::groups::{CryptographicGroup, GroupScalar};
@@ -27,6 +27,7 @@ pub fn hex_hash(tag: u8) -> String {
 /// these into the verifier contract, and a proof `gen_calldata` produces
 /// only verifies against that contract if it signed/encrypted against these
 /// exact same values.
+#[derive(Clone)]
 pub struct ElectionParams {
     pub dbb_signing_key: ed25519_dalek::SigningKey,
     pub message: <CryptographyContext as Context>::Element,
@@ -132,6 +133,40 @@ pub fn build_demo_bundle(election: &ElectionParams) -> DemoBundle {
         message_bytes: election.message_bytes(),
         election_pubkey_bytes: election.election_pubkey_bytes(),
         w_bytes: w.ser().try_into().unwrap(),
+    }
+}
+
+/// A `BallotCastWitness` whose baked-*constant* fields (verifying key,
+/// message, election key) are the real, shared `ElectionParams` -- these
+/// determine the verifying key and so must match whatever produced a
+/// proof exactly -- and whose truly-*witnessed* fields (signature, blob,
+/// randomizer) are inert filler: keygen only runs the circuit's
+/// witness-generation code to learn its shape, it never checks constraint
+/// satisfaction (that only happens at proving time), so these values are
+/// irrelevant to the resulting verifying key. They still have to be bytes
+/// the circuit's Rust-level decoding won't panic on, though (e.g. a
+/// signature's `r` component must decode as a valid curve point) --
+/// reusing already-valid points from `election` sidesteps needing to
+/// construct new ones just for this.
+pub fn keygen_only_witness(election: &ElectionParams) -> crate::deploy::BallotCastWitness {
+    let mut dbb_signature_bytes = [0u8; 64];
+    dbb_signature_bytes[..32].copy_from_slice(&election.dbb_verifying_key_bytes());
+    dbb_signature_bytes[32] = 1; // s = 1, a trivially valid scalar
+
+    let mut blob = [0u8; crate::cast_blob::BLOB_LEN];
+    blob[crate::cast_blob::V_B_OFFSET..crate::cast_blob::V_B_OFFSET + 32]
+        .copy_from_slice(&election.election_pubkey_bytes());
+
+    let mut w_bytes = [0u8; 32];
+    w_bytes[0] = 1;
+
+    crate::deploy::BallotCastWitness {
+        dbb_verifying_key_bytes: election.dbb_verifying_key_bytes(),
+        dbb_signature_bytes,
+        message_bytes: election.message_bytes(),
+        election_pubkey_bytes: election.election_pubkey_bytes(),
+        blob,
+        w_bytes,
     }
 }
 

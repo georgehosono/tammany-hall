@@ -7,4 +7,5 @@
 pub mod cast_blob;
 pub mod demo_witness;
 pub mod deploy;
+pub mod prove;
 pub mod verify;

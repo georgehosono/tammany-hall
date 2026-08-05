@@ -13,3 +13,5 @@ vs-cryptography = { workspace = true }
 ed25519-dalek = { workspace = true }
 uuid = { workspace = true }
 hex = { workspace = true }
+# For src/bin/prove_cli.rs.
+clap = { workspace = true }

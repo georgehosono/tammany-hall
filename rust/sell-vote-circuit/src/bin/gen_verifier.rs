@@ -4,10 +4,10 @@
 //! -- the values `sell_vote_circuit::deploy::populate_circuit` bakes as
 //! circuit *constants* -- not a witness: a verifying key depends only on
 //! the circuit's structure and those baked constants, never on the
-//! (per-proof, private) signature/blob/randomizer data. `bin/gen_calldata`
-//! is the separate binary that needs a real witness to produce a real
-//! proof; see that file for why it must use these exact same
-//! `ElectionParams`.
+//! (per-proof, private) signature/blob/randomizer data. `bin/prove_cli`
+//! and `services`' `/prove` route (both via `crate::prove`) are what need
+//! a real witness to produce a real proof; see `demo_witness.rs` for why
+//! they must use these exact same `ElectionParams`.
 //!
 //! Run with: cargo run --release --bin gen_verifier
 
@@ -20,11 +20,19 @@ use halo2_ed25519::halo2_base::halo2_proofs::{
     plonk::{keygen_pk, keygen_vk},
     poly::{commitment::Params, kzg::commitment::ParamsKZG},
 };
-use sell_vote_circuit::cast_blob::{BLOB_LEN, V_B_OFFSET};
-use sell_vote_circuit::demo_witness::{ElectionParams, demo_election_params};
-use sell_vote_circuit::deploy::{BallotCastWitness, build_keygen_circuit};
+use sell_vote_circuit::demo_witness::{demo_election_params, keygen_only_witness};
+use sell_vote_circuit::deploy::build_keygen_circuit;
 use snark_verifier_sdk::SHPLONK;
 use snark_verifier_sdk::evm::gen_evm_verifier_sol_code;
+use votesecure::elections::string_to_election_hash;
+
+/// `services/src/main.rs`'s `MANIFEST` constant -- the string its
+/// `election_hash` is derived from. Duplicated here (rather than a shared
+/// constant) purely to print the same value for
+/// `contracts/script/Deploy.s.sol`'s `ELECTION_HASH`; the hash itself is a
+/// pure function of this literal, so keeping the two in sync just means
+/// keeping this comment in sync with `services`', not any runtime coupling.
+const ELECTION_MANIFEST: &str = "general-2026";
 
 const K: u32 = 20;
 const LOOKUP_BITS: usize = 19;
@@ -46,39 +54,6 @@ fn read_params(manifest_dir: &Path, k: u32) -> ParamsKZG<Bn256> {
     ParamsKZG::<Bn256>::read(&mut BufReader::new(file)).unwrap()
 }
 
-/// A `BallotCastWitness` whose baked-*constant* fields (verifying key,
-/// message, election key) are the real, shared `ElectionParams` -- these
-/// determine the verifying key and so must match `bin/gen_calldata` exactly
-/// -- and whose truly-*witnessed* fields (signature, blob, randomizer) are
-/// inert filler: keygen only runs the circuit's witness-generation code to
-/// learn its shape, it never checks constraint satisfaction (that only
-/// happens at proving time, which this binary never does), so these values
-/// are irrelevant to the resulting verifying key. They still have to be
-/// bytes the circuit's Rust-level decoding won't panic on, though (e.g. a
-/// signature's `r` component must decode as a valid curve point) -- reusing
-/// already-valid points from `election` sidesteps needing to construct new
-/// ones just for this.
-fn keygen_only_witness(election: &ElectionParams) -> BallotCastWitness {
-    let mut dbb_signature_bytes = [0u8; 64];
-    dbb_signature_bytes[..32].copy_from_slice(&election.dbb_verifying_key_bytes());
-    dbb_signature_bytes[32] = 1; // s = 1, a trivially valid scalar
-
-    let mut blob = [0u8; BLOB_LEN];
-    blob[V_B_OFFSET..V_B_OFFSET + 32].copy_from_slice(&election.election_pubkey_bytes());
-
-    let mut w_bytes = [0u8; 32];
-    w_bytes[0] = 1;
-
-    BallotCastWitness {
-        dbb_verifying_key_bytes: election.dbb_verifying_key_bytes(),
-        dbb_signature_bytes,
-        message_bytes: election.message_bytes(),
-        election_pubkey_bytes: election.election_pubkey_bytes(),
-        blob,
-        w_bytes,
-    }
-}
-
 fn main() {
     let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     let contracts_dir = manifest_dir.join("../../contracts");
@@ -94,6 +69,20 @@ fn main() {
         "  acceptedMessage = 0x{}",
         hex::encode(election.message_bytes())
     );
+    // `ElectionHash` is 64 bytes (`CryptographyContext`'s `Hasher` is
+    // SHA3-512), not 32 -- doesn't fit `BallotPayout`'s `bytes32
+    // electionHash` directly. Printed here as two `bytes32` halves so
+    // `Deploy.s.sol` can compute `keccak256(abi.encodePacked(hi, lo))` as
+    // an informational fingerprint of the real value instead (see that
+    // file's comment on `ELECTION_HASH`).
+    let real_election_hash = string_to_election_hash(ELECTION_MANIFEST);
+    let (hash_hi, hash_lo) = real_election_hash.split_at(32);
+    println!(
+        "  electionHash: real value = 0x{} (string_to_election_hash({ELECTION_MANIFEST:?}), 64 bytes)",
+        hex::encode(real_election_hash)
+    );
+    println!("    ELECTION_HASH_HI = 0x{}", hex::encode(hash_hi));
+    println!("    ELECTION_HASH_LO = 0x{}", hex::encode(hash_lo));
     let witness = keygen_only_witness(&election);
 
     let (keygen_circuit, _config_params) = build_keygen_circuit(K, LOOKUP_BITS, &witness);

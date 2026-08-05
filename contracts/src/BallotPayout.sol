@@ -67,8 +67,10 @@ contract BallotPayout is Halo2Verifier {
     receive() external payable {}
 
     /// @param nullifier The circuit's public instance for this proof.
-    /// @param proof Everything `bin/gen_calldata` writes *after* the
-    /// leading 32-byte nullifier word (split its output at byte 32).
+    /// @param proof Everything `sell-vote-circuit`'s proving library
+    /// (`bin/prove_cli`, or `services`' `/prove` route) produces *after*
+    /// the leading 32-byte nullifier word (split its calldata output at
+    /// byte 32).
     function claimPayout(uint256 nullifier, bytes calldata proof) external {
         if (seenNullifiers[nullifier]) revert AlreadyClaimed(nullifier);
         if (address(this).balance < payoutAmount) revert InsufficientBalance();

@@ -56,6 +56,16 @@ export function SiteNav() {
 					>
 						Bulletins
 					</NavLink>
+					<NavLink
+						to="/ballot-payout"
+						className={({ isActive }) =>
+							isActive
+								? "text-blue-600 font-medium"
+								: "text-slate-500 hover:text-blue-600 transition-colors"
+						}
+					>
+						Ballot Payout
+					</NavLink>
 				</div>
 			</div>
 		</nav>

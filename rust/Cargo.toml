@@ -52,6 +52,10 @@ halo2-ed25519 = { path = "halo2-ed25519" }
 num-bigint = "0.4"
 num-traits = "0.2"
 snark-verifier-sdk = "0.2.6"
+sell-vote-circuit = { path = "./sell-vote-circuit" }
+clap = { version = "4", features = ["derive"] }
+num_cpus = "1"
+rayon = "1"
 
 
 # Profile settings for Anchor

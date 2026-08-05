@@ -21,9 +21,17 @@ contract DeployBallotPayout is Script {
     bytes32 constant DBB_VERIFYING_KEY = 0x2152f8d19b791d24453242e15f2eab6cb7cffa7b6a5ed30097960e069881db12;
     bytes32 constant ACCEPTED_MESSAGE = 0x6a493210f7499cd17fecb510ae0cea23a110e8d5b901f8acadd3095c73a3b919;
 
-    /// Informational only -- not checked by the circuit or `BallotPayout`
-    /// (see that contract's docs). Any fixed demo label works here.
-    bytes32 constant ELECTION_HASH = keccak256("verify-test-election");
+    /// `services`' real `election_hash` (`string_to_election_hash("general-2026")`)
+    /// is 64 bytes (SHA3-512), which doesn't fit `bytes32` directly -- these
+    /// are its two 32-byte halves, printed by `bin/gen_verifier` for exactly
+    /// this purpose. `ELECTION_HASH` below is `keccak256` of their
+    /// concatenation: a deterministic fingerprint of the real value, not
+    /// the value itself. Informational only either way -- not checked by
+    /// the circuit or `BallotPayout` (see that contract's docs), so this
+    /// compression loses nothing that was ever enforced.
+    bytes32 constant ELECTION_HASH_HI = 0x100d5a1546a59366b480fbe8a5afb977f53398992cf3f385dda7c50dacfbf48e;
+    bytes32 constant ELECTION_HASH_LO = 0xa15e0e7fe78c41b2a83d0017198f9cca4c807c21c02ece30ec3eceafbfe2457e;
+    bytes32 constant ELECTION_HASH = keccak256(abi.encodePacked(ELECTION_HASH_HI, ELECTION_HASH_LO));
 
     function run() external returns (address deployed) {
         vm.startBroadcast();
