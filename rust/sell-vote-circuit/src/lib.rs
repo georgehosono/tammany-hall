@@ -5,4 +5,6 @@
 //! the plan this crate implements for full context.
 
 pub mod cast_blob;
+pub mod demo_witness;
+pub mod deploy;
 pub mod verify;

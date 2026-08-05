@@ -16,100 +16,15 @@ use halo2_ed25519::{
     sha512::Sha512Chips,
     spread::{extract::ExtractChip, SpreadChip},
 };
-use vs_cryptography::traits::groups::{CryptographicGroup, GroupScalar};
-use votesecure::bulletins::BallotCastBulletinData;
-use votesecure::cryptography::{
-    generate_signature_keypair, sign_data, BallotCryptogram, Context, CryptographyContext,
-    ElectionKeyPair, VSerializable,
-};
-use votesecure::elections::string_to_election_hash;
-use votesecure::messages::{CastReqMsg, CastReqMsgData, SignedBallotMsg, SignedBallotMsgData};
+
+use sell_vote_circuit::demo_witness::{build_demo_bundle, demo_election_params, DemoBundle};
 
 const K: u32 = 20;
 const LOOKUP_BITS: usize = 19;
 const LIMB_BITS: usize = 88;
 const NUM_LIMBS: usize = 3;
 
-fn hex_hash(tag: u8) -> String {
-    hex::encode([tag; 32])
-}
-
-/// Builds a real, correctly-signed `BallotCastBulletinData` and its DBB
-/// signature, plus the public message/key and secret randomizer the
-/// ciphertext relation needs.
-struct TestBundle {
-    blob: [u8; sell_vote_circuit::cast_blob::BLOB_LEN],
-    dbb_signature: ed25519_dalek::Signature,
-    dbb_verifying_key: ed25519_dalek::VerifyingKey,
-    message_bytes: [u8; 32],
-    election_pubkey_bytes: [u8; 32],
-    w_bytes: [u8; 32],
-}
-
-fn build_test_bundle() -> TestBundle {
-    let election_hash = string_to_election_hash("verify-test-election");
-    let pseudonym = format!("session_{}", uuid::Uuid::new_v4());
-
-    let keypair: ElectionKeyPair = ElectionKeyPair::generate(b"verify-test-election-context").unwrap();
-    let message = [<CryptographyContext as Context>::G::generator()];
-    let w = <<CryptographyContext as Context>::Scalar as GroupScalar>::random(
-        &mut <CryptographyContext as Context>::get_rng(),
-    );
-    let ciphertext = keypair
-        .pkey
-        .encrypt_with_r(&message, &[w], b"verify-test-encryption-context")
-        .unwrap();
-    let ballot_cryptogram = BallotCryptogram { ballot_style: 1, ciphertext };
-
-    let (voter_sk, voter_vk) = generate_signature_keypair();
-    let signed_ballot_data = SignedBallotMsgData {
-        election_hash,
-        voter_pseudonym: pseudonym.clone(),
-        voter_verifying_key: voter_vk,
-        ballot_style: 1,
-        ballot_cryptogram,
-    };
-    let ballot = SignedBallotMsg {
-        signature: sign_data(&signed_ballot_data.ser(), &voter_sk),
-        data: signed_ballot_data,
-    };
-
-    let cast_intent_data = CastReqMsgData {
-        election_hash,
-        voter_pseudonym: pseudonym,
-        voter_verifying_key: voter_vk,
-        ballot_tracker: hex_hash(0x11),
-    };
-    let cast_intent = CastReqMsg {
-        signature: sign_data(&cast_intent_data.ser(), &voter_sk),
-        data: cast_intent_data,
-    };
-
-    let cast_data = BallotCastBulletinData {
-        election_hash,
-        timestamp: 1_700_000_000u64,
-        ballot,
-        cast_intent,
-        previous_bb_msg_hash: hex_hash(0x22),
-    };
-    let blob_vec = cast_data.ser();
-    assert_eq!(blob_vec.len(), sell_vote_circuit::cast_blob::BLOB_LEN);
-    let blob: [u8; sell_vote_circuit::cast_blob::BLOB_LEN] = blob_vec.try_into().unwrap();
-
-    let (dbb_sk, dbb_vk) = generate_signature_keypair();
-    let dbb_signature = sign_data(&blob, &dbb_sk);
-
-    TestBundle {
-        blob,
-        dbb_signature,
-        dbb_verifying_key: dbb_vk,
-        message_bytes: message[0].ser().try_into().unwrap(),
-        election_pubkey_bytes: keypair.pkey.pk_b.ser().try_into().unwrap(),
-        w_bytes: w.ser().try_into().unwrap(),
-    }
-}
-
-fn run_test(bundle: &TestBundle, tamper_blob_byte: Option<usize>, expect_valid: bool) {
+fn run_test(bundle: &DemoBundle, tamper_blob_byte: Option<usize>, expect_valid: bool) {
     let mut builder = Sha512CircuitBuilder::<bn256::Fr>::from_stage(CircuitBuilderStage::Mock);
     builder.base.set_k(K as usize);
     builder.base.set_lookup_bits(LOOKUP_BITS);
@@ -170,13 +85,13 @@ fn run_test(bundle: &TestBundle, tamper_blob_byte: Option<usize>, expect_valid: 
 
 #[test]
 fn test_valid_ballot_cast_verifies() {
-    let bundle = build_test_bundle();
+    let bundle = build_demo_bundle(&demo_election_params());
     run_test(&bundle, None, true);
 }
 
 #[test]
 fn test_tampered_blob_rejected() {
-    let bundle = build_test_bundle();
+    let bundle = build_demo_bundle(&demo_election_params());
     // Flip a byte inside the signed data (well before the ciphertext, in
     // the fixed election_hash prefix) -- signature no longer matches.
     run_test(&bundle, Some(4), false);
