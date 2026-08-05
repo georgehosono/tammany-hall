@@ -4,12 +4,12 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-halo2-ed25519 = { path = "../halo2-ed25519" }
+halo2-ed25519 = { workspace = true }
+snark-verifier-sdk = { workspace = true, features = ["revm", "loader_evm"] }
 votesecure = { workspace = true }
 vs-cryptography = { workspace = true }
-
-[dev-dependencies]
-curve25519-dalek = { workspace = true }
+# Needed by src/demo_witness.rs, in turn needed by src/bin/gen_verifier.rs --
+# a `[[bin]]` target doesn't get [dev-dependencies], unlike tests/examples.
 ed25519-dalek = { workspace = true }
 uuid = { workspace = true }
 hex = { workspace = true }
