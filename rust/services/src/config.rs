@@ -30,6 +30,16 @@ struct ConfigFile {
     /// `pk_a` isn't stored: it's re-derived deterministically from
     /// `election_id` via a random oracle (`pk_context`/`KeyPair::augment`),
     /// same as everywhere else in this protocol that builds one.
+    ///
+    /// **Must be `3`** (matching `sell_vote::demo_witness::demo_election_params()`'s
+    /// `election_pubkey = g_exp(Scalar::from(3u32))`) until per-election
+    /// constant regeneration exists for the base election key the way it
+    /// already does for candidate selection (`election_params.rs`) -- both
+    /// the arkworks and Noir circuits hardcode `message`/`election_pubkey`
+    /// from that same fixed demo value, so a real ballot cast against a
+    /// different `sk_b` here silently fails to prove (a real bug once,
+    /// caught by a live browser proving attempt: `Cannot satisfy constraint`
+    /// with no compile-time signal anything was wrong).
     election_secret_scalar_hex: String,
 }
 

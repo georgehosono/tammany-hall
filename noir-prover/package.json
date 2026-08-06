@@ -1,0 +1,20 @@
+{
+	"name": "noir-prover",
+	"private": true,
+	"type": "module",
+	"description": "Noir/UltraHonk proving backend for the ballot-cast relation -- an additional proving system alongside sell-vote's arkworks/Groth16 path, not a replacement. Standalone (own package.json, own node_modules), not part of the root pnpm workspace, mirroring how sell-vote/src/bin/prover_server.rs is a separate process from the main app.",
+	"scripts": {
+		"prove-cli": "tsx src/bin/prove_cli.ts",
+		"gen-verifier": "tsx src/bin/gen_verifier.ts"
+	},
+	"dependencies": {
+		"@aztec/bb.js": "^5.1.0",
+		"@noir-lang/noir_js": "^1.0.0-beta.26",
+		"smol-toml": "^1.7.1"
+	},
+	"devDependencies": {
+		"@types/node": "^22.10.2",
+		"tsx": "^4.19.2",
+		"typescript": "^5.7.2"
+	}
+}

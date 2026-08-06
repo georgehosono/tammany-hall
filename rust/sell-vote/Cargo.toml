@@ -45,3 +45,6 @@ serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true, features = ["env-filter"] }
+# For src/bin/noir_witness_dump.rs: splitting field elements into the
+# 3x120-bit limbs noir-bignum expects.
+num-bigint = "0.4"

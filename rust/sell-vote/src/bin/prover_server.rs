@@ -18,6 +18,14 @@
 //!   relation against them via `crate::arkworks_prove`, and returns
 //!   `{ nullifier, a, b, c }` -- ready to pass directly as `claimPayout`'s
 //!   four arguments.
+//! - `GET /noir-blob/{cast_tracker}`: fetches and decodes the same real cast
+//!   ballot, but returns only its *public* fields (blob bytes, DBB signature)
+//!   in the Noir circuit's exact input shape -- no randomizer involved. This
+//!   backs the Noir/UltraHonk proving path, which runs entirely in the
+//!   browser: the randomizer (the one real secret in this relation) is
+//!   supplied and used locally by the browser, and this route exists only
+//!   because decoding VoteSecure's binary bulletin format has no JS/TS
+//!   implementation, not because the proof itself needs a server.
 //!
 //! Deliberately its own process rather than a route on `services` -- proving
 //! is CPU-bound circuit work with nothing to do with VoteSecure's own
@@ -37,7 +45,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use axum::{
-    extract::{Query, State},
+    extract::{Path, Query, State},
     http::StatusCode,
     response::{IntoResponse, Response},
     routing::{get, post},
@@ -48,7 +56,8 @@ use sell_vote::arkworks_prove::{
     ProvingContext,
 };
 use sell_vote::election_params::{election_params_for_candidate, fetch_election, CandidateParamsError, FetchElectionError};
-use sell_vote::real_witness::{fetch_real_ballot_witness, RealWitnessError};
+use sell_vote::noir_bridge::{public_fields, NoirPublicFields};
+use sell_vote::real_witness::{fetch_real_ballot_witness, fetch_real_bulletin, RealWitnessError};
 use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
 use tower_http::cors::CorsLayer;
@@ -316,6 +325,18 @@ async fn prove_handler(
     Ok(Json(output))
 }
 
+/// The real cast ballot's public fields, in the Noir circuit's exact input
+/// shape -- everything the browser needs to prove locally except `w` (the
+/// randomizer), which it already has from the pasted `r_s` and derives
+/// itself (plain big-integer limb-splitting, no cryptography, no network).
+async fn noir_blob_handler(
+    State(state): State<ProverState>,
+    Path(cast_tracker): Path<String>,
+) -> Result<Json<NoirPublicFields>, ApiError> {
+    let bulletin = fetch_real_bulletin(&state.0.services_url, &cast_tracker).await?;
+    Ok(Json(public_fields(&bulletin)))
+}
+
 #[tokio::main]
 async fn main() {
     tracing_subscriber::registry()
@@ -334,6 +355,7 @@ async fn main() {
         .route("/setup", post(setup_handler))
         .route("/candidate-for-message", get(candidate_for_message_handler))
         .route("/prove", post(prove_handler))
+        .route("/noir-blob/{cast_tracker}", get(noir_blob_handler))
         .with_state(state)
         .layer(CorsLayer::permissive());
 

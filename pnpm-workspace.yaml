@@ -1,6 +1,7 @@
 allowBuilds:
   bufferutil: true
   esbuild: true
+  msgpackr-extract: true
   msw: true
   utf-8-validate: true
   wasm-pack: true
@@ -14,6 +15,7 @@ minimumReleaseAgeExclude:
 
 onlyBuiltDependencies:
   - esbuild
+  - msgpackr-extract
   - wasm-pack
 
 overrides:

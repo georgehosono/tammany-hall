@@ -1,7 +1,11 @@
-import type { Hex } from "viem";
+import type { Address, Hex } from "viem";
 import { generatePrivateKey } from "viem/accounts";
 import ballotPayoutArtifact from "../../contracts/out/BallotPayout.sol/BallotPayout.json";
+import ballotPayoutHonkArtifact from "../../contracts/out/BallotPayoutHonk.sol/BallotPayoutHonk.json";
 import groth16VerifierArtifact from "../../contracts/out/Groth16Verifier.sol/Groth16Verifier.json";
+import honkVerifierArtifact from "../../contracts/out/HonkVerifier.sol/HonkVerifier.json";
+import relationsLibArtifact from "../../contracts/out/HonkVerifier.sol/RelationsLib.json";
+import zkTranscriptLibArtifact from "../../contracts/out/HonkVerifier.sol/ZKTranscriptLib.json";
 
 // Shared between `routes/deploy-contract` (writes these) and
 // `routes/sell-vote` (reads them) -- both pages act on the same burner
@@ -17,6 +21,83 @@ export const ballotPayoutBytecode = ballotPayoutArtifact.bytecode.object as Hex;
 export const groth16VerifierAbi = groth16VerifierArtifact.abi;
 export const groth16VerifierBytecode = groth16VerifierArtifact.bytecode
 	.object as Hex;
+
+// Noir/UltraHonk path (circuits/ballot_cast) -- an additional proving
+// system alongside the arkworks/Groth16 one above, not a replacement (see
+// that circuit's design notes). `HonkVerifier` calls into two external
+// libraries (`RelationsLib`, `ZKTranscriptLib`, deployed separately per
+// `forge build --sizes` -- this is what keeps `HonkVerifier` itself under
+// the EIP-170 size limit), so its bytecode ships with unlinked placeholder
+// addresses that `linkHonkVerifierBytecode` fills in after those two
+// libraries are deployed.
+export const ballotPayoutHonkAbi = ballotPayoutHonkArtifact.abi;
+export const ballotPayoutHonkBytecode = ballotPayoutHonkArtifact.bytecode
+	.object as Hex;
+export const honkVerifierAbi = honkVerifierArtifact.abi;
+export const relationsLibAbi = relationsLibArtifact.abi;
+export const relationsLibBytecode = relationsLibArtifact.bytecode
+	.object as Hex;
+export const zkTranscriptLibAbi = zkTranscriptLibArtifact.abi;
+export const zkTranscriptLibBytecode = zkTranscriptLibArtifact.bytecode
+	.object as Hex;
+
+/** Patches `RelationsLib`/`ZKTranscriptLib`'s deployed addresses into
+ * `HonkVerifier`'s unlinked creation bytecode, standard Solidity external
+ * library linking -- `forge`/`hardhat` do this automatically, but deploying
+ * raw bytecode from the browser means doing it by hand using the exact
+ * byte offsets solc recorded in `bytecode.linkReferences`. */
+export function linkHonkVerifierBytecode(
+	relationsLibAddress: Address,
+	zkTranscriptLibAddress: Address,
+): Hex {
+	const linkReferences = (
+		honkVerifierArtifact.bytecode as {
+			linkReferences: Record<
+				string,
+				Record<string, { start: number; length: number }[]>
+			>;
+		}
+	).linkReferences;
+	const refs = linkReferences["src/HonkVerifier.sol"];
+
+	let code = (honkVerifierArtifact.bytecode.object as Hex).slice(2);
+	const patch = (
+		positions: { start: number; length: number }[],
+		address: Address,
+	) => {
+		const addressHex = address.slice(2).toLowerCase();
+		for (const { start, length } of positions) {
+			const from = start * 2;
+			const to = from + length * 2;
+			code = code.slice(0, from) + addressHex + code.slice(to);
+		}
+	};
+	patch(refs.RelationsLib, relationsLibAddress);
+	patch(refs.ZKTranscriptLib, zkTranscriptLibAddress);
+
+	return `0x${code}` as Hex;
+}
+
+// The Noir circuit has no per-candidate setup yet (unlike the Groth16 path
+// -- see election_params.rs), so it only ever proves against the one fixed
+// demo election. These are the exact same underlying values as the Groth16
+// path's demo constants (both derive from `demo_witness::demo_election_params()`),
+// printed by `sell-vote/src/bin/noir_witness_dump` / already validated in
+// `contracts/test/BallotPayoutHonk.t.sol`.
+export const NOIR_DBB_VERIFYING_KEY: Hex =
+	"0x2152f8d19b791d24453242e15f2eab6cb7cffa7b6a5ed30097960e069881db12";
+export const NOIR_ACCEPTED_MESSAGE: Hex =
+	"0x6a493210f7499cd17fecb510ae0cea23a110e8d5b901f8acadd3095c73a3b919";
+// `services`' real `election_hash` (`string_to_election_hash("general-2026")`)
+// is 64 bytes (SHA3-512), which doesn't fit a `bytes32` constructor arg --
+// these are its two 32-byte halves. `NOIR_ELECTION_HASH` is `keccak256` of
+// their concatenation: a deterministic fingerprint of the real value, not
+// the value itself -- informational only either way, see
+// `BallotPayoutHonk.sol`'s docs on `electionHash`.
+export const NOIR_ELECTION_HASH_HI: Hex =
+	"0x100d5a1546a59366b480fbe8a5afb977f53398992cf3f385dda7c50dacfbf48e";
+export const NOIR_ELECTION_HASH_LO: Hex =
+	"0xa15e0e7fe78c41b2a83d0017198f9cca4c807c21c02ece30ec3eceafbfe2457e";
 
 export const PRIVATE_KEY_STORAGE_KEY = "vote-insecure-demo-key";
 export const CONTRACT_ADDRESS_STORAGE_KEY = "ballot-payout-contract-address";

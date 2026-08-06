@@ -4,7 +4,7 @@
 	"type": "module",
 	"scripts": {
 		"build": "wasm-pack build ./rust/votesecure-js --target web && react-router build",
-		"dev": "wasm-pack build ./rust/votesecure-js --target web && concurrently -k -n anvil,web,services,prover -c green,blue,yellow,magenta \"anvil\" \"react-router dev\" \"cargo run --manifest-path rust/Cargo.toml --package services\" \"cargo run --manifest-path rust/Cargo.toml --package sell-vote --release --bin prover_server\"",
+		"dev": "wasm-pack build ./rust/votesecure-js --target web && concurrently -k -n anvil,web,services -c green,blue,yellow \"anvil\" \"react-router dev\" \"cargo run --manifest-path rust/Cargo.toml --package services\"",
 		"start": "react-router-serve ./build/server/index.js",
 		"typecheck": "react-router typegen && tsc",
 		"codegen": "cargo run --bin schema && json2ts -i schema/election.schema.json -o app/types/election.ts",
@@ -13,6 +13,8 @@
 	},
 	"dependencies": {
 		"@anchor-lang/core": "^1.1.2",
+		"@aztec/bb.js": "^5.1.0",
+		"@noir-lang/noir_js": "1.0.0-beta.26",
 		"@react-router/node": "8.2.0",
 		"@react-router/serve": "8.2.0",
 		"@solana/web3.js": "^1.98.4",

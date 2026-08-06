@@ -114,3 +114,52 @@ async fn errors_on_unknown_tracker() {
     let result = fetch_real_ballot_witness(&services_url, "nonexistent", "AAAA", &election).await;
     assert!(result.is_err(), "an unknown tracker must be a real error, not silently fabricated data");
 }
+
+/// The Noir/browser-proving path's public-fields fetch (`fetch_real_bulletin`
+/// + `noir_bridge::public_fields`) must see exactly the same blob and
+/// signature as the arkworks path's `fetch_real_ballot_witness` -- neither
+/// needs the randomizer to get there, confirming the split in
+/// `real_witness.rs` didn't change what's fetched/decoded, only what's
+/// exposed.
+#[tokio::test]
+async fn noir_public_fields_match_the_real_bulletin() {
+    use ed25519_arkworks::edwards;
+    use sell_vote::noir_bridge::{fq_limbs, public_fields, scalar_hex};
+    use sell_vote::real_witness::fetch_real_bulletin;
+
+    let election = demo_election_params();
+    let bundle = build_demo_bundle(&election);
+
+    let data: BallotCastBulletinData = VDeserializable::deser(&bundle.blob).unwrap();
+    let bc = BallotCastBulletin { data, signature: hex::encode(bundle.dbb_signature.to_bytes()) };
+    let bc_b64 = B64.encode(bc.ser());
+
+    let tracker = "test-tracker-noir".to_string();
+    let route = format!("/ballotbox/bulletin/{tracker}");
+    let app = Router::new().route(
+        &route,
+        get(move || {
+            let bc_b64 = bc_b64.clone();
+            async move { Json(serde_json::json!({ "BallotCast": bc_b64 })) }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+    let services_url = format!("http://{addr}");
+    let bulletin = fetch_real_bulletin(&services_url, &tracker).await.expect("should fetch and decode");
+    assert_eq!(bulletin.blob, bundle.blob);
+    assert_eq!(bulletin.dbb_signature_bytes, bundle.dbb_signature.to_bytes());
+
+    let fields = public_fields(&bulletin);
+    assert_eq!(fields.blob, bundle.blob.to_vec());
+
+    let sig_bytes = bundle.dbb_signature.to_bytes();
+    let r_bytes: [u8; 32] = sig_bytes[..32].try_into().unwrap();
+    let s_bytes: [u8; 32] = sig_bytes[32..].try_into().unwrap();
+    let expected_sig_point = edwards::native_decode(r_bytes);
+    assert_eq!(fields.sig_point_x, fq_limbs(expected_sig_point.0));
+    assert_eq!(fields.sig_point_y, fq_limbs(expected_sig_point.1));
+    assert_eq!(fields.sig_scalar, scalar_hex(&s_bytes));
+}

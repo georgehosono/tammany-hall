@@ -2357,6 +2357,7 @@ dependencies = [
  "ed25519-arkworks",
  "ed25519-dalek",
  "hex",
+ "num-bigint 0.4.8",
  "rand 0.8.7",
  "reqwest",
  "serde",
