@@ -48,7 +48,15 @@ type ViewState = {
 	electionHash: Hex;
 };
 
-type Proof = { nullifier: bigint; proof: Hex };
+// Matches `sell_vote::arkworks_prove::ProveOutput` and
+// `BallotPayout.claimPayout`'s four arguments directly -- a structured
+// proof, not an opaque blob (see the migration plan on why).
+type Proof = {
+	nullifier: bigint;
+	a: readonly [bigint, bigint];
+	b: readonly [readonly [bigint, bigint], readonly [bigint, bigint]];
+	c: readonly [bigint, bigint];
+};
 
 export default function SellVotePage() {
 	const [contractAddress, setContractAddress] = useState<Hex | null>(null);
@@ -161,7 +169,9 @@ export default function SellVotePage() {
 
 	const runProve = async () => {
 		setProving(true);
-		setStatusMessage("Proving server-side (real halo2 proof, ~65-70s)…");
+		setStatusMessage(
+			"Proving server-side (real arkworks/Groth16 proof, ~1 min)…",
+		);
 		setProof(null);
 		try {
 			const res = await fetch(`${PROVER_URL}/prove`, { method: "POST" });
@@ -169,8 +179,21 @@ export default function SellVotePage() {
 				const body = await res.json().catch(() => ({}));
 				throw new Error(body.error ?? `HTTP ${res.status}`);
 			}
-			const body: { nullifier: Hex; proof: Hex } = await res.json();
-			setProof({ nullifier: BigInt(body.nullifier), proof: body.proof });
+			const body: {
+				nullifier: Hex;
+				a: [Hex, Hex];
+				b: [[Hex, Hex], [Hex, Hex]];
+				c: [Hex, Hex];
+			} = await res.json();
+			setProof({
+				nullifier: BigInt(body.nullifier),
+				a: [BigInt(body.a[0]), BigInt(body.a[1])],
+				b: [
+					[BigInt(body.b[0][0]), BigInt(body.b[0][1])],
+					[BigInt(body.b[1][0]), BigInt(body.b[1][1])],
+				],
+				c: [BigInt(body.c[0]), BigInt(body.c[1])],
+			});
 			setStatusMessage("Proof generated. Ready to claim.");
 		} catch (e) {
 			setStatusMessage(`Proving failed: ${describeError(e)}`);
@@ -189,7 +212,7 @@ export default function SellVotePage() {
 				address: contractAddress,
 				abi: ballotPayoutAbi,
 				functionName: "claimPayout",
-				args: [proof.nullifier, proof.proof],
+				args: [proof.nullifier, proof.a, proof.b, proof.c],
 			});
 			const hash = await walletClient.writeContract(request);
 			await publicClient.waitForTransactionReceipt({ hash });
@@ -235,9 +258,9 @@ export default function SellVotePage() {
 						Sell Your Vote
 					</h1>
 					<p className="text-slate-600 dark:text-slate-400">
-						Prove a real ballot-cast bulletin server-side with a halo2 circuit,
-						then claim a payout from <code>BallotPayout</code> using the
-						resulting proof and nullifier.
+						Prove a real ballot-cast bulletin server-side with an
+						arkworks/Groth16 circuit, then claim a payout from{" "}
+						<code>BallotPayout</code> using the resulting proof and nullifier.
 					</p>
 				</header>
 
@@ -346,9 +369,15 @@ export default function SellVotePage() {
 								</div>
 								<div>
 									<p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
-										Proof
+										Proof (Groth16 A, B, C)
 									</p>
-									<div className={codeBlockClass}>{proof.proof}</div>
+									<div className={codeBlockClass}>
+										a = [{proof.a[0].toString()}, {proof.a[1].toString()}]
+										<br />b = [[{proof.b[0][0].toString()},{" "}
+										{proof.b[0][1].toString()}], [{proof.b[1][0].toString()},{" "}
+										{proof.b[1][1].toString()}]]
+										<br />c = [{proof.c[0].toString()}, {proof.c[1].toString()}]
+									</div>
 								</div>
 							</div>
 						)}

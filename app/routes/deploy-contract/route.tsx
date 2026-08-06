@@ -27,6 +27,8 @@ import {
 	codeBlockClass,
 	DEFAULT_RPC_URL,
 	describeError,
+	groth16VerifierAbi,
+	groth16VerifierBytecode,
 	loadContractAddress,
 	loadOrCreatePrivateKey,
 	saveContractAddress,
@@ -45,10 +47,10 @@ export function meta(_: Route.MetaArgs) {
 
 // Must match `sell_vote::demo_witness::demo_election_params()`'s actual
 // values exactly (real, circuit-enforced constants baked into
-// `Halo2Verifier`'s bytecode by `bin/gen_verifier`) -- same constants
-// `contracts/script/Deploy.s.sol` uses, printed by that binary each run
-// for exactly this purpose. These are demo values, not pulled from any
-// real election-authority key management.
+// `Groth16Verifier`'s bytecode by `bin/gen_groth16_verifier`) -- same
+// constants `contracts/script/Deploy.s.sol` uses, printed by that binary
+// each run for exactly this purpose. These are demo values, not pulled from
+// any real election-authority key management.
 const PAYOUT_AMOUNT = parseEther("0.01");
 const DBB_VERIFYING_KEY: Hex =
 	"0x2152f8d19b791d24453242e15f2eab6cb7cffa7b6a5ed30097960e069881db12";
@@ -135,12 +137,26 @@ export default function DeployContractPage() {
 	const runDeploy = async () => {
 		if (!walletClient) return;
 		setDeploying(true);
-		setStatusMessage("Deploying BallotPayout…");
 		try {
+			setStatusMessage("Deploying Groth16Verifier…");
+			const verifierHash = await walletClient.deployContract({
+				abi: groth16VerifierAbi,
+				bytecode: groth16VerifierBytecode,
+				args: [],
+			});
+			const verifierReceipt = await publicClient.waitForTransactionReceipt({
+				hash: verifierHash,
+			});
+			if (!verifierReceipt.contractAddress) {
+				throw new Error("Groth16Verifier receipt had no contractAddress");
+			}
+
+			setStatusMessage("Deploying BallotPayout…");
 			const hash = await walletClient.deployContract({
 				abi: ballotPayoutAbi,
 				bytecode: ballotPayoutBytecode,
 				args: [
+					verifierReceipt.contractAddress,
 					PAYOUT_AMOUNT,
 					DBB_VERIFYING_KEY,
 					ACCEPTED_MESSAGE,
@@ -149,7 +165,7 @@ export default function DeployContractPage() {
 			});
 			const receipt = await publicClient.waitForTransactionReceipt({ hash });
 			if (!receipt.contractAddress) {
-				throw new Error("receipt had no contractAddress");
+				throw new Error("BallotPayout receipt had no contractAddress");
 			}
 			saveContractAddress(receipt.contractAddress);
 			setDeployedAddress(receipt.contractAddress);
@@ -188,8 +204,9 @@ export default function DeployContractPage() {
 						Deploy Contract
 					</h1>
 					<p className="text-slate-600 dark:text-slate-400">
-						Deploy a fresh <code>BallotPayout</code> contract to a local anvil
-						node, baked with this demo's fixed election parameters.
+						Deploys a fresh <code>Groth16Verifier</code> (baked with this demo's
+						real verifying key) and a <code>BallotPayout</code> contract
+						referencing it, to a local anvil node.
 					</p>
 				</header>
 

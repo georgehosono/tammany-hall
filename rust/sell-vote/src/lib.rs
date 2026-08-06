@@ -4,6 +4,8 @@
 //! message under a known public key with a witnessed randomizer -- see
 //! the plan this crate implements for full context.
 
+pub mod arkworks_circuit;
+pub mod arkworks_prove;
 pub mod cast_blob;
 pub mod demo_witness;
 pub mod deploy;

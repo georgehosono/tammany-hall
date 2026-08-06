@@ -8,6 +8,22 @@ halo2-ed25519 = { workspace = true }
 snark-verifier-sdk = { workspace = true, features = ["revm", "loader_evm"] }
 votesecure = { workspace = true }
 vs-cryptography = { workspace = true }
+# New arkworks/Groth16 proving path (migration in progress, see the plan) --
+# coexists with the halo2 path above until it's fully validated end to end.
+ed25519-arkworks = { path = "../ed25519-arkworks" }
+ark-groth16 = { version = "0.6.0", default-features = false, features = ["std", "r1cs"] }
+ark-snark = "0.6.0"
+ark-bn254 = "0.6.0"
+ark-ec = "0.6.0"
+ark-serialize = "0.6.0"
+ark-relations = "0.6.0"
+ark-r1cs-std = "0.6.0"
+ark-ff = "0.6.0"
+# Not `workspace = true` (rand 0.10.2): arkworks' `RngCore` bounds are
+# satisfied by the older `rand_core` line `ed25519-arkworks` already
+# validated against (rand 0.8), not the workspace's newer default.
+ark-std = "0.6.0"
+rand = "0.8"
 # Needed by src/demo_witness.rs, in turn needed by src/bin/gen_verifier.rs --
 # a `[[bin]]` target doesn't get [dev-dependencies], unlike tests/examples.
 ed25519-dalek = { workspace = true }

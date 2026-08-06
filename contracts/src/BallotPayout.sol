@@ -1,22 +1,21 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.19;
 
-import {Halo2Verifier} from "./Halo2Verifier.sol";
+import {Groth16Verifier} from "./Groth16Verifier.sol";
 
-/// @notice Wraps the generated `Halo2Verifier` with a nullifier registry and
-/// a fixed payout: anyone who submits a valid proof with a nullifier this
-/// contract hasn't seen before gets paid once, and can never claim again
-/// with the same nullifier.
+/// @notice Wraps a `Groth16Verifier` with a nullifier registry and a fixed
+/// payout: anyone who submits a valid proof with a nullifier this contract
+/// hasn't seen before gets paid once, and can never claim again with the
+/// same nullifier.
 ///
-/// @dev Inherits `Halo2Verifier` rather than modifying its machine-generated
-/// body (which `sell-vote`'s `gen_verifier` binary regenerates from
-/// scratch on every circuit change) -- the same pattern OpenVM's own
-/// production verifier wrapper (`OpenVmHalo2Verifier is Halo2Verifier`)
-/// uses. `claimPayout` reconstructs the raw calldata the inherited
-/// `fallback` expects (`[instance (32 bytes)][proof bytes]`, confirmed
-/// directly from the generated source: `mstore(0xa0, mod(calldataload(0x0), f_q))`
-/// loads the sole instance -- the nullifier -- from calldata offset 0) and
-/// reaches it via a `staticcall` to `address(this)`.
+/// @dev Holds the verifier by composition (`verifier`), not inheritance --
+/// unlike the earlier halo2-based `Halo2Verifier`, which only exposed an
+/// assembly-only fallback (forcing `claimPayout` to reconstruct raw calldata
+/// and reach it via a self-`staticcall`, with an accompanying
+/// selector-collision guard), `Groth16Verifier.verifyProof` is a real named
+/// function, so a plain external call is enough. This removes both the
+/// self-call trick and the selector-collision guard the halo2 version
+/// needed.
 ///
 /// Known, accepted limitations (see the design conversation this was built
 /// from -- this is a demo, not a security-audited production system):
@@ -29,16 +28,17 @@ import {Halo2Verifier} from "./Halo2Verifier.sol";
 /// - `electionHash` is *not* checked by the circuit at all -- it lives
 ///   inside the private, unverified blob witness. This getter is purely
 ///   informational; nothing stops a deployer from mislabeling it.
-contract BallotPayout is Halo2Verifier {
+contract BallotPayout {
     error AlreadyClaimed(uint256 nullifier);
     error InvalidProof();
     error InsufficientBalance();
     error PayoutFailed();
 
+    Groth16Verifier public immutable verifier;
     uint256 public immutable payoutAmount;
     /// The DBB (election authority) ed25519 verifying key this deployment's
     /// circuit was built to check signatures against -- a real, enforced
-    /// circuit constant, baked into `Halo2Verifier`'s bytecode at
+    /// circuit constant, baked into `Groth16Verifier`'s bytecode at
     /// generation time. Stored here again purely so it's easy to read back;
     /// this value plays no role in verification itself.
     bytes32 public immutable dbbVerifyingKey;
@@ -53,11 +53,13 @@ contract BallotPayout is Halo2Verifier {
     mapping(uint256 => bool) public seenNullifiers;
 
     constructor(
+        Groth16Verifier _verifier,
         uint256 _payoutAmount,
         bytes32 _dbbVerifyingKey,
         bytes32 _acceptedMessage,
         bytes32 _electionHash
     ) {
+        verifier = _verifier;
         payoutAmount = _payoutAmount;
         dbbVerifyingKey = _dbbVerifyingKey;
         acceptedMessage = _acceptedMessage;
@@ -67,29 +69,19 @@ contract BallotPayout is Halo2Verifier {
     receive() external payable {}
 
     /// @param nullifier The circuit's public instance for this proof.
-    /// @param proof Everything `sell-vote`'s proving library
-    /// (`bin/prove_cli`, or `services`' `/prove` route) produces *after*
-    /// the leading 32-byte nullifier word (split its calldata output at
-    /// byte 32).
-    function claimPayout(uint256 nullifier, bytes calldata proof) external {
+    /// @param a Proof.A (G1), from `sell-vote`'s proving library
+    /// (`bin/prove_cli`, or `services`' `/prove` route).
+    /// @param b Proof.B (G2), as `[[x.c1, x.c0], [y.c1, y.c0]]` (EIP-197 order).
+    /// @param c Proof.C (G1).
+    function claimPayout(
+        uint256 nullifier,
+        uint256[2] calldata a,
+        uint256[2][2] calldata b,
+        uint256[2] calldata c
+    ) external {
         if (seenNullifiers[nullifier]) revert AlreadyClaimed(nullifier);
         if (address(this).balance < payoutAmount) revert InsufficientBalance();
-
-        // Known, accepted structural limitation of "verify via the
-        // inherited fallback, reached by a self-call": the reconstructed
-        // calldata's first 4 bytes are the nullifier's own leading bytes
-        // (an essentially uniform field element, being a Poseidon hash
-        // output), so there's a vanishingly small but nonzero chance they
-        // collide with claimPayout's own selector, which would make the
-        // staticcall below dispatch back into *this* function instead of
-        // falling through to Halo2Verifier's fallback -- silently
-        // "succeeding" without having verified anything. OpenVM's own
-        // OpenVmHalo2Verifier (this design's reference) guards its own
-        // verify() the same way against exactly this; mirrored here.
-        if (bytes4(bytes32(nullifier)) == this.claimPayout.selector) revert InvalidProof();
-
-        (bool ok,) = address(this).staticcall(abi.encodePacked(nullifier, proof));
-        if (!ok) revert InvalidProof();
+        if (!verifier.verifyProof(a, b, c, [nullifier])) revert InvalidProof();
 
         // Effects before interaction.
         seenNullifiers[nullifier] = true;
