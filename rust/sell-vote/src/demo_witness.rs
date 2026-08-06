@@ -148,7 +148,7 @@ pub fn build_demo_bundle(election: &ElectionParams) -> DemoBundle {
 /// signature's `r` component must decode as a valid curve point) --
 /// reusing already-valid points from `election` sidesteps needing to
 /// construct new ones just for this.
-pub fn keygen_only_witness(election: &ElectionParams) -> crate::deploy::BallotCastWitness {
+pub fn keygen_only_witness(election: &ElectionParams) -> crate::arkworks_circuit::BallotCastWitness {
     let mut dbb_signature_bytes = [0u8; 64];
     dbb_signature_bytes[..32].copy_from_slice(&election.dbb_verifying_key_bytes());
     dbb_signature_bytes[32] = 1; // s = 1, a trivially valid scalar
@@ -160,25 +160,12 @@ pub fn keygen_only_witness(election: &ElectionParams) -> crate::deploy::BallotCa
     let mut w_bytes = [0u8; 32];
     w_bytes[0] = 1;
 
-    crate::deploy::BallotCastWitness {
+    crate::arkworks_circuit::BallotCastWitness {
         dbb_verifying_key_bytes: election.dbb_verifying_key_bytes(),
         dbb_signature_bytes,
         message_bytes: election.message_bytes(),
         election_pubkey_bytes: election.election_pubkey_bytes(),
         blob,
         w_bytes,
-    }
-}
-
-impl From<&DemoBundle> for crate::deploy::BallotCastWitness {
-    fn from(bundle: &DemoBundle) -> Self {
-        crate::deploy::BallotCastWitness {
-            dbb_verifying_key_bytes: bundle.dbb_verifying_key.to_bytes(),
-            dbb_signature_bytes: bundle.dbb_signature.to_bytes(),
-            message_bytes: bundle.message_bytes,
-            election_pubkey_bytes: bundle.election_pubkey_bytes,
-            blob: bundle.blob,
-            w_bytes: bundle.w_bytes,
-        }
     }
 }

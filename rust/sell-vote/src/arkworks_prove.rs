@@ -51,7 +51,7 @@ fn default_pk_path() -> PathBuf {
 /// proofs were actually made against -- every proof failed to verify until
 /// both were pointed at the one persisted key from a single `setup` call.)
 pub fn setup(election: &ElectionParams) -> ProvingContext {
-    let witness = BallotCastWitness::from(&keygen_only_witness(election));
+    let witness = keygen_only_witness(election);
     let circuit = BallotCastCircuit { witness };
     let mut rng = OsRng;
     let (pk, vk) = Groth16::<Bn254>::circuit_specific_setup(circuit, &mut rng).unwrap();

@@ -1,5 +1,5 @@
 [workspace]
-members = ["common", "votesecure-js", "services", "halo2-ed25519", "sell-vote", "ark-crypto-primitives-sha512", "ed25519-arkworks"]
+members = ["common", "votesecure-js", "services", "sell-vote", "ark-crypto-primitives-sha512", "ed25519-arkworks"]
 resolver = "2"
 
 [workspace.package]
@@ -45,13 +45,8 @@ rand = "0.10.2"
 rand_chacha = "0.3.1"
 itertools = "0.15.0"
 rand_core-06 = { version = "0.6.4", package = "rand_core" }
-ark-std = "0.3.0"
-halo2-base = { version = "0.5.4", default-features = false }
-halo2-ecc = { version = "0.5.4", default-features = false }
-halo2-ed25519 = { path = "halo2-ed25519" }
 num-bigint = "0.4"
 num-traits = "0.2"
-snark-verifier-sdk = "0.2.6"
 sell-vote = { path = "./sell-vote" }
 clap = { version = "4", features = ["derive"] }
 
@@ -71,9 +66,7 @@ codegen-units = 1
 # `num-bigint` than crates.io's published "0.6.0" `ark-ff`/`ark-serialize`
 # pin -- patched to the exact git revisions arkworks-rs/crypto-primitives'
 # own fork development already validated this against (same revs recorded
-# in the original fork's Cargo.lock). Doesn't affect the halo2/halo2-ecc
-# side of this workspace at all -- nothing there depends on these package
-# names.
+# in the original fork's Cargo.lock).
 [patch.crates-io]
 ark-crypto-primitives = { path = "ark-crypto-primitives-sha512" }
 ark-ff = { git = "https://github.com/arkworks-rs/algebra.git", rev = "cf60537ca39194461350db36df461a509e48adb6" }

@@ -1,9 +1,8 @@
-//! The arkworks/Groth16 replacement for `verify.rs`/`deploy.rs`'s
-//! halo2-based circuit -- see the migration plan for full context. This
-//! file coexists with the halo2 path until it's validated end to end; it
-//! does not yet replace anything.
+//! The arkworks/Groth16 ballot-cast circuit -- see the migration plan for
+//! full context and history (this replaced an earlier halo2-based
+//! `verify.rs`/`deploy.rs` pair, since removed).
 //!
-//! Ports `verify::verify_ballot_cast` exactly, using the gadgets validated
+//! Ports that circuit's exact relation, using the gadgets validated
 //! in `ed25519-arkworks`: EdDSA verification over the real signed blob,
 //! ristretto ElGamal check on `v_b` extracted from the same blob bytes at
 //! `cast_blob::V_B_OFFSET`, and a Poseidon nullifier over `w`.
@@ -19,10 +18,7 @@ use ark_r1cs_std::GR1CSVar;
 use ark_relations::gr1cs::{ConstraintSynthesizer, ConstraintSystemRef, SynthesisError};
 use ed25519_arkworks::{eddsa, edwards, elgamal, nullifier, ristretto, Ed25519Fr, EdwardsAffine, OuterFr};
 
-/// The witness this circuit needs, as plain native bytes -- mirrors
-/// `deploy::BallotCastWitness` exactly (same fields, same meaning), kept as
-/// a separate type so this crate's two proving backends don't need to
-/// depend on each other's internals.
+/// The witness this circuit needs, as plain native bytes.
 #[derive(Clone)]
 pub struct BallotCastWitness {
     pub dbb_verifying_key_bytes: [u8; 32],
@@ -31,22 +27,6 @@ pub struct BallotCastWitness {
     pub election_pubkey_bytes: [u8; 32],
     pub blob: [u8; BLOB_LEN],
     pub w_bytes: [u8; 32],
-}
-
-/// Reuses `deploy::BallotCastWitness`/`demo_witness::keygen_only_witness`'s
-/// existing "inert but decode-valid filler" values -- same field shapes,
-/// no need to duplicate that logic for this proving backend.
-impl From<&crate::deploy::BallotCastWitness> for BallotCastWitness {
-    fn from(w: &crate::deploy::BallotCastWitness) -> Self {
-        Self {
-            dbb_verifying_key_bytes: w.dbb_verifying_key_bytes,
-            dbb_signature_bytes: w.dbb_signature_bytes,
-            message_bytes: w.message_bytes,
-            election_pubkey_bytes: w.election_pubkey_bytes,
-            blob: w.blob,
-            w_bytes: w.w_bytes,
-        }
-    }
 }
 
 impl From<&crate::demo_witness::DemoBundle> for BallotCastWitness {
