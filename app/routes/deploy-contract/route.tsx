@@ -24,14 +24,21 @@ import {
 import {
 	ballotPayoutAbi,
 	ballotPayoutBytecode,
+	type Candidate,
 	codeBlockClass,
 	DEFAULT_RPC_URL,
 	describeError,
+	type ElectionSpec,
 	groth16VerifierAbi,
 	groth16VerifierBytecode,
+	hexVkToArgs,
 	loadContractAddress,
 	loadOrCreatePrivateKey,
+	PROVER_URL,
+	saveCandidateId,
 	saveContractAddress,
+	SERVICES_URL,
+	type SetupResponse,
 } from "~/lib/ballot-payout";
 import type { Route } from "./+types/route";
 
@@ -45,30 +52,7 @@ export function meta(_: Route.MetaArgs) {
 	];
 }
 
-// Must match `sell_vote::demo_witness::demo_election_params()`'s actual
-// values exactly (real, circuit-enforced constants baked into
-// `Groth16Verifier`'s bytecode by `bin/gen_groth16_verifier`) -- same
-// constants `contracts/script/Deploy.s.sol` uses, printed by that binary
-// each run for exactly this purpose. These are demo values, not pulled from
-// any real election-authority key management.
 const PAYOUT_AMOUNT = parseEther("0.01");
-const DBB_VERIFYING_KEY: Hex =
-	"0x2152f8d19b791d24453242e15f2eab6cb7cffa7b6a5ed30097960e069881db12";
-const ACCEPTED_MESSAGE: Hex =
-	"0x6a493210f7499cd17fecb510ae0cea23a110e8d5b901f8acadd3095c73a3b919";
-// `services`' real `election_hash` (`string_to_election_hash("general-2026")`)
-// is 64 bytes (SHA3-512), which doesn't fit a `bytes32` constructor arg --
-// these are its two 32-byte halves (also printed by `bin/gen_verifier`).
-// `ELECTION_HASH` is `keccak256` of their concatenation: a deterministic
-// fingerprint of the real value, not the value itself -- informational
-// only either way, see `BallotPayout.sol`'s docs on `electionHash`.
-const ELECTION_HASH_HI: Hex =
-	"0x100d5a1546a59366b480fbe8a5afb977f53398992cf3f385dda7c50dacfbf48e";
-const ELECTION_HASH_LO: Hex =
-	"0xa15e0e7fe78c41b2a83d0017198f9cca4c807c21c02ece30ec3eceafbfe2457e";
-const ELECTION_HASH = keccak256(
-	encodePacked(["bytes32", "bytes32"], [ELECTION_HASH_HI, ELECTION_HASH_LO]),
-);
 
 export default function DeployContractPage() {
 	const [account, setAccount] = useState<ReturnType<
@@ -80,9 +64,28 @@ export default function DeployContractPage() {
 	const [deployedAddress, setDeployedAddress] = useState<Hex | null>(null);
 	const [deploying, setDeploying] = useState(false);
 
+	const [candidates, setCandidates] = useState<Candidate[] | null>(null);
+	const [candidatesError, setCandidatesError] = useState<string | null>(null);
+	const [selectedCandidateId, setSelectedCandidateId] = useState<string>("");
+
 	useEffect(() => {
 		setAccount(privateKeyToAccount(loadOrCreatePrivateKey()));
 		setDeployedAddress(loadContractAddress());
+	}, []);
+
+	useEffect(() => {
+		fetch(`${SERVICES_URL}/authority/election`)
+			.then((res) => {
+				if (!res.ok) throw new Error(`HTTP ${res.status}`);
+				return res.json() as Promise<ElectionSpec>;
+			})
+			.then((election) => {
+				setCandidates(election.candidates);
+				if (election.candidates.length > 0) {
+					setSelectedCandidateId(election.candidates[0].id);
+				}
+			})
+			.catch((e) => setCandidatesError(describeError(e)));
 	}, []);
 
 	const publicClient = useMemo(
@@ -115,34 +118,44 @@ export default function DeployContractPage() {
 		setBalanceWei(wei);
 	}, [publicClient, account]);
 
+	// Auto-funds the burner signer via `anvil_setBalance` -- no button, no
+	// user action needed. This key only ever exists to pay gas and fund the
+	// contract on a local anvil node, so there's no reason to gate topping
+	// it up behind a click: a fixed 1 ETH balance (the previous manual
+	// button's amount) wasn't enough to both deploy two contracts *and*
+	// fund BallotPayout with 1 ETH out of the same balance, which is what
+	// caused "total cost exceeds balance" errors funding the contract.
 	useEffect(() => {
-		refreshBalance();
-	}, [refreshBalance]);
-
-	const fundAccount = async () => {
 		if (!account) return;
-		setStatusMessage("Funding burner account via anvil_setBalance…");
-		try {
-			await testClient.setBalance({
-				address: account.address,
-				value: parseEther("1"),
-			});
-			await refreshBalance();
-			setStatusMessage("Funded with 1 ETH.");
-		} catch (e) {
-			setStatusMessage(`Funding failed: ${describeError(e)}`);
-		}
-	};
+		testClient
+			.setBalance({ address: account.address, value: parseEther("10") })
+			.then(refreshBalance)
+			.catch((e) => setStatusMessage(`Auto-funding signer failed: ${describeError(e)}`));
+	}, [account, testClient, refreshBalance]);
 
 	const runDeploy = async () => {
-		if (!walletClient) return;
+		if (!walletClient || !selectedCandidateId) return;
 		setDeploying(true);
 		try {
+			setStatusMessage(
+				"Preparing circuit for this candidate (real Groth16 setup, ~1-2 min the first time)…",
+			);
+			const setupRes = await fetch(`${PROVER_URL}/setup`, {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ candidate_id: selectedCandidateId }),
+			});
+			if (!setupRes.ok) {
+				const body = await setupRes.json().catch(() => ({}));
+				throw new Error(body.error ?? `HTTP ${setupRes.status}`);
+			}
+			const setup: SetupResponse = await setupRes.json();
+
 			setStatusMessage("Deploying Groth16Verifier…");
 			const verifierHash = await walletClient.deployContract({
 				abi: groth16VerifierAbi,
 				bytecode: groth16VerifierBytecode,
-				args: [],
+				args: [hexVkToArgs(setup.vk)],
 			});
 			const verifierReceipt = await publicClient.waitForTransactionReceipt({
 				hash: verifierHash,
@@ -151,6 +164,14 @@ export default function DeployContractPage() {
 				throw new Error("Groth16Verifier receipt had no contractAddress");
 			}
 
+			// `election_hash_hex` is 64 bytes (SHA3-512), which doesn't fit a
+			// `bytes32` constructor arg directly -- compress it the same way
+			// the old fixed-demo-constant flow did: `keccak256` of the raw
+			// bytes. Informational only either way (see BallotPayout.sol).
+			const electionHash = keccak256(
+				encodePacked(["bytes"], [setup.election_hash_hex]),
+			);
+
 			setStatusMessage("Deploying BallotPayout…");
 			const hash = await walletClient.deployContract({
 				abi: ballotPayoutAbi,
@@ -158,9 +179,9 @@ export default function DeployContractPage() {
 				args: [
 					verifierReceipt.contractAddress,
 					PAYOUT_AMOUNT,
-					DBB_VERIFYING_KEY,
-					ACCEPTED_MESSAGE,
-					ELECTION_HASH,
+					setup.dbb_verifying_key_hex,
+					setup.message_hex,
+					electionHash,
 				],
 			});
 			const receipt = await publicClient.waitForTransactionReceipt({ hash });
@@ -168,9 +189,10 @@ export default function DeployContractPage() {
 				throw new Error("BallotPayout receipt had no contractAddress");
 			}
 			saveContractAddress(receipt.contractAddress);
+			saveCandidateId(selectedCandidateId);
 			setDeployedAddress(receipt.contractAddress);
 			setStatusMessage(
-				"Deployed. Fund it, then go to Sell Vote to claim a payout.",
+				`Deployed, paying out for ${setup.candidate_name}. Fund it, then go to Sell Vote to claim a payout.`,
 			);
 			await refreshBalance();
 		} catch (e) {
@@ -180,19 +202,19 @@ export default function DeployContractPage() {
 		}
 	};
 
-	const fundContract = async () => {
+	const addFundsToContract = async () => {
 		if (!walletClient || !deployedAddress) return;
-		setStatusMessage("Funding contract with 1 ETH…");
+		setStatusMessage("Adding 1 ETH to the contract…");
 		try {
 			const hash = await walletClient.sendTransaction({
 				to: deployedAddress,
 				value: parseEther("1"),
 			});
 			await publicClient.waitForTransactionReceipt({ hash });
-			setStatusMessage("Contract funded with 1 ETH.");
+			setStatusMessage("Added 1 ETH to the contract.");
 			await refreshBalance();
 		} catch (e) {
-			setStatusMessage(`Funding contract failed: ${describeError(e)}`);
+			setStatusMessage(`Adding funds to the contract failed: ${describeError(e)}`);
 		}
 	};
 
@@ -204,9 +226,9 @@ export default function DeployContractPage() {
 						Deploy Contract
 					</h1>
 					<p className="text-slate-600 dark:text-slate-400">
-						Deploys a fresh <code>Groth16Verifier</code> (baked with this demo's
-						real verifying key) and a <code>BallotPayout</code> contract
-						referencing it, to a local anvil node.
+						Deploys a fresh <code>Groth16Verifier</code> (set up for the
+						candidate you choose below) and a <code>BallotPayout</code>{" "}
+						contract referencing it, to a local anvil node.
 					</p>
 				</header>
 
@@ -215,21 +237,63 @@ export default function DeployContractPage() {
 						<CardTitle>Local Signer</CardTitle>
 						<CardDescription>
 							A private key generated and stored in this browser - not a real
-							wallet. Fund it against a local anvil node before deploying (gas
-							only).
+							wallet. Automatically funded via <code>anvil_setBalance</code> on
+							a local anvil node, no action needed.
 						</CardDescription>
 					</CardHeader>
 					<CardContent className="space-y-3">
 						{account && <div className={codeBlockClass}>{account.address}</div>}
-						<div className="flex items-center gap-3">
-							<Button variant="outline" onClick={fundAccount}>
-								Fund 1 ETH (anvil_setBalance)
-							</Button>
-							<span className="text-sm text-slate-500 dark:text-slate-400">
-								Balance:{" "}
-								{balanceWei === null ? "…" : `${formatEther(balanceWei)} ETH`}
-							</span>
-						</div>
+						<span className="text-sm text-slate-500 dark:text-slate-400">
+							Balance:{" "}
+							{balanceWei === null ? "…" : `${formatEther(balanceWei)} ETH`}
+						</span>
+					</CardContent>
+				</Card>
+
+				<Card>
+					<CardHeader>
+						<CardTitle>Preferred Candidate</CardTitle>
+						<CardDescription>
+							Fetched from the real election spec (
+							<code>{SERVICES_URL}/authority/election</code>). The deployed
+							contract pays out only for whichever candidate you pick here --
+							choosing one triggers a real, candidate-specific Groth16 setup
+							server-side.
+						</CardDescription>
+					</CardHeader>
+					<CardContent className="space-y-3">
+						{candidatesError && (
+							<p className="text-sm text-red-600 dark:text-red-400">
+								Failed to load candidates: {candidatesError}
+							</p>
+						)}
+						{!candidates && !candidatesError && (
+							<p className="text-sm text-slate-500 dark:text-slate-400">
+								Loading candidates…
+							</p>
+						)}
+						{candidates && (
+							<select
+								value={selectedCandidateId}
+								onChange={(e) => setSelectedCandidateId(e.target.value)}
+								className="w-full p-3 bg-slate-100 dark:bg-slate-800 rounded-lg text-sm border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
+							>
+								{candidates.map((c) => (
+									<option key={c.id} value={c.id}>
+										{c.name}
+									</option>
+								))}
+							</select>
+						)}
+						{candidates &&
+							candidates.find((c) => c.id === selectedCandidateId) && (
+								<p className="text-sm text-slate-500 dark:text-slate-400">
+									{
+										candidates.find((c) => c.id === selectedCandidateId)
+											?.description
+									}
+								</p>
+							)}
 					</CardContent>
 				</Card>
 
@@ -237,13 +301,16 @@ export default function DeployContractPage() {
 					<CardHeader>
 						<CardTitle>Deploy</CardTitle>
 						<CardDescription>
-							Deploys with <code>payoutAmount = 0.01 ETH</code> and this demo's
-							fixed DBB/election constants. Deploying again overwrites the
-							address the Sell Vote page uses.
+							Deploys with <code>payoutAmount = 0.01 ETH</code>. Deploying
+							again overwrites the address the Sell Vote page uses.
 						</CardDescription>
 					</CardHeader>
 					<CardContent className="space-y-3">
-						<Button onClick={runDeploy} disabled={deploying} className="w-full">
+						<Button
+							onClick={runDeploy}
+							disabled={deploying || !selectedCandidateId}
+							className="w-full"
+						>
 							{deploying && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
 							Deploy BallotPayout
 						</Button>
@@ -257,10 +324,10 @@ export default function DeployContractPage() {
 								</div>
 								<Button
 									variant="outline"
-									onClick={fundContract}
+									onClick={addFundsToContract}
 									className="w-full"
 								>
-									Fund contract with 1 ETH
+									Add 1 ETH to contract
 								</Button>
 							</div>
 						)}

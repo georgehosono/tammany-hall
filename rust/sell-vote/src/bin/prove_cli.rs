@@ -32,13 +32,13 @@ fn main() {
     let election = demo_election_params();
 
     println!("Loading the persisted proving key (run bin/gen_groth16_verifier first if this fails)...");
-    let ctx = load(&election);
+    let ctx = load("demo");
 
     let bundle = build_demo_bundle(&election);
     let witness = BallotCastWitness::from(&bundle);
 
     println!("Generating a real proof (~1 minute)...");
-    let output = prove_to_output(&ctx, &witness);
+    let output = prove_to_output(&ctx, &witness).expect("demo bundle should always satisfy the relation");
     println!("nullifier = {}", output.nullifier);
 
     let json = serde_json::to_string_pretty(&output).unwrap();

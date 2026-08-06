@@ -53,6 +53,7 @@ export default function ElectionPage() {
 	const [voterPseudonym, setVoterPseudonym] = useState<string | null>(null);
 	const [ballotTracker, setBallotTracker] = useState<string | null>(null);
 	const [ballotRandomizer, setBallotRandomizer] = useState<string | null>(null);
+	const [castTracker, setCastTracker] = useState<string | null>(null);
 	const [ballotAction, setBallotAction] = useState<
 		"pending" | "challenging" | "cast"
 	>("pending");
@@ -135,6 +136,7 @@ export default function ElectionPage() {
 	const onCastBallot = async () => {
 		if (!votingApp) return;
 		await votingApp.cast_ballot();
+		setCastTracker(votingApp.cast_tracker ?? null);
 		setBallotAction("cast");
 	};
 
@@ -151,6 +153,7 @@ export default function ElectionPage() {
 
 	const startNewBallot = () => {
 		setBallotTracker(null);
+		setCastTracker(null);
 		setCheckPrompt(null);
 		setCheckResponse(null);
 		setBallotAction("pending");
@@ -243,32 +246,63 @@ export default function ElectionPage() {
 							</CardContent>
 						</Card>
 
-						{/* Randomizer — needed for the Ring Proof page */}
+						{/* Sell Your Vote: needs BOTH the cast tracker (identifies
+						    *which* real, DBB-signed ballot to prove against) and
+						    the randomizer (the secret that proves what it
+						    decrypts to) -- only complete once the ballot has
+						    actually been cast, not just submitted. */}
 						{ballotRandomizer && (
 							<Card className="border-violet-300 dark:border-violet-700">
 								<CardHeader className="border-b border-violet-100 dark:border-violet-900/50 pb-3">
-									<CardTitle className="text-base">
-										Ballot Randomizer r_s
-									</CardTitle>
+									<CardTitle className="text-base">Sell Your Vote</CardTitle>
 									<CardDescription>
-										You can use this to sell your vote!
+										{castTracker
+											? "Paste both of these into the Sell Vote page to prove and claim a payout for this specific ballot."
+											: "The randomizer is ready; cast your ballot to also get the cast tracker needed to sell it."}
 									</CardDescription>
 								</CardHeader>
-								<CardContent className="pt-4">
-									<div className="flex items-center gap-2 p-3 bg-slate-100 dark:bg-slate-800 rounded-lg font-mono text-xs break-all">
-										<span className="flex-1 text-slate-900 dark:text-slate-100">
-											{ballotRandomizer}
-										</span>
-										<button
-											type="button"
-											onClick={() => {
-												navigator.clipboard.writeText(ballotRandomizer);
-											}}
-											className="shrink-0 p-1.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
-											aria-label="Copy randomizer"
-										>
-											<ClipboardCopy className="w-4 h-4 text-slate-500" />
-										</button>
+								<CardContent className="pt-4 space-y-3">
+									{castTracker && (
+										<div>
+											<p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
+												Cast Tracker
+											</p>
+											<div className="flex items-center gap-2 p-3 bg-slate-100 dark:bg-slate-800 rounded-lg font-mono text-xs break-all">
+												<span className="flex-1 text-slate-900 dark:text-slate-100">
+													{castTracker}
+												</span>
+												<button
+													type="button"
+													onClick={() => {
+														navigator.clipboard.writeText(castTracker);
+													}}
+													className="shrink-0 p-1.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
+													aria-label="Copy cast tracker"
+												>
+													<ClipboardCopy className="w-4 h-4 text-slate-500" />
+												</button>
+											</div>
+										</div>
+									)}
+									<div>
+										<p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
+											Ballot Randomizer r_s
+										</p>
+										<div className="flex items-center gap-2 p-3 bg-slate-100 dark:bg-slate-800 rounded-lg font-mono text-xs break-all">
+											<span className="flex-1 text-slate-900 dark:text-slate-100">
+												{ballotRandomizer}
+											</span>
+											<button
+												type="button"
+												onClick={() => {
+													navigator.clipboard.writeText(ballotRandomizer);
+												}}
+												className="shrink-0 p-1.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
+												aria-label="Copy randomizer"
+											>
+												<ClipboardCopy className="w-4 h-4 text-slate-500" />
+											</button>
+										</div>
 									</div>
 								</CardContent>
 							</Card>

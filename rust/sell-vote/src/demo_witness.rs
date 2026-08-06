@@ -29,14 +29,18 @@ pub fn hex_hash(tag: u8) -> String {
 /// exact same values.
 #[derive(Clone)]
 pub struct ElectionParams {
-    pub dbb_signing_key: ed25519_dalek::SigningKey,
+    /// Only the public key -- a real election's DBB signing key never
+    /// leaves the real DBB service, so this stays verify-only to generalize
+    /// beyond the demo bundle (which separately reconstructs the matching
+    /// private key itself, see [`demo_dbb_signing_key`]).
+    pub dbb_verifying_key: ed25519_dalek::VerifyingKey,
     pub message: <CryptographyContext as Context>::Element,
     pub election_pubkey: <CryptographyContext as Context>::Element,
 }
 
 impl ElectionParams {
     pub fn dbb_verifying_key_bytes(&self) -> [u8; 32] {
-        self.dbb_signing_key.verifying_key().to_bytes()
+        self.dbb_verifying_key.to_bytes()
     }
 
     pub fn message_bytes(&self) -> [u8; 32] {
@@ -48,6 +52,17 @@ impl ElectionParams {
     }
 }
 
+/// The demo's fixed, non-secret DBB signing key. [`build_demo_bundle`] needs
+/// the private half itself (to actually produce a signature), and so does
+/// `services/src/main.rs`, which bootstraps its own (equally fixed, demo
+/// non-secret) real DBB actor with this exact key -- everything else only
+/// needs the public [`ElectionParams::dbb_verifying_key`], which
+/// [`demo_election_params`] derives from this same fixed key so both stay
+/// consistent without a shared struct field.
+pub fn demo_dbb_signing_key() -> ed25519_dalek::SigningKey {
+    ed25519_dalek::SigningKey::from_bytes(&[0x42; 32])
+}
+
 /// Not a real key-management story -- this demo has none -- just fixed
 /// values so every run (and both binaries) agree. `g_exp` keeps the
 /// message/election-key derivation inside `votesecure`'s own group
@@ -56,7 +71,7 @@ impl ElectionParams {
 pub fn demo_election_params() -> ElectionParams {
     type Scalar = <CryptographyContext as Context>::Scalar;
     ElectionParams {
-        dbb_signing_key: ed25519_dalek::SigningKey::from_bytes(&[0x42; 32]),
+        dbb_verifying_key: demo_dbb_signing_key().verifying_key(),
         message: <CryptographyContext as Context>::G::g_exp(&Scalar::from(2u32)),
         election_pubkey: <CryptographyContext as Context>::G::g_exp(&Scalar::from(3u32)),
     }
@@ -124,12 +139,18 @@ pub fn build_demo_bundle(election: &ElectionParams) -> DemoBundle {
     assert_eq!(blob_vec.len(), crate::cast_blob::BLOB_LEN);
     let blob: [u8; crate::cast_blob::BLOB_LEN] = blob_vec.try_into().unwrap();
 
-    let dbb_signature = sign_data(&blob, &election.dbb_signing_key);
+    let dbb_signing_key = demo_dbb_signing_key();
+    assert_eq!(
+        dbb_signing_key.verifying_key(),
+        election.dbb_verifying_key,
+        "build_demo_bundle only works with demo_election_params() -- it needs the matching private key"
+    );
+    let dbb_signature = sign_data(&blob, &dbb_signing_key);
 
     DemoBundle {
         blob,
         dbb_signature,
-        dbb_verifying_key: election.dbb_signing_key.verifying_key(),
+        dbb_verifying_key: election.dbb_verifying_key,
         message_bytes: election.message_bytes(),
         election_pubkey_bytes: election.election_pubkey_bytes(),
         w_bytes: w.ser().try_into().unwrap(),

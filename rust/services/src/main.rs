@@ -1,6 +1,9 @@
 mod authentication_service;
+mod config;
 mod digital_ballot_box;
 mod election_authority;
+
+use std::path::Path;
 
 use authentication_service::AsState;
 use axum::{
@@ -11,15 +14,8 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use digital_ballot_box::DbbState;
-use sell_vote::demo_witness::demo_election_params;
 use tower_http::cors::CorsLayer;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
-use votesecure::{
-    cryptography::{Context, CryptographyContext, ElectionKey, SigningKey},
-    elections::string_to_election_hash,
-};
-
-const MANIFEST: &str = "general-2026";
 
 /// Common JSON error response: `{"error": "..."}`.
 pub(crate) struct ApiError(pub StatusCode, pub String);
@@ -47,25 +43,25 @@ async fn main() {
         .with(tracing_subscriber::fmt::layer())
         .init();
 
-    // --- Generate shared election keys ---
-    // Fixed (not randomly generated) DBB/election keys, matching
-    // `BallotPayout`'s baked-in circuit constants exactly: anything this
-    // server signs/encrypts only verifies against the deployed contract if
-    // it agrees with those constants. See `demo_witness.rs`'s docs.
-    let election_hash = string_to_election_hash(MANIFEST);
-    let election = demo_election_params();
-    let dbb_signing_key = election.dbb_signing_key.clone();
+    // --- Load this deployment's election parameters ---
+    // Fixed (checked into config/election.json, not randomly generated)
+    // purely so restarting `services` doesn't invalidate ballots already
+    // cast or contracts already deployed against its current keys -- a real
+    // deployment would generate and manage these properly instead. Deploy
+    // Contract always reads the *current* live values from
+    // `GET /authority/election` at deploy time, so nothing else needs to
+    // agree with this file in advance (see `sell-vote/src/election_params.rs`).
+    let config_path = std::env::var("ELECTION_CONFIG_PATH")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|_| Path::new(env!("CARGO_MANIFEST_DIR")).join("config/election.json"));
+    let cfg = config::load(&config_path);
+    let election_id = cfg.election_id;
+    let election_hash = cfg.election_hash;
+    let dbb_signing_key = cfg.dbb_signing_key;
     let dbb_verifying_key = dbb_signing_key.verifying_key();
-    let election_public_key = ElectionKey {
-        pk_b: election.election_pubkey,
-        pk_a: election.election_pubkey,
-    };
-
-    // EAS has no baked-in circuit constants to match, so it stays freshly
-    // random each run -- nothing to synchronize.
-    let mut rng = CryptographyContext::get_rng();
-    let eas_signing_key = SigningKey::generate(&mut rng);
+    let eas_signing_key = cfg.eas_signing_key;
     let eas_verifying_key = eas_signing_key.verifying_key();
+    let election_public_key = cfg.election_key;
 
     let port: u16 = std::env::var("PORT")
         .ok()
@@ -87,6 +83,7 @@ async fn main() {
         .nest(
             "/authority",
             election_authority::router(
+                election_id,
                 election_hash,
                 eas_signing_key,
                 eas_verifying_key,

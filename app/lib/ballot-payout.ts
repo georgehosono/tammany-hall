@@ -20,10 +20,17 @@ export const groth16VerifierBytecode = groth16VerifierArtifact.bytecode
 
 export const PRIVATE_KEY_STORAGE_KEY = "vote-insecure-demo-key";
 export const CONTRACT_ADDRESS_STORAGE_KEY = "ballot-payout-contract-address";
+// Also stored so the Sell Vote page knows which candidate the deployed
+// contract was set up for without needing an extra round trip on every
+// load (still resolved server-side via /candidate-for-message too, this is
+// just the value written back by the Deploy Contract page's own /setup call).
+export const CANDIDATE_ID_STORAGE_KEY = "ballot-payout-candidate-id";
 export const DEFAULT_RPC_URL = "http://127.0.0.1:8545";
+// services/src/main.rs -- VoteSecure's own authority/ballotbox/authentication
+// server.
+export const SERVICES_URL = "http://localhost:3001";
 // sell-vote/src/bin/prover_server.rs -- a standalone server, separate from
-// `services` (VoteSecure's own authority/ballotbox/authentication
-// servers), since proving is unrelated CPU-bound circuit work.
+// `services`, since proving is unrelated CPU-bound circuit work.
 export const PROVER_URL = "http://localhost:3002";
 
 export function loadOrCreatePrivateKey(): Hex {
@@ -43,6 +50,72 @@ export function loadContractAddress(): Hex | null {
 
 export function saveContractAddress(address: Hex) {
 	localStorage.setItem(CONTRACT_ADDRESS_STORAGE_KEY, address);
+}
+
+export function loadCandidateId(): string | null {
+	return localStorage.getItem(CANDIDATE_ID_STORAGE_KEY);
+}
+
+export function saveCandidateId(candidateId: string) {
+	localStorage.setItem(CANDIDATE_ID_STORAGE_KEY, candidateId);
+}
+
+// Matches `common::election::{Election, Candidate}`'s JSON shape, as
+// returned by `services`' `GET /authority/election`.
+export type Candidate = {
+	id: string;
+	name: string;
+	description: string;
+};
+
+export type ElectionSpec = {
+	id: string;
+	title: string;
+	description: string;
+	candidates: Candidate[];
+};
+
+// Matches `prover_server`'s `POST /setup` JSON response
+// (`sell_vote::bin::prover_server::SetupResponse`) -- `vk`'s fields are
+// `0x`-prefixed hex strings on the wire (uint256s printed as hex), named to
+// match `Groth16Verifier.VerifyingKey`'s Solidity struct fields exactly.
+// `hexVkToArgs` below converts them to the `bigint`s viem's contract calls
+// need.
+export type SetupResponse = {
+	candidate_id: string;
+	candidate_name: string;
+	message_hex: Hex;
+	dbb_verifying_key_hex: Hex;
+	election_hash_hex: Hex;
+	vk: Record<
+		| "alphaX"
+		| "alphaY"
+		| "betaX1"
+		| "betaX0"
+		| "betaY1"
+		| "betaY0"
+		| "gammaX1"
+		| "gammaX0"
+		| "gammaY1"
+		| "gammaY0"
+		| "deltaX1"
+		| "deltaX0"
+		| "deltaY1"
+		| "deltaY0"
+		| "ic0X"
+		| "ic0Y"
+		| "ic1X"
+		| "ic1Y",
+		Hex
+	>;
+};
+
+/// Converts `SetupResponse.vk`'s hex-string fields into the `bigint`s
+/// `Groth16Verifier`'s constructor (a `VerifyingKey` tuple arg) expects.
+export function hexVkToArgs(vk: SetupResponse["vk"]) {
+	return Object.fromEntries(
+		Object.entries(vk).map(([k, v]) => [k, BigInt(v)]),
+	) as Record<keyof SetupResponse["vk"], bigint>;
 }
 
 // viem's `BaseError` decodes reverted custom errors (`AlreadyClaimed`,

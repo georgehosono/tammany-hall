@@ -44,6 +44,7 @@ use votesecure::{
 // ---------------------------------------------------------------------------
 
 struct EasInner {
+    election_id: String,
     actor: EasActor,
     as_state: AsState,
     dbb_state: DbbState,
@@ -87,7 +88,7 @@ fn internal(msg: impl ToString) -> ApiError {
 async fn get_election(State(state): State<EasState>) -> Json<Election> {
     let inner = state.0.lock().await;
     Json(Election {
-        id: "general-2026".into(),
+        id: inner.election_id.clone(),
         title: "General Election 2026".into(),
         description: "Annual research mock election for testing security protocols.".into(),
         status: ElectionStatus::Active,
@@ -308,6 +309,7 @@ async fn auth_finish(
 // ---------------------------------------------------------------------------
 
 pub fn router(
+    election_id: String,
     election_hash: ElectionHash,
     eas_signing_key: SigningKey,
     eas_verifying_key: VerifyingKey,
@@ -325,6 +327,7 @@ pub fn router(
     );
 
     let state = EasState(Arc::new(Mutex::new(EasInner {
+        election_id,
         actor,
         as_state,
         dbb_state,

@@ -48,6 +48,12 @@ type ViewState = {
 	electionHash: Hex;
 };
 
+// Matches `prover_server`'s `GET /candidate-for-message` response.
+type CandidateInfo = {
+	candidate_id: string;
+	candidate_name: string;
+};
+
 // Matches `sell_vote::arkworks_prove::ProveOutput` and
 // `BallotPayout.claimPayout`'s four arguments directly -- a structured
 // proof, not an opaque blob (see the migration plan on why).
@@ -68,9 +74,19 @@ export default function SellVotePage() {
 	const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
 	const [viewState, setViewState] = useState<ViewState | null>(null);
+	const [candidateInfo, setCandidateInfo] = useState<CandidateInfo | null>(
+		null,
+	);
+	const [candidateError, setCandidateError] = useState<string | null>(null);
 	const [proof, setProof] = useState<Proof | null>(null);
 	const [proving, setProving] = useState(false);
 	const [claiming, setClaiming] = useState(false);
+	// Pasted from the Election page's "Sell Your Vote" card, shown after
+	// casting a real ballot: the cast tracker identifies *which* real,
+	// DBB-signed ballot to prove against, and the randomizer is that
+	// ballot's secret r_s.
+	const [castTracker, setCastTracker] = useState("");
+	const [randomizerB64, setRandomizerB64] = useState("");
 
 	useEffect(() => {
 		setAccount(privateKeyToAccount(loadOrCreatePrivateKey()));
@@ -152,6 +168,28 @@ export default function SellVotePage() {
 		refreshViewState();
 	}, [refreshViewState]);
 
+	// Resolves the contract's on-chain `acceptedMessage` to a human candidate
+	// name by asking the prover server to recompute every real candidate's
+	// message point and find the match -- no separate off-chain state to
+	// keep in sync, just the same deterministic encoding `/setup` used.
+	useEffect(() => {
+		if (!viewState) return;
+		setCandidateInfo(null);
+		setCandidateError(null);
+		fetch(
+			`${PROVER_URL}/candidate-for-message?message_hex=${viewState.acceptedMessage}`,
+		)
+			.then(async (res) => {
+				if (!res.ok) {
+					const body = await res.json().catch(() => ({}));
+					throw new Error(body.error ?? `HTTP ${res.status}`);
+				}
+				return res.json() as Promise<CandidateInfo>;
+			})
+			.then(setCandidateInfo)
+			.catch((e) => setCandidateError(describeError(e)));
+	}, [viewState]);
+
 	const fundAccount = async () => {
 		if (!account) return;
 		setStatusMessage("Funding burner account via anvil_setBalance…");
@@ -168,13 +206,22 @@ export default function SellVotePage() {
 	};
 
 	const runProve = async () => {
+		if (!castTracker || !randomizerB64 || !candidateInfo) return;
 		setProving(true);
 		setStatusMessage(
-			"Proving server-side (real arkworks/Groth16 proof, ~1 min)…",
+			"Proving server-side against your real cast ballot (~1 min)…",
 		);
 		setProof(null);
 		try {
-			const res = await fetch(`${PROVER_URL}/prove`, { method: "POST" });
+			const res = await fetch(`${PROVER_URL}/prove`, {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					cast_tracker: castTracker,
+					randomizer_b64: randomizerB64,
+					candidate_id: candidateInfo.candidate_id,
+				}),
+			});
 			if (!res.ok) {
 				const body = await res.json().catch(() => ({}));
 				throw new Error(body.error ?? `HTTP ${res.status}`);
@@ -262,6 +309,17 @@ export default function SellVotePage() {
 						arkworks/Groth16 circuit, then claim a payout from{" "}
 						<code>BallotPayout</code> using the resulting proof and nullifier.
 					</p>
+					{candidateInfo && (
+						<p className="mt-3 text-lg font-semibold text-slate-900 dark:text-slate-50">
+							You get paid for: {candidateInfo.candidate_name}
+						</p>
+					)}
+					{candidateError && (
+						<p className="mt-3 text-sm text-red-600 dark:text-red-400">
+							Could not determine which candidate this contract pays out for:{" "}
+							{candidateError}
+						</p>
+					)}
 				</header>
 
 				<Card>
@@ -308,6 +366,15 @@ export default function SellVotePage() {
 								</div>
 								<div>
 									<p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
+										Pays out for
+									</p>
+									<div className={codeBlockClass}>
+										{candidateInfo?.candidate_name ??
+											(candidateError ? "unknown candidate" : "Resolving…")}
+									</div>
+								</div>
+								<div>
+									<p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
 										DBB verifying key
 									</p>
 									<div className={codeBlockClass}>
@@ -341,17 +408,55 @@ export default function SellVotePage() {
 					<CardHeader>
 						<CardTitle>Prove &amp; Claim</CardTitle>
 						<CardDescription>
-							Requests a real proof from the standalone prover server (a freshly
-							synthesized-but-real demo ballot-cast bundle each time, so
-							repeated runs get distinct nullifiers), then submits it to{" "}
+							Paste the Cast Tracker and Ballot Randomizer r_s from the{" "}
+							<a href="/election" className="underline">
+								Election page
+							</a>
+							's "Sell Your Vote" card (shown after casting a real ballot).
+							Requests a real proof against that specific ballot from the
+							standalone prover server, then submits it to{" "}
 							<code>claimPayout</code>.
 						</CardDescription>
 					</CardHeader>
 					<CardContent className="space-y-3">
+						<div className="space-y-1">
+							<label
+								htmlFor="cast-tracker"
+								className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400"
+							>
+								Cast Tracker
+							</label>
+							<input
+								id="cast-tracker"
+								type="text"
+								value={castTracker}
+								onChange={(e) => setCastTracker(e.target.value)}
+								placeholder="Paste the cast tracker…"
+								className="w-full p-3 bg-slate-100 dark:bg-slate-800 rounded-lg font-mono text-xs border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
+							/>
+						</div>
+						<div className="space-y-1">
+							<label
+								htmlFor="randomizer"
+								className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400"
+							>
+								Ballot Randomizer r_s
+							</label>
+							<input
+								id="randomizer"
+								type="text"
+								value={randomizerB64}
+								onChange={(e) => setRandomizerB64(e.target.value)}
+								placeholder="Paste the ballot randomizer…"
+								className="w-full p-3 bg-slate-100 dark:bg-slate-800 rounded-lg font-mono text-xs border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
+							/>
+						</div>
 						<Button
 							variant="outline"
 							onClick={runProve}
-							disabled={proving}
+							disabled={
+								proving || !castTracker || !randomizerB64 || !candidateInfo
+							}
 							className="w-full"
 						>
 							{proving && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}

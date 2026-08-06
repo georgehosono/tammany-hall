@@ -3,6 +3,7 @@ pragma solidity ^0.8.19;
 
 import {Script} from "forge-std/Script.sol";
 import {Groth16Verifier} from "../src/Groth16Verifier.sol";
+import {DemoVerifyingKey} from "../src/DemoVerifyingKey.sol";
 import {BallotPayout} from "../src/BallotPayout.sol";
 
 /// Deploys the verifier and ballot-cast payout contracts to whatever
@@ -37,7 +38,7 @@ contract DeployBallotPayout is Script {
 
     function run() external returns (address deployed) {
         vm.startBroadcast();
-        Groth16Verifier verifier = new Groth16Verifier();
+        Groth16Verifier verifier = new Groth16Verifier(DemoVerifyingKey.get());
         deployed = address(
             new BallotPayout(verifier, PAYOUT_AMOUNT, DBB_VERIFYING_KEY, ACCEPTED_MESSAGE, ELECTION_HASH)
         );

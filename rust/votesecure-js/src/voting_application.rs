@@ -62,6 +62,7 @@ impl VotingApplicationBuilder {
             connection_id: None,
             pending_check_session_id: None,
             ballot_randomizer_b64: None,
+            cast_tracker: None,
             va: VotingApplicationActor::new(
                 election.election_hash,
                 election.eas_verifying_key,
@@ -89,6 +90,16 @@ pub struct VotingApplication {
     pending_check_session_id: Option<u64>,
     /// Base64-encoded first ballot randomizer, stored after successful submission.
     ballot_randomizer_b64: Option<String>,
+    /// Bulletin-board tracker for the final `BallotCast` bulletin (distinct
+    /// from `ballot_tracker`, the earlier `BallotSubmission` bulletin's
+    /// tracker -- see `bulletin_board.rs`'s `append_bulletin`, which hashes
+    /// each bulletin's own serialized content, so the two are unrelated
+    /// keys for two different bulletin-board entries). Set after
+    /// `cast_ballot` succeeds; together with `ballot_randomizer_b64`, this
+    /// is what "sell your vote" needs -- the tracker identifies *which*
+    /// real, DBB-signed ballot to fetch, the randomizer is the secret that
+    /// proves what it decrypts to.
+    cast_tracker: Option<String>,
     // The wrapped voting application
     va: VotingApplicationActor,
 }
@@ -114,6 +125,14 @@ impl VotingApplication {
     #[wasm_bindgen(getter)]
     pub fn ballot_randomizer_b64(&self) -> Option<String> {
         self.ballot_randomizer_b64.clone()
+    }
+
+    /// Bulletin-board tracker for the final `BallotCast` bulletin. Available
+    /// after `cast_ballot` succeeds. Together with `ballot_randomizer_b64`,
+    /// this is what "sell your vote" needs.
+    #[wasm_bindgen(getter)]
+    pub fn cast_tracker(&self) -> Option<String> {
+        self.cast_tracker.clone()
     }
 
     #[wasm_bindgen]
@@ -465,6 +484,7 @@ impl VotingApplication {
                 cast_tracker,
             }))) => {
                 info!("ballot cast confirmed with tracker: {cast_tracker}");
+                self.cast_tracker = Some(cast_tracker);
                 Ok(())
             }
 

@@ -3,6 +3,7 @@ pragma solidity ^0.8.19;
 
 import {Test} from "forge-std/Test.sol";
 import {Groth16Verifier} from "../src/Groth16Verifier.sol";
+import {DemoVerifyingKey} from "../src/DemoVerifyingKey.sol";
 import {BallotPayout} from "../src/BallotPayout.sol";
 
 /// Exercises the nullifier registry and payout logic against a real Groth16
@@ -23,7 +24,7 @@ contract BallotPayoutTest is Test {
     uint256[2] internal c;
 
     function setUp() public {
-        Groth16Verifier verifier = new Groth16Verifier();
+        Groth16Verifier verifier = new Groth16Verifier(DemoVerifyingKey.get());
         payout = new BallotPayout(verifier, PAYOUT_AMOUNT, DBB_VERIFYING_KEY, ACCEPTED_MESSAGE, ELECTION_HASH);
 
         string memory json = vm.readFile("test/fixtures/calldata.json");

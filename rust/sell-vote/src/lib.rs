@@ -11,3 +11,5 @@ pub mod arkworks_circuit;
 pub mod arkworks_prove;
 pub mod cast_blob;
 pub mod demo_witness;
+pub mod election_params;
+pub mod real_witness;

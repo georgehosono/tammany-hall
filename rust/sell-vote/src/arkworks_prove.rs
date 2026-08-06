@@ -26,11 +26,23 @@ pub struct ProvingContext {
     pvk: PreparedVerifyingKey<Bn254>,
 }
 
-/// Where [`setup`] persists the proving key, and [`load`] reads it back
-/// from -- see [`load`]'s docs for why this indirection is load-bearing,
-/// not just a convenience cache.
-fn default_pk_path() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("params").join("groth16_pk.bin")
+/// Where [`setup`] persists the proving key for a given circuit `key`, and
+/// [`load`] reads it back from -- see [`load`]'s docs for why this
+/// indirection is load-bearing, not just a convenience cache. `key`
+/// distinguishes proving keys for different circuits: `"demo"` for
+/// `demo_election_params()` (used by `prove_cli`/tests), or a real
+/// election's candidate id (each candidate's `message` constant differs,
+/// so each needs its own setup -- see `election_params.rs`).
+fn pk_path_for(key: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("params").join(format!("groth16_pk_{key}.bin"))
+}
+
+/// Whether [`setup`] has already run (and persisted a proving key) for
+/// `key` -- lets a caller (e.g. `prover_server`) choose `load` over the
+/// expensive `setup` without needing to catch `load`'s panic on a missing
+/// file.
+pub fn key_exists(key: &str) -> bool {
+    pk_path_for(key).exists()
 }
 
 /// Real Groth16 `circuit_specific_setup`, using the same
@@ -50,14 +62,14 @@ fn default_pk_path() -> PathBuf {
 /// verifying key into `Groth16Verifier.sol` than the one `prove_cli`'s
 /// proofs were actually made against -- every proof failed to verify until
 /// both were pointed at the one persisted key from a single `setup` call.)
-pub fn setup(election: &ElectionParams) -> ProvingContext {
+pub fn setup(election: &ElectionParams, key: &str) -> ProvingContext {
     let witness = keygen_only_witness(election);
     let circuit = BallotCastCircuit { witness };
     let mut rng = OsRng;
     let (pk, vk) = Groth16::<Bn254>::circuit_specific_setup(circuit, &mut rng).unwrap();
     let pvk = Groth16::<Bn254>::process_vk(&vk).unwrap();
 
-    let path = default_pk_path();
+    let path = pk_path_for(key);
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     // Uncompressed, not `serialize_compressed`: compressed points must be
     // decompressed (a modular sqrt each) on every load, and for a proving
@@ -78,12 +90,12 @@ pub fn setup(election: &ElectionParams) -> ProvingContext {
 /// same key `Groth16Verifier.sol`'s baked-in verifying key came from -- see
 /// [`setup`]'s docs for why re-running setup instead would silently produce
 /// proofs that never verify.
-pub fn load(_election: &ElectionParams) -> ProvingContext {
-    let path = default_pk_path();
+pub fn load(key: &str) -> ProvingContext {
+    let path = pk_path_for(key);
     let bytes = std::fs::read(&path).unwrap_or_else(|e| {
         panic!(
-            "{}: {e}\nRun `cargo run --release --bin gen_groth16_verifier` first -- \
-             it runs the one real `setup` and persists its proving key here.",
+            "{}: {e}\nRun `setup` for this key first and persist its proving key here \
+             (`bin/gen_groth16_verifier` for \"demo\", or `POST /setup` for a real candidate).",
             path.display()
         )
     });
@@ -131,22 +143,49 @@ fn encode_proof(proof: &Proof<Bn254>) -> ProofData {
     }
 }
 
+/// A witness that doesn't actually satisfy the relation (e.g. a real
+/// ballot's `v_b` that doesn't decrypt to *this* deployment's target
+/// candidate, or a randomizer that doesn't match the ballot it's paired
+/// with) still lets `Groth16::prove` run to completion -- Groth16 proving
+/// is a mechanical computation over whatever witness values it's given, it
+/// doesn't itself check the relation holds. Self-verification is what
+/// actually catches that, and it's a real, expected failure mode for
+/// caller-supplied data (not a broken proving key), so it's a plain error
+/// here, not a panic.
+#[derive(Debug)]
+pub struct SelfVerificationFailed;
+
+impl std::fmt::Display for SelfVerificationFailed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "the proof did not self-verify -- the supplied ballot/randomizer likely doesn't satisfy \
+             this deployment's relation (e.g. it decrypts to a different candidate, or the randomizer \
+             doesn't match the ballot)"
+        )
+    }
+}
+
+impl std::error::Error for SelfVerificationFailed {}
+
 /// The actual per-proof work: build the prover-stage circuit from a real
 /// witness, generate a real Groth16 proof, self-verify it (cheap relative
-/// to proving, and catches a broken proving key immediately rather than
-/// letting a bad proof reach the chain), and return the nullifier (as a
-/// hex `0x`-prefixed field element, matching `claimPayout`'s `uint256`) and
-/// structured proof data.
-pub fn prove(ctx: &ProvingContext, witness: &BallotCastWitness) -> (String, ProofData) {
+/// to proving, and catches a witness that doesn't satisfy the relation
+/// immediately rather than letting a bad proof reach the chain), and
+/// return the nullifier (as a hex `0x`-prefixed field element, matching
+/// `claimPayout`'s `uint256`) and structured proof data.
+pub fn prove(ctx: &ProvingContext, witness: &BallotCastWitness) -> Result<(String, ProofData), SelfVerificationFailed> {
     let nullifier = expected_nullifier(witness);
     let circuit = BallotCastCircuit { witness: witness.clone() };
     let mut rng = OsRng;
     let proof = Groth16::<Bn254>::prove(&ctx.pk, circuit, &mut rng).unwrap();
 
     let valid = Groth16::<Bn254>::verify_with_processed_vk(&ctx.pvk, &[nullifier], &proof).unwrap();
-    assert!(valid, "freshly generated proof failed self-verification -- broken proving key or witness");
+    if !valid {
+        return Err(SelfVerificationFailed);
+    }
 
-    (fr_hex(&nullifier), encode_proof(&proof))
+    Ok((fr_hex(&nullifier), encode_proof(&proof)))
 }
 
 /// Extracts the verifying key's constants in the exact order/format
@@ -206,7 +245,10 @@ pub struct ProveOutput {
     pub c: [String; 2],
 }
 
-pub fn prove_to_output(ctx: &ProvingContext, witness: &BallotCastWitness) -> ProveOutput {
-    let (nullifier, proof) = prove(ctx, witness);
-    ProveOutput { nullifier, a: proof.a, b: proof.b, c: proof.c }
+pub fn prove_to_output(
+    ctx: &ProvingContext,
+    witness: &BallotCastWitness,
+) -> Result<ProveOutput, SelfVerificationFailed> {
+    let (nullifier, proof) = prove(ctx, witness)?;
+    Ok(ProveOutput { nullifier, a: proof.a, b: proof.b, c: proof.c })
 }
