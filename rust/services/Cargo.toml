@@ -17,6 +17,9 @@ base64 = { workspace = true }
 uuid = { workspace = true }
 sha3 = { workspace = true }
 hex = { workspace = true }
+# For sell_vote::demo_witness::demo_election_params() -- keeps this
+# server's DBB/election keys in sync with BallotPayout's baked-in circuit
+# constants. Does not use sell_vote::prove (see sell-vote/src/bin/prover_server.rs,
+# a separate standalone server -- proving is CPU-bound circuit work, not
+# part of VoteSecure's own protocol, so it doesn't belong in this crate).
 sell-vote = { workspace = true }
-num_cpus = { workspace = true }
-rayon = { workspace = true }

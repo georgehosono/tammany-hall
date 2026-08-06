@@ -4,7 +4,7 @@
 	"type": "module",
 	"scripts": {
 		"build": "wasm-pack build ./rust/votesecure-js --target web && react-router build",
-		"dev": "wasm-pack build ./rust/votesecure-js --target web && react-router dev & cargo run --manifest-path rust/Cargo.toml --package services",
+		"dev": "wasm-pack build ./rust/votesecure-js --target web && concurrently -k -n web,services,prover -c blue,yellow,magenta \"react-router dev\" \"cargo run --manifest-path rust/Cargo.toml --package services\" \"cargo run --manifest-path rust/Cargo.toml --package sell-vote --release --bin prover_server\"",
 		"start": "react-router-serve ./build/server/index.js",
 		"typecheck": "react-router typegen && tsc",
 		"codegen": "cargo run --bin schema && json2ts -i schema/election.schema.json -o app/types/election.ts",
@@ -36,6 +36,7 @@
 		"@types/node": "^25.9.5",
 		"@types/react": "^19.2.18",
 		"@types/react-dom": "^19.2.4",
+		"concurrently": "^10.0.4",
 		"json-schema-to-typescript": "^15.0.4",
 		"shadcn": "^4.16.1",
 		"tailwindcss": "^4.3.3",

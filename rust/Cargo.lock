@@ -3567,12 +3567,19 @@ dependencies = [
 name = "sell-vote"
 version = "0.1.0"
 dependencies = [
+ "axum",
  "clap",
  "cryptography",
  "ed25519-dalek",
  "halo2-ed25519",
  "hex",
+ "serde",
+ "serde_json",
  "snark-verifier-sdk",
+ "tokio",
+ "tower-http",
+ "tracing",
+ "tracing-subscriber 0.3.23",
  "uuid",
  "votesecure-protocol-library",
 ]
@@ -3717,8 +3724,6 @@ dependencies = [
  "base64",
  "common",
  "hex",
- "num_cpus",
- "rayon",
  "sell-vote",
  "serde",
  "serde_json",

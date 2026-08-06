@@ -9,9 +9,8 @@ import {
 	http,
 	parseEther,
 } from "viem";
-import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
+import { privateKeyToAccount } from "viem/accounts";
 import { foundry } from "viem/chains";
-
 import { Button } from "~/components/ui/button";
 import {
 	Card,
@@ -20,12 +19,20 @@ import {
 	CardHeader,
 	CardTitle,
 } from "~/components/ui/card";
-import ballotPayoutArtifact from "../../../contracts/out/BallotPayout.sol/BallotPayout.json";
+import {
+	ballotPayoutAbi,
+	codeBlockClass,
+	DEFAULT_RPC_URL,
+	describeError,
+	loadContractAddress,
+	loadOrCreatePrivateKey,
+	PROVER_URL,
+} from "~/lib/ballot-payout";
 import type { Route } from "./+types/route";
 
 export function meta(_: Route.MetaArgs) {
 	return [
-		{ title: "Ballot Payout | Vote Insecure Research" },
+		{ title: "Sell Your Vote | Vote Insecure Research" },
 		{
 			name: "description",
 			content:
@@ -34,42 +41,6 @@ export function meta(_: Route.MetaArgs) {
 	];
 }
 
-const ballotPayoutAbi = ballotPayoutArtifact.abi;
-
-const PRIVATE_KEY_STORAGE_KEY = "ballot-payout-demo-key";
-const DEFAULT_RPC_URL = "http://127.0.0.1:8545";
-const SERVICES_URL = "http://localhost:3001";
-// anvil account[0]'s first CREATE -- deterministic given a fresh chain and
-// `forge script script/Deploy.s.sol --broadcast` as the very first
-// transaction against it. Needs updating by hand if the deploy
-// sequence/account changes; not worth a discovery mechanism for a
-// local-anvil-only demo.
-const CONTRACT_ADDRESS = "0x5FbDB2315678afecb367f032d93F642f64180aa3" as const;
-
-function loadOrCreatePrivateKey(): Hex {
-	const stored = localStorage.getItem(PRIVATE_KEY_STORAGE_KEY);
-	if (stored && /^0x[0-9a-fA-F]{64}$/.test(stored)) {
-		return stored as Hex;
-	}
-	const key = generatePrivateKey();
-	localStorage.setItem(PRIVATE_KEY_STORAGE_KEY, key);
-	return key;
-}
-
-// viem's `BaseError` decodes reverted custom errors (`AlreadyClaimed`,
-// `InvalidProof`, `InsufficientBalance`, `PayoutFailed`) into a readable
-// `shortMessage` automatically, given the ABI -- surfacing that beats a
-// generic "execution reverted".
-function describeError(e: unknown): string {
-	if (e && typeof e === "object" && "shortMessage" in e) {
-		return String((e as { shortMessage: unknown }).shortMessage);
-	}
-	return String(e);
-}
-
-const codeBlockClass =
-	"p-3 bg-slate-100 dark:bg-slate-800 rounded-lg font-mono text-xs break-all";
-
 type ViewState = {
 	payoutAmount: bigint;
 	dbbVerifyingKey: Hex;
@@ -77,9 +48,10 @@ type ViewState = {
 	electionHash: Hex;
 };
 
-type Proof = { nullifier: bigint; calldata: Hex };
+type Proof = { nullifier: bigint; proof: Hex };
 
-export default function BallotPayoutPage() {
+export default function SellVotePage() {
+	const [contractAddress, setContractAddress] = useState<Hex | null>(null);
 	const [account, setAccount] = useState<ReturnType<
 		typeof privateKeyToAccount
 	> | null>(null);
@@ -94,6 +66,7 @@ export default function BallotPayoutPage() {
 
 	useEffect(() => {
 		setAccount(privateKeyToAccount(loadOrCreatePrivateKey()));
+		setContractAddress(loadContractAddress());
 	}, []);
 
 	const publicClient = useMemo(
@@ -131,26 +104,27 @@ export default function BallotPayoutPage() {
 	}, [refreshBalance]);
 
 	const refreshViewState = useCallback(async () => {
+		if (!contractAddress) return;
 		try {
 			const [payoutAmount, dbbVerifyingKey, acceptedMessage, electionHash] =
 				await Promise.all([
 					publicClient.readContract({
-						address: CONTRACT_ADDRESS,
+						address: contractAddress,
 						abi: ballotPayoutAbi,
 						functionName: "payoutAmount",
 					}),
 					publicClient.readContract({
-						address: CONTRACT_ADDRESS,
+						address: contractAddress,
 						abi: ballotPayoutAbi,
 						functionName: "dbbVerifyingKey",
 					}),
 					publicClient.readContract({
-						address: CONTRACT_ADDRESS,
+						address: contractAddress,
 						abi: ballotPayoutAbi,
 						functionName: "acceptedMessage",
 					}),
 					publicClient.readContract({
-						address: CONTRACT_ADDRESS,
+						address: contractAddress,
 						abi: ballotPayoutAbi,
 						functionName: "electionHash",
 					}),
@@ -164,7 +138,7 @@ export default function BallotPayoutPage() {
 		} catch (e) {
 			setStatusMessage(`Failed to read contract state: ${describeError(e)}`);
 		}
-	}, [publicClient]);
+	}, [publicClient, contractAddress]);
 
 	useEffect(() => {
 		refreshViewState();
@@ -190,13 +164,13 @@ export default function BallotPayoutPage() {
 		setStatusMessage("Proving server-side (real halo2 proof, ~65-70s)…");
 		setProof(null);
 		try {
-			const res = await fetch(`${SERVICES_URL}/prove`, { method: "POST" });
+			const res = await fetch(`${PROVER_URL}/prove`, { method: "POST" });
 			if (!res.ok) {
 				const body = await res.json().catch(() => ({}));
 				throw new Error(body.error ?? `HTTP ${res.status}`);
 			}
-			const body: { nullifier: Hex; calldata: Hex } = await res.json();
-			setProof({ nullifier: BigInt(body.nullifier), calldata: body.calldata });
+			const body: { nullifier: Hex; proof: Hex } = await res.json();
+			setProof({ nullifier: BigInt(body.nullifier), proof: body.proof });
 			setStatusMessage("Proof generated. Ready to claim.");
 		} catch (e) {
 			setStatusMessage(`Proving failed: ${describeError(e)}`);
@@ -206,16 +180,16 @@ export default function BallotPayoutPage() {
 	};
 
 	const runClaim = async () => {
-		if (!walletClient || !proof) return;
+		if (!walletClient || !proof || !contractAddress) return;
 		setClaiming(true);
 		setStatusMessage(null);
 		try {
 			const { request } = await publicClient.simulateContract({
 				account: walletClient.account,
-				address: CONTRACT_ADDRESS,
+				address: contractAddress,
 				abi: ballotPayoutAbi,
 				functionName: "claimPayout",
-				args: [proof.nullifier, proof.calldata],
+				args: [proof.nullifier, proof.proof],
 			});
 			const hash = await walletClient.writeContract(request);
 			await publicClient.waitForTransactionReceipt({ hash });
@@ -229,12 +203,36 @@ export default function BallotPayoutPage() {
 		}
 	};
 
+	if (!contractAddress) {
+		return (
+			<main className="flex-1 bg-slate-50 dark:bg-slate-950 flex flex-col px-6 py-10">
+				<div className="w-full max-w-2xl mx-auto space-y-6">
+					<header className="text-center">
+						<h1 className="text-4xl font-bold text-slate-900 dark:text-slate-50 mb-2">
+							Sell Your Vote
+						</h1>
+					</header>
+					<Card>
+						<CardContent className="py-10 text-center space-y-4">
+							<p className="text-slate-600 dark:text-slate-400">
+								No contract deployed yet in this browser.
+							</p>
+							<Button asChild>
+								<a href="/deploy-contract">Go to Deploy Contract</a>
+							</Button>
+						</CardContent>
+					</Card>
+				</div>
+			</main>
+		);
+	}
+
 	return (
 		<main className="flex-1 bg-slate-50 dark:bg-slate-950 flex flex-col px-6 py-10">
 			<div className="w-full max-w-2xl mx-auto space-y-6">
 				<header className="text-center">
 					<h1 className="text-4xl font-bold text-slate-900 dark:text-slate-50 mb-2">
-						Ballot Payout
+						Sell Your Vote
 					</h1>
 					<p className="text-slate-600 dark:text-slate-400">
 						Prove a real ballot-cast bulletin server-side with a halo2 circuit,
@@ -271,7 +269,7 @@ export default function BallotPayoutPage() {
 						<CardTitle>Contract State</CardTitle>
 						<CardDescription>
 							Read directly from the deployed <code>BallotPayout</code> at{" "}
-							<code>{CONTRACT_ADDRESS}</code>.
+							<code>{contractAddress}</code>.
 						</CardDescription>
 					</CardHeader>
 					<CardContent className="space-y-3">
@@ -320,10 +318,10 @@ export default function BallotPayoutPage() {
 					<CardHeader>
 						<CardTitle>Prove &amp; Claim</CardTitle>
 						<CardDescription>
-							Requests a real proof from <code>services</code>' server-side
-							prover (a freshly synthesized-but-real demo ballot-cast bundle
-							each time, so repeated runs get distinct nullifiers), then submits
-							it to <code>claimPayout</code>.
+							Requests a real proof from the standalone prover server (a freshly
+							synthesized-but-real demo ballot-cast bundle each time, so
+							repeated runs get distinct nullifiers), then submits it to{" "}
+							<code>claimPayout</code>.
 						</CardDescription>
 					</CardHeader>
 					<CardContent className="space-y-3">
@@ -348,9 +346,9 @@ export default function BallotPayoutPage() {
 								</div>
 								<div>
 									<p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
-										Calldata
+										Proof
 									</p>
-									<div className={codeBlockClass}>{proof.calldata}</div>
+									<div className={codeBlockClass}>{proof.proof}</div>
 								</div>
 							</div>
 						)}

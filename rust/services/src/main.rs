@@ -1,7 +1,6 @@
 mod authentication_service;
 mod digital_ballot_box;
 mod election_authority;
-mod prover_service;
 
 use authentication_service::AsState;
 use axum::{
@@ -12,7 +11,6 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use digital_ballot_box::DbbState;
-use prover_service::ProverState;
 use sell_vote::demo_witness::demo_election_params;
 use tower_http::cors::CorsLayer;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
@@ -49,19 +47,6 @@ async fn main() {
         .with(tracing_subscriber::fmt::layer())
         .init();
 
-    // Constrain rayon's global pool *before* any proving happens (it's
-    // lazily initialized on first use and configurable exactly once) so
-    // halo2's witness-gen/MSM/FFT work -- which defaults to using every
-    // core, same as tokio's multi-threaded runtime's worker count -- can't
-    // starve the async workers of real CPU time for the ~65-70s a proof
-    // takes. Costs some proving wall-clock in exchange for the rest of the
-    // API staying responsive during that window; worth it since proving
-    // already takes over a minute regardless.
-    rayon::ThreadPoolBuilder::new()
-        .num_threads(num_cpus::get().saturating_sub(2).max(1))
-        .build_global()
-        .expect("rayon global pool not yet initialized");
-
     // --- Generate shared election keys ---
     // Fixed (not randomly generated) DBB/election keys, matching
     // `BallotPayout`'s baked-in circuit constants exactly: anything this
@@ -81,10 +66,6 @@ async fn main() {
     let mut rng = CryptographyContext::get_rng();
     let eas_signing_key = SigningKey::generate(&mut rng);
     let eas_verifying_key = eas_signing_key.verifying_key();
-
-    tracing::info!("Running local setup (SRS load + keygen) for /prove...");
-    let proving_ctx = sell_vote::prove::setup(&election);
-    let prover_state = ProverState::new(proving_ctx, election);
 
     let port: u16 = std::env::var("PORT")
         .ok()
@@ -117,7 +98,6 @@ async fn main() {
         )
         .nest("/ballotbox", digital_ballot_box::router(dbb_state))
         .nest("/authentication", authentication_service::router(as_state))
-        .nest("/prove", prover_service::router(prover_state))
         .layer(middleware::from_fn(log_request))
         .layer(CorsLayer::permissive());
 

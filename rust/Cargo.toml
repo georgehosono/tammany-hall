@@ -54,8 +54,6 @@ num-traits = "0.2"
 snark-verifier-sdk = "0.2.6"
 sell-vote = { path = "./sell-vote" }
 clap = { version = "4", features = ["derive"] }
-num_cpus = "1"
-rayon = "1"
 
 
 # Profile settings for Anchor
