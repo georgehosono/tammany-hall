@@ -1,37 +1,24 @@
 import type { Address, Hex } from "viem";
 import { generatePrivateKey } from "viem/accounts";
-import ballotPayoutArtifact from "../../contracts/out/BallotPayout.sol/BallotPayout.json";
 import ballotPayoutHonkArtifact from "../../contracts/out/BallotPayoutHonk.sol/BallotPayoutHonk.json";
-import groth16VerifierArtifact from "../../contracts/out/Groth16Verifier.sol/Groth16Verifier.json";
 import honkVerifierArtifact from "../../contracts/out/HonkVerifier.sol/HonkVerifier.json";
 import relationsLibArtifact from "../../contracts/out/HonkVerifier.sol/RelationsLib.json";
 import zkTranscriptLibArtifact from "../../contracts/out/HonkVerifier.sol/ZKTranscriptLib.json";
 
-// arkworks/Groth16 path -- currently unused by any route (both
-// deploy-contract and sell-vote use the Noir/Honk path below instead), kept
-// for reference/future use. Exported as plain ABI/bytecode constants, not
-// bundled with any shared "where does the deployed address live" state --
-// each page that deploys or claims against a contract owns that decision
-// itself (see `loadOrCreatePrivateKey`/`loadAddress`'s docs).
-export const ballotPayoutAbi = ballotPayoutArtifact.abi;
-export const ballotPayoutBytecode = ballotPayoutArtifact.bytecode.object as Hex;
-
-// `BallotPayout` now holds a `Groth16Verifier` by composition (see that
-// contract's docs) rather than inheriting a halo2-generated verifier, so
-// deploying it is a two-step process: deploy this first, then pass its
-// address as `BallotPayout`'s first constructor argument.
-export const groth16VerifierAbi = groth16VerifierArtifact.abi;
-export const groth16VerifierBytecode = groth16VerifierArtifact.bytecode
-	.object as Hex;
-
-// Noir/UltraHonk path (circuits/ballot_cast) -- an additional proving
-// system alongside the arkworks/Groth16 one above, not a replacement (see
-// that circuit's design notes). `HonkVerifier` calls into two external
-// libraries (`RelationsLib`, `ZKTranscriptLib`, deployed separately per
-// `forge build --sizes` -- this is what keeps `HonkVerifier` itself under
-// the EIP-170 size limit), so its bytecode ships with unlinked placeholder
-// addresses that `linkHonkVerifierBytecode` fills in after those two
-// libraries are deployed.
+// Noir/UltraHonk path (circuits/ballot_cast) -- the sole proving system in
+// this repo (an earlier halo2-based path and an arkworks/Groth16 path both
+// proved the same relation and were removed once this one covered the
+// same ground, see `git log`). Exported as plain ABI/bytecode constants,
+// not bundled with any shared "where does the deployed address live"
+// state -- each page that deploys or claims against a contract owns that
+// decision itself (see `loadOrCreatePrivateKey`/`loadAddress`'s docs).
+//
+// `HonkVerifier` calls into two external libraries (`RelationsLib`,
+// `ZKTranscriptLib`, deployed separately per `forge build --sizes` -- this
+// is what keeps `HonkVerifier` itself under the EIP-170 size limit), so
+// its bytecode ships with unlinked placeholder addresses that
+// `linkHonkVerifierBytecode` fills in after those two libraries are
+// deployed.
 export const ballotPayoutHonkAbi = ballotPayoutHonkArtifact.abi;
 export const ballotPayoutHonkBytecode = ballotPayoutHonkArtifact.bytecode
 	.object as Hex;

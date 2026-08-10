@@ -35,7 +35,9 @@ async function main() {
 	console.log("Self-verifying...");
 	const valid = await verify(circuit, proofData);
 	if (!valid) {
-		throw new Error("freshly generated proof failed self-verification -- broken circuit or witness");
+		throw new Error(
+			"freshly generated proof failed self-verification -- broken circuit or witness",
+		);
 	}
 
 	const output = {
@@ -48,7 +50,9 @@ async function main() {
 		publicInputs: proofData.publicInputs,
 	};
 
-	const outputPath = process.argv[2] ?? `${CIRCUIT_DIR}/../../contracts/test/fixtures/noir_calldata.json`;
+	const outputPath =
+		process.argv[2] ??
+		`${CIRCUIT_DIR}/../../contracts/test/fixtures/noir_calldata.json`;
 	writeFileSync(outputPath, JSON.stringify(output, null, 2));
 	console.log(`Wrote ${outputPath}`);
 }

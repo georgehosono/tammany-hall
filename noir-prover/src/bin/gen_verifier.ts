@@ -1,6 +1,5 @@
 // Generates `contracts/src/HonkVerifier.sol` from the ballot_cast circuit's
-// real verification key -- the Noir counterpart of `sell-vote`'s
-// `bin/gen_groth16_verifier`. Unlike that binary, there's no expensive
+// real verification key. Unlike a Groth16 setup, there's no expensive
 // per-circuit trusted setup to run first: UltraHonk's verification key is
 // deterministic given the compiled circuit alone (transparent setup), so
 // this just loads the circuit and asks bb.js for its VK and matching
@@ -10,7 +9,11 @@
 
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { getSolidityVerifier, getVerificationKey, loadCircuit } from "../prove.js";
+import {
+	getSolidityVerifier,
+	getVerificationKey,
+	loadCircuit,
+} from "../prove.js";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 const CIRCUIT_PATH = `${HERE}../../../circuits/ballot_cast/target/ballot_cast.json`;

@@ -83,8 +83,7 @@ export default function DeployContractPage() {
 	// The real election's candidates, fetched from `services` for the
 	// picker below -- `message` (see `runDeploy`) is a deterministic
 	// function of the election and chosen candidate alone, computed
-	// client-side by `votesecure-js`, no server-side per-candidate setup
-	// needed (unlike the arkworks/Groth16 path's `/setup` endpoint).
+	// entirely client-side by `votesecure-js`, no server round-trip needed.
 	const [electionJson, setElectionJson] = useState<string | null>(null);
 	const [candidates, setCandidates] = useState<Candidate[]>([]);
 	const [selectedCandidateId, setSelectedCandidateId] = useState("");

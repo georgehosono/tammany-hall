@@ -1,8 +1,9 @@
-//! Real ballot-cast circuit: the Noir/UltraHonk counterpart of
-//! `sell-vote`'s arkworks `BallotCastCircuit`, proving the same relation
-//! (see that crate's docs) via a different proving system --
-//! `sell-vote/src/arkworks_circuit.rs` is unaffected and stays the primary
-//! path; this is an additional, independent backend.
+//! Real ballot-cast circuit: proves, via Noir/UltraHonk, that a real
+//! ballot-cast bulletin was validly signed by the DBB and encrypts a given
+//! candidate's `message` under the election's public key. An earlier
+//! halo2-based circuit and an arkworks/Groth16 one both proved the same
+//! relation and were removed once this one covered the same ground (see
+//! `git log`) -- this is now the sole proving system in this repo.
 //!
 //! 1. `Ed25519.Verify(dbb_pubkey, blob, sig)` -- the DBB's signature validly
 //!    signs the real `BallotCastBulletinData::ser()` blob. `dbb_pubkey` is
@@ -22,9 +23,7 @@
 //!
 //! Both `sig_ok` and `relation_ok` are `assert`ed rather than returned as a
 //! bool: a witness that doesn't satisfy the relation must make proving
-//! itself fail, not produce a valid proof of `false` -- matching the
-//! arkworks circuit's behavior (self-verification only ever succeeds for a
-//! witness that actually satisfies the relation).
+//! itself fail, not produce a valid proof of `false`.
 
 use bignum::ED25519_Fq as Fq;
 use bignum::bignum::BigNum;

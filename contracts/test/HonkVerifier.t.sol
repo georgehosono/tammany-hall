@@ -25,12 +25,12 @@ contract HonkVerifierTest is Test {
         assertTrue(ok, "verifier should accept a real, valid proof");
     }
 
-    /// Unlike `Groth16Verifier.verifyProof` (a pairing check that can just
-    /// return `false` for a mismatched input), UltraHonk's sumcheck
-    /// protocol fails hard -- a proof whose public inputs don't match what
-    /// it actually attests to reverts (`SumcheckFailed`) rather than
-    /// returning `false`. Either way the mismatch is rejected; this test
-    /// just reflects which failure mode this verifier actually uses.
+    /// Unlike a Groth16 verifier (a pairing check that can just return
+    /// `false` for a mismatched input), UltraHonk's sumcheck protocol fails
+    /// hard -- a proof whose public inputs don't match what it actually
+    /// attests to reverts (`SumcheckFailed`) rather than returning `false`.
+    /// Either way the mismatch is rejected; this test just reflects which
+    /// failure mode this verifier actually uses.
     /// Tampers `publicInputs[0]` (`message_x[0]`, per `main.nr`'s
     /// declaration order -- see `BallotPayoutHonk.sol`'s docs); any entry
     /// would do, this just needs *a* public input the proof doesn't match.

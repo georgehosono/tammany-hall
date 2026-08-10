@@ -1,5 +1,5 @@
 [workspace]
-members = ["common", "votesecure-js", "services", "sell-vote", "ark-crypto-primitives-sha512", "ed25519-arkworks", "noir-witness-dump"]
+members = ["common", "votesecure-js", "services", "noir-witness-dump"]
 resolver = "2"
 
 [workspace.package]
@@ -47,8 +47,6 @@ itertools = "0.15.0"
 rand_core-06 = { version = "0.6.4", package = "rand_core" }
 num-bigint = "0.4"
 num-traits = "0.2"
-sell-vote = { path = "./sell-vote" }
-clap = { version = "4", features = ["derive"] }
 
 
 # Profile settings for Anchor
@@ -61,18 +59,3 @@ codegen-units = 1
 opt-level = 3
 incremental = false
 codegen-units = 1
-
-# `ark-crypto-primitives-sha512` (vendored, see its README) needs a newer
-# `num-bigint` than crates.io's published "0.6.0" `ark-ff`/`ark-serialize`
-# pin -- patched to the exact git revisions arkworks-rs/crypto-primitives'
-# own fork development already validated this against (same revs recorded
-# in the original fork's Cargo.lock).
-[patch.crates-io]
-ark-crypto-primitives = { path = "ark-crypto-primitives-sha512" }
-ark-ff = { git = "https://github.com/arkworks-rs/algebra.git", rev = "cf60537ca39194461350db36df461a509e48adb6" }
-ark-ec = { git = "https://github.com/arkworks-rs/algebra.git", rev = "cf60537ca39194461350db36df461a509e48adb6" }
-ark-poly = { git = "https://github.com/arkworks-rs/algebra.git", rev = "cf60537ca39194461350db36df461a509e48adb6" }
-ark-serialize = { git = "https://github.com/arkworks-rs/algebra.git", rev = "cf60537ca39194461350db36df461a509e48adb6" }
-ark-r1cs-std = { git = "https://github.com/arkworks-rs/r1cs-std", rev = "45e4e2697626a9f9481fe57e70ed29c687194102" }
-ark-relations = { git = "https://github.com/arkworks-rs/snark", rev = "845ce9d50bbe535792f04b44db78b009ee402ed7" }
-ark-snark = { git = "https://github.com/arkworks-rs/snark", rev = "845ce9d50bbe535792f04b44db78b009ee402ed7" }

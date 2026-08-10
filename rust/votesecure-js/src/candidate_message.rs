@@ -5,11 +5,7 @@
 //! from `services`' `GET /authority/election` for candidate display. No
 //! live ballot data is needed: `message` is a deterministic function of the
 //! election and the chosen candidate alone, via
-//! `Election::candidate_id_to_ballot` and `encode_ballot` -- the same
-//! computation `sell-vote`'s `election_params_for_candidate` does for the
-//! arkworks/Groth16 path, duplicated here rather than shared, since
-//! `sell-vote` mustn't depend on `votesecure-js` or vice versa (see this
-//! repo's crate-boundary history).
+//! `Election::candidate_id_to_ballot` and `encode_ballot`.
 
 use ark_ec::twisted_edwards::TECurveConfig;
 use ark_ec::AdditiveGroup;
@@ -23,12 +19,10 @@ use crate::noir_bridge::fq_limbs;
 
 // ---- Ristretto255 native decode -----------------------------------------
 //
-// Verbatim port of `ed25519-arkworks::ristretto::native_decode` (see that
-// crate for the validation history: cross-checked against real
-// `curve25519-dalek` points). Depends only on `ark-ed25519`/`ark-ff`, like
-// `noir_bridge.rs`'s `edwards_decode` -- not the heavier `ed25519-arkworks`
-// (which pulls in `ark-r1cs-std`/`ark-relations`'s whole constraint-system
-// machinery, unneeded for plain field arithmetic).
+// Depends only on bare `ark-ed25519`/`ark-ff` field arithmetic, like
+// `noir_bridge.rs`'s `edwards_decode` -- no R1CS/circuit-building machinery
+// needed for plain decoding. Validated below (`decodes_real_points_onto_the_curve`)
+// against real `curve25519-dalek` points.
 
 fn is_negative(x: Ed25519Fq) -> bool {
     x.into_bigint().is_odd()
@@ -123,19 +117,22 @@ pub fn candidate_message_point(election_json: &str, candidate_id: &str) -> Resul
 
 #[cfg(test)]
 mod tests {
-    use super::ristretto_decode;
+    use super::{ristretto_decode, Ed25519Fq};
+    use ark_ec::twisted_edwards::TECurveConfig;
+    use ark_ed25519::EdwardsConfig;
+    use ark_ff::Field;
     use curve25519_dalek::constants::RISTRETTO_BASEPOINT_POINT;
     use curve25519_dalek::scalar::Scalar;
 
-    /// Cross-checks this file's ported `ristretto_decode` against
-    /// `ed25519-arkworks::ristretto::native_decode` -- the two are supposed
-    /// to be the exact same algorithm, so any transcription mistake made
-    /// porting it here (the one new risk this file introduces; `Election`
-    /// parsing and `encode_ballot` are pre-existing, already-exercised
-    /// library calls) shows up as a mismatch against that already-validated
-    /// implementation, on real `curve25519-dalek`-encoded points.
+    /// Checks this file's ported `ristretto_decode` against the one
+    /// property that matters most for a transcription mistake to violate:
+    /// the decoded `(x, y)` genuinely satisfies edwards25519's curve
+    /// equation `-x^2 + y^2 = 1 + d*x^2*y^2`, for real
+    /// `curve25519-dalek`-encoded points (not just points this file made
+    /// up itself, which would validate a self-consistent but wrong
+    /// algorithm just as happily).
     #[test]
-    fn matches_ed25519_arkworks_native_decode() {
+    fn decodes_real_points_onto_the_curve() {
         let points = [
             RISTRETTO_BASEPOINT_POINT,
             RISTRETTO_BASEPOINT_POINT * Scalar::from(12345u64),
@@ -145,9 +142,9 @@ mod tests {
         for point in points {
             let bytes = point.compress().to_bytes();
             let (x, y) = ristretto_decode(bytes);
-            let (expected_x, expected_y) = ed25519_arkworks::ristretto::native_decode(bytes);
-            assert_eq!(x, expected_x, "x mismatch for {bytes:?}");
-            assert_eq!(y, expected_y, "y mismatch for {bytes:?}");
+            let lhs = -(x * x) + y * y;
+            let rhs = Ed25519Fq::ONE + EdwardsConfig::COEFF_D * x * x * y * y;
+            assert_eq!(lhs, rhs, "decoded point isn't on the curve for {bytes:?}");
         }
     }
 }

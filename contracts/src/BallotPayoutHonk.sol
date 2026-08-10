@@ -3,33 +3,42 @@ pragma solidity ^0.8.19;
 
 import {HonkVerifier} from "./HonkVerifier.sol";
 
-/// @notice The Noir/UltraHonk counterpart of `BallotPayout.sol` -- same
-/// nullifier registry and fixed-payout logic, proving the same relation
-/// (see `circuits/ballot_cast/src/main.nr`) via a different proving system.
-/// An additional backend, not a replacement: `BallotPayout`/`Groth16Verifier`
-/// are untouched and remain the primary path.
+/// @notice Wraps a `HonkVerifier` with a nullifier registry and a fixed
+/// payout: anyone who submits a valid proof with a nullifier this contract
+/// hasn't seen before gets paid once, and can never claim again with the
+/// same nullifier. Proves the relation in `circuits/ballot_cast/src/main.nr`
+/// via Noir/UltraHonk (the sole proving system this repo uses -- an earlier
+/// halo2-based path and an arkworks/Groth16 path were both removed once
+/// this one covered the same ground, see `git log`).
 ///
 /// @dev `HonkVerifier.verify` takes a flat `(bytes proof, bytes32[]
-/// publicInputs)` rather than Groth16's structured `(a, b, c)` -- UltraHonk
-/// proofs don't have Groth16's fixed 3-group-element shape, so there's no
-/// equivalent structured decomposition to expose.
+/// publicInputs)`; holds it by composition, not inheritance, so a plain
+/// external call reaches it directly.
 ///
-/// Unlike the Groth16 path (a fresh circuit + verifying key per candidate,
-/// via `sell-vote`'s `election_params_for_candidate`), this circuit's
-/// `message` is a *public input*, not a compile-time constant -- see
-/// `circuits/ballot_cast/src/constants.nr`'s docs for why that's cheap here
-/// specifically. One compiled circuit and one deployed `HonkVerifier` then
-/// serve every candidate in the election; a `BallotPayoutHonk` instance
-/// picks its candidate by fixing the `message` it requires at deploy time
-/// and checking the proof's `message_x`/`message_y` public inputs against
-/// it below, before ever calling into the verifier.
+/// This circuit's `message` is a *public input*, not a compile-time
+/// constant -- see `circuits/ballot_cast/src/constants.nr`'s docs for why
+/// that's cheap here specifically. One compiled circuit and one deployed
+/// `HonkVerifier` then serve every candidate in the election; a
+/// `BallotPayoutHonk` instance picks its candidate by fixing the `message`
+/// it requires at deploy time and checking the proof's
+/// `message_x`/`message_y` public inputs against it below, before ever
+/// calling into the verifier.
 ///
 /// `main.nr`'s public inputs are ordered by declaration -- `message_x[0..3]`,
 /// `message_y[0..3]` -- then the return value (the nullifier) appended
 /// last, at index 6. See `noir-prover/src/prove.ts`.
 ///
-/// Same known, accepted limitations as `BallotPayout.sol` -- this is a demo,
-/// not a security-audited production system (see that contract's docs).
+/// Known, accepted limitations (this is a demo, not a security-audited
+/// production system):
+/// - The payout goes to `msg.sender`. Proofs/nullifiers are public once
+///   submitted (visible in the mempool pre-confirmation), so anyone can
+///   copy a pending legitimate claim's calldata and resubmit it with more
+///   gas to steal the payout. Not mitigated here; a real deployment would
+///   need to bind the claiming address into the proof itself (a circuit
+///   change).
+/// - `electionHash` is *not* checked by the circuit at all -- it lives
+///   inside the private, unverified blob witness. This getter is purely
+///   informational; nothing stops a deployer from mislabeling it.
 contract BallotPayoutHonk {
     error AlreadyClaimed(uint256 nullifier);
     error InvalidProof();
@@ -52,18 +61,18 @@ contract BallotPayoutHonk {
     /// This deployment's candidate: the Ristretto `message` point
     /// `claimPayout` requires the proof's `message_x`/`message_y` public
     /// inputs to match, as `noir-bignum`'s 3x120-bit limbs (same layout
-    /// `noir-witness-dump`/`votesecure-js` produce) -- *not* the compressed
-    /// 32-byte encoding `BallotPayout.sol`'s `acceptedMessage` uses, since
-    /// there's no encoding step here: the circuit's public inputs are the
-    /// raw affine coordinates.
+    /// `noir-witness-dump`/`votesecure-js` produce) -- not a compressed
+    /// 32-byte encoding, since there's no encoding step here: the circuit's
+    /// public inputs are the raw affine coordinates.
     uint256 public immutable messageX0;
     uint256 public immutable messageX1;
     uint256 public immutable messageX2;
     uint256 public immutable messageY0;
     uint256 public immutable messageY1;
     uint256 public immutable messageY2;
-    /// Informational only -- see `BallotPayout.sol`'s docs on the identical
-    /// field. Not checked by the circuit or this contract.
+    /// Informational only, an arbitrary fingerprint of the real election
+    /// hash the deployer chooses to record here -- not checked by the
+    /// circuit or this contract, nothing enforces it's accurate.
     bytes32 public immutable electionHash;
 
     mapping(uint256 => bool) public seenNullifiers;
@@ -110,7 +119,7 @@ contract BallotPayoutHonk {
 
         if (seenNullifiers[nullifier]) revert AlreadyClaimed(nullifier);
         if (address(this).balance < payoutAmount) revert InsufficientBalance();
-        // `try/catch` rather than a plain call: unlike `Groth16Verifier`'s
+        // `try/catch` rather than a plain call: unlike a Groth16 verifier's
         // pairing check (which can just return `false`), UltraHonk's
         // sumcheck protocol reverts outright on a structurally-inconsistent
         // proof/public-input pair (e.g. a tampered nullifier) instead of

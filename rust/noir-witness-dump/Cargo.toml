@@ -5,24 +5,28 @@ edition.workspace = true
 
 # Native dev-time codegen tool: regenerates `circuits/ballot_cast`'s baked-in
 # constants and a matching `Prover.toml` test witness. Deliberately its own
-# tiny crate rather than living in `sell-vote` (which must not touch the
-# Noir flow, see `git log` for why it was split out) or in `votesecure-js`
-# (that crate is specifically the wasm/browser bridge for client-side
-# proving -- this is an offline codegen tool run with `cargo run`, not
-# something the browser ever loads).
+# tiny crate -- not `votesecure-js` (that crate is specifically the
+# wasm/browser bridge for client-side proving; this is an offline codegen
+# tool run with `cargo run`, not something the browser ever loads).
 [[bin]]
 name = "noir_witness_dump"
 path = "src/main.rs"
 
 [dependencies]
-sell-vote = { workspace = true }
-ed25519-arkworks = { path = "../ed25519-arkworks" }
-# For formatting field/scalar bytes into noir-bignum's 3x120-bit limbs and
-# `0x`-hex `Field` literals -- verbatim copies of the same tiny helpers in
-# `votesecure-js/src/noir_bridge.rs` (that crate decodes a *live* cast
-# ballot's signature point client-side; this tool decodes the demo bundle's
-# points natively, at a different point in the pipeline, so duplicating a
-# handful of pure formatting functions is simpler than threading a shared
-# dependency between a wasm-facing crate and a native one for their sake).
+votesecure = { workspace = true }
+vs-cryptography = { workspace = true }
+ed25519-dalek = { workspace = true }
+uuid = { workspace = true }
+hex = { workspace = true }
+# For src/decode.rs: native (non-in-circuit) RFC8032 Edwards and
+# Ristretto255 point decode, needed to turn the demo bundle's raw bytes
+# into the `Fq` coordinates `constants.nr`/`Prover.toml` need. Bare
+# field-arithmetic crates, not a circuit-building/R1CS dependency --
+# verbatim copies of the same algorithms `votesecure-js`'s
+# `noir_bridge.rs`/`candidate_message.rs` already carry, duplicated rather
+# than shared since those live in a wasm-facing crate and this is a native
+# CLI tool with no reason to depend on each other.
+ark-ed25519 = "0.6.0"
 ark-ff = "0.6.0"
+ark-ec = "0.6.0"
 num-bigint = { workspace = true }

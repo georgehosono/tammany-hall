@@ -12,13 +12,11 @@
 //! frontend's own hands (derived from the pasted `r_s` with plain BigInt
 //! math, see `app/lib/noir-prove.ts`) -- this module never sees it.
 //!
-//! Depends directly on `ark-ed25519`/`ark-ff` rather than the heavier
-//! `ed25519-arkworks` crate (which pulls in `ark-r1cs-std`/`ark-relations`'s
-//! whole constraint-system machinery): decoding a point needs only field
-//! arithmetic, no R1CS gadgets, so there's no reason to widen this crate's
-//! wasm32 dependency surface for it. The algorithm itself is copied
-//! verbatim from `ed25519-arkworks::edwards::native_decode`, already
-//! validated there against real signatures.
+//! Depends only on bare `ark-ed25519`/`ark-ff` field arithmetic, no R1CS/
+//! circuit-building machinery -- nothing this module does needs it, so
+//! there's no reason to widen this crate's wasm32 dependency surface for
+//! it. `rust/noir-witness-dump/src/decode.rs` carries a verbatim copy of
+//! this same algorithm for its own, unrelated native-CLI use.
 
 use ark_ec::twisted_edwards::TECurveConfig;
 use ark_ed25519::{EdwardsConfig, Fq as Ed25519Fq};
@@ -29,9 +27,7 @@ use votesecure::bulletins::Bulletin;
 use votesecure::cryptography::VSerializable;
 use wasm_bindgen::prelude::*;
 
-/// RFC 8032 Edwards point decode -- verbatim copy of
-/// `ed25519-arkworks::edwards::native_decode` (see that crate for the
-/// validation history: cross-checked against real `ed25519-dalek` signatures).
+/// RFC 8032 Edwards point decode.
 fn edwards_decode(bytes: [u8; 32]) -> (Ed25519Fq, Ed25519Fq) {
     let sign = (bytes[31] >> 7) == 1;
     let mut masked = bytes;

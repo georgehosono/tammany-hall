@@ -1,9 +1,12 @@
 //! A synthetic-but-real ballot-cast bundle: real ed25519 signatures and a
 //! real ElGamal encryption end to end, standing in for "one real ballot
-//! cast from the live system" -- this demo has no live bulletin board to
-//! pull an actual one from. Shared by the test suite (`MockProver` runs)
-//! and `crate::prove` (which needs a real witness to produce a real
-//! proof).
+//! cast from the live system" -- there's no live bulletin board to pull an
+//! actual one from at circuit-build time. Ported from `sell-vote`'s module
+//! of the same name (see `git log` -- that crate, and the arkworks/Groth16
+//! path it implemented, were removed once the Noir path covered the same
+//! ground) -- this tool needs only the demo bundle itself, not
+//! `keygen_only_witness` (that was purely for Groth16's proving-key
+//! generation, meaningless for a transparent-setup proof system).
 
 use vs_cryptography::traits::groups::{CryptographicGroup, GroupScalar};
 use votesecure::bulletins::BallotCastBulletinData;
@@ -14,19 +17,22 @@ use votesecure::cryptography::{
 use votesecure::elections::string_to_election_hash;
 use votesecure::messages::{CastReqMsg, CastReqMsgData, SignedBallotMsg, SignedBallotMsgData};
 
-pub fn hex_hash(tag: u8) -> String {
+/// Total length of a real `BallotCastBulletinData::ser()` blob with
+/// production-format fields, per Stage 0 (`sell-vote/tests/stage0_offsets.rs`,
+/// before that crate's removal) -- matches `circuits/ballot_cast/src/main.nr`'s
+/// own `BLOB_LEN` global exactly.
+const BLOB_LEN: usize = 1044;
+
+fn hex_hash(tag: u8) -> String {
     hex::encode([tag; 32])
 }
 
 /// Fixed, non-secret demo election parameters: the DBB's signing key and the
-/// message/election-key group elements that `sell_vote::deploy`
-/// bakes as circuit *constants* (not witnesses). Fixed rather than randomly
-/// generated per run specifically so `bin/gen_verifier` and
-/// `bin/gen_calldata` -- separate processes, no shared state -- agree on the
-/// same constants without any file-based handoff: `gen_verifier` bakes
-/// these into the verifier contract, and a proof `gen_calldata` produces
-/// only verifies against that contract if it signed/encrypted against these
-/// exact same values.
+/// message/election-key group elements the Noir circuit bakes in as
+/// compile-time constants (`election_pubkey`) or, for `message`, always
+/// regenerates against (see `constants.nr`'s docs). Fixed rather than
+/// randomly generated per run so every invocation of this tool agrees on
+/// the same values.
 #[derive(Clone)]
 pub struct ElectionParams {
     /// Only the public key -- a real election's DBB signing key never
@@ -64,10 +70,10 @@ pub fn demo_dbb_signing_key() -> ed25519_dalek::SigningKey {
 }
 
 /// Not a real key-management story -- this demo has none -- just fixed
-/// values so every run (and both binaries) agree. `g_exp` keeps the
-/// message/election-key derivation inside `votesecure`'s own group
-/// abstraction rather than round-tripping through a hand-rolled encoding
-/// that would need to exactly match `Element`'s own `ser`/`deser` format.
+/// values so every run agrees. `g_exp` keeps the message/election-key
+/// derivation inside `votesecure`'s own group abstraction rather than
+/// round-tripping through a hand-rolled encoding that would need to
+/// exactly match `Element`'s own `ser`/`deser` format.
 pub fn demo_election_params() -> ElectionParams {
     type Scalar = <CryptographyContext as Context>::Scalar;
     ElectionParams {
@@ -78,9 +84,8 @@ pub fn demo_election_params() -> ElectionParams {
 }
 
 pub struct DemoBundle {
-    pub blob: [u8; crate::cast_blob::BLOB_LEN],
+    pub blob: [u8; BLOB_LEN],
     pub dbb_signature: ed25519_dalek::Signature,
-    pub dbb_verifying_key: ed25519_dalek::VerifyingKey,
     pub message_bytes: [u8; 32],
     pub election_pubkey_bytes: [u8; 32],
     pub w_bytes: [u8; 32],
@@ -91,9 +96,9 @@ pub fn build_demo_bundle(election: &ElectionParams) -> DemoBundle {
     let pseudonym = format!("session_{}", uuid::Uuid::new_v4());
 
     // `pk_a` only matters for the Naor-Yung well-formedness proof and `u_a`,
-    // neither of which this circuit checks (see cast_blob.rs's module docs
-    // on why only `v_b` matters) -- reusing `election_pubkey` there too
-    // avoids needing a second, separately-meaningless throwaway value.
+    // neither of which this circuit checks -- reusing `election_pubkey`
+    // there too avoids needing a second, separately-meaningless throwaway
+    // value.
     let election_pkey = ElectionKey { pk_b: election.election_pubkey, pk_a: election.election_pubkey };
     let message = [election.message];
     let w = <<CryptographyContext as Context>::Scalar as GroupScalar>::random(
@@ -136,8 +141,8 @@ pub fn build_demo_bundle(election: &ElectionParams) -> DemoBundle {
         previous_bb_msg_hash: hex_hash(0x22),
     };
     let blob_vec = cast_data.ser();
-    assert_eq!(blob_vec.len(), crate::cast_blob::BLOB_LEN);
-    let blob: [u8; crate::cast_blob::BLOB_LEN] = blob_vec.try_into().unwrap();
+    assert_eq!(blob_vec.len(), BLOB_LEN);
+    let blob: [u8; BLOB_LEN] = blob_vec.try_into().unwrap();
 
     let dbb_signing_key = demo_dbb_signing_key();
     assert_eq!(
@@ -150,43 +155,8 @@ pub fn build_demo_bundle(election: &ElectionParams) -> DemoBundle {
     DemoBundle {
         blob,
         dbb_signature,
-        dbb_verifying_key: election.dbb_verifying_key,
         message_bytes: election.message_bytes(),
         election_pubkey_bytes: election.election_pubkey_bytes(),
         w_bytes: w.ser().try_into().unwrap(),
-    }
-}
-
-/// A `BallotCastWitness` whose baked-*constant* fields (verifying key,
-/// message, election key) are the real, shared `ElectionParams` -- these
-/// determine the verifying key and so must match whatever produced a
-/// proof exactly -- and whose truly-*witnessed* fields (signature, blob,
-/// randomizer) are inert filler: keygen only runs the circuit's
-/// witness-generation code to learn its shape, it never checks constraint
-/// satisfaction (that only happens at proving time), so these values are
-/// irrelevant to the resulting verifying key. They still have to be bytes
-/// the circuit's Rust-level decoding won't panic on, though (e.g. a
-/// signature's `r` component must decode as a valid curve point) --
-/// reusing already-valid points from `election` sidesteps needing to
-/// construct new ones just for this.
-pub fn keygen_only_witness(election: &ElectionParams) -> crate::arkworks_circuit::BallotCastWitness {
-    let mut dbb_signature_bytes = [0u8; 64];
-    dbb_signature_bytes[..32].copy_from_slice(&election.dbb_verifying_key_bytes());
-    dbb_signature_bytes[32] = 1; // s = 1, a trivially valid scalar
-
-    let mut blob = [0u8; crate::cast_blob::BLOB_LEN];
-    blob[crate::cast_blob::V_B_OFFSET..crate::cast_blob::V_B_OFFSET + 32]
-        .copy_from_slice(&election.election_pubkey_bytes());
-
-    let mut w_bytes = [0u8; 32];
-    w_bytes[0] = 1;
-
-    crate::arkworks_circuit::BallotCastWitness {
-        dbb_verifying_key_bytes: election.dbb_verifying_key_bytes(),
-        dbb_signature_bytes,
-        message_bytes: election.message_bytes(),
-        election_pubkey_bytes: election.election_pubkey_bytes(),
-        blob,
-        w_bytes,
     }
 }

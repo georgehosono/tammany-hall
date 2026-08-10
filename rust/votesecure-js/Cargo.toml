@@ -23,12 +23,10 @@ tracing.workspace = true
 tracing-wasm.workspace = true
 console_error_panic_hook.workspace = true
 base64.workspace = true
-# For src/noir_bridge.rs: decoding a cast ballot's DBB signature point and
-# splitting field elements into the 3x120-bit limbs noir-bignum expects.
-# Deliberately just these two foundational field/curve crates, not the
-# heavier `ed25519-arkworks` (which pulls in ark-r1cs-std/ark-relations'
-# whole constraint-system machinery) -- decoding needs only field
-# arithmetic, no R1CS gadgets.
+# For src/noir_bridge.rs and src/candidate_message.rs: decoding Edwards/
+# Ristretto points and splitting field elements into the 3x120-bit limbs
+# noir-bignum expects. Bare field/curve arithmetic crates -- no R1CS/
+# circuit-building machinery needed for plain decoding.
 ark-ed25519 = "0.6.0"
 ark-ff = "0.6.0"
 ark-ec = "0.6.0"
@@ -36,12 +34,12 @@ num-bigint.workspace = true
 hex.workspace = true
 
 [dev-dependencies]
-# For candidate_message.rs's test: cross-checking its ported ristretto
-# decode against ed25519-arkworks's already-validated one, and against real
-# curve25519-dalek-encoded points. Test-only -- doesn't affect the wasm
-# build (candidate_message.rs's own non-test code only needs ark-ed25519/
-# ark-ff, same as noir_bridge.rs).
-ed25519-arkworks = { path = "../ed25519-arkworks" }
+# For candidate_message.rs's test: checking its ported ristretto decode
+# against real curve25519-dalek-encoded points (independently verifying the
+# result lands on the curve, not cross-checking against a second
+# implementation). Test-only -- doesn't affect the wasm build
+# (candidate_message.rs's own non-test code only needs ark-ed25519/ark-ff,
+# same as noir_bridge.rs).
 curve25519-dalek = { workspace = true }
 
 [package.metadata.cargo-machete]
