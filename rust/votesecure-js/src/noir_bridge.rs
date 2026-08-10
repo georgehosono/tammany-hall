@@ -56,7 +56,9 @@ fn limbs_120(bytes_le: &[u8]) -> [String; 3] {
     [limb(0), limb(120), limb(240)]
 }
 
-fn fq_limbs(fq: Ed25519Fq) -> [String; 3] {
+/// `pub(crate)`: also used by `candidate_message.rs` to format its own
+/// (differently-decoded, but same underlying `Ed25519Fq`) Ristretto point.
+pub(crate) fn fq_limbs(fq: Ed25519Fq) -> [String; 3] {
     limbs_120(&fq.into_bigint().to_bytes_le())
 }
 

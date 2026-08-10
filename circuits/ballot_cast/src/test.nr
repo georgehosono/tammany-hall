@@ -1,8 +1,10 @@
 //! Cross-checks for `ristretto_encode` against an independent Python
 //! reference translation of RFC 9496 §4.3.2, and structural tests of
-//! `check_ristretto_relation` against the placeholder constants in
-//! `constants.nr` (see that module's docs -- these are NOT the real demo
-//! election's values, just enough to exercise the circuit's logic).
+//! `check_ristretto_relation` against `constants.nr`'s placeholder
+//! `election_pubkey` (`[3]B`) and this file's own placeholder `message`
+//! (`[2]B`, passed in directly now that `message` is a `main.nr` public
+//! input rather than a `constants.nr` constant) -- these are NOT the real
+//! demo election's values, just enough to exercise the circuit's logic.
 
 use bignum::ED25519_Fq as Fq;
 use bignum::bignum::BigNum;
@@ -94,10 +96,17 @@ fn expected_v_b_encoding() -> [u8; 32] {
     ]
 }
 
+// `[2]B` -- the placeholder `message` these tests check against, now that
+// `message` is a `main.nr` public input rather than a `constants.nr`
+// constant (see that module's docs).
+fn demo_message() -> Ed25519 {
+    Ed25519::one().mul(ScalarField::<64>::from(2))
+}
+
 #[test]
 fn test_ristretto_relation_holds_for_correct_w() {
     let blob: [u8; 32] = expected_v_b_encoding();
-    let (ok, _) = check_ristretto_relation::<32, 0>(blob, test_w());
+    let (ok, _) = check_ristretto_relation::<32, 0>(blob, test_w(), demo_message());
     assert(ok);
 }
 
@@ -106,7 +115,7 @@ fn test_ristretto_relation_rejects_wrong_w() {
     let blob: [u8; 32] = expected_v_b_encoding();
     let mut wrong_w = test_w();
     wrong_w[0] += 1;
-    let (ok, _) = check_ristretto_relation::<32, 0>(blob, wrong_w);
+    let (ok, _) = check_ristretto_relation::<32, 0>(blob, wrong_w, demo_message());
     assert(!ok);
 }
 
@@ -118,13 +127,13 @@ fn test_w_must_be_less_than_group_order() {
     // otherwise it's a second, distinct valid witness for the same blob,
     // i.e. a second nullifier for what should be one.
     let blob: [u8; 32] = expected_v_b_encoding();
-    let (_, _) = check_ristretto_relation::<32, 0>(blob, test_w_plus_group_order());
+    let (_, _) = check_ristretto_relation::<32, 0>(blob, test_w_plus_group_order(), demo_message());
 }
 
 #[test]
 fn test_ristretto_relation_returns_w_as_field() {
     let blob: [u8; 32] = expected_v_b_encoding();
-    let (ok, w_field) = check_ristretto_relation::<32, 0>(blob, test_w());
+    let (ok, w_field) = check_ristretto_relation::<32, 0>(blob, test_w(), demo_message());
     assert(ok);
     assert(w_field != 0);
 }

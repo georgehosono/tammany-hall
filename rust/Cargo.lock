@@ -1752,6 +1752,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2bf50223579dc7cdcfb3bfcacf7069ff68243f8c363f62ffa99cf000a6b9c451"
 
 [[package]]
+name = "noir-witness-dump"
+version = "0.1.0"
+dependencies = [
+ "ark-ff",
+ "ed25519-arkworks",
+ "num-bigint 0.4.8",
+ "sell-vote",
+]
+
+[[package]]
 name = "nu-ansi-term"
 version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3035,6 +3045,8 @@ dependencies = [
  "base64",
  "common",
  "console_error_panic_hook",
+ "curve25519-dalek",
+ "ed25519-arkworks",
  "getrandom 0.2.17",
  "getrandom 0.3.4",
  "getrandom 0.4.3",

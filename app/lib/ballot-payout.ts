@@ -37,8 +37,7 @@ export const ballotPayoutHonkBytecode = ballotPayoutHonkArtifact.bytecode
 	.object as Hex;
 export const honkVerifierAbi = honkVerifierArtifact.abi;
 export const relationsLibAbi = relationsLibArtifact.abi;
-export const relationsLibBytecode = relationsLibArtifact.bytecode
-	.object as Hex;
+export const relationsLibBytecode = relationsLibArtifact.bytecode.object as Hex;
 export const zkTranscriptLibAbi = zkTranscriptLibArtifact.abi;
 export const zkTranscriptLibBytecode = zkTranscriptLibArtifact.bytecode
 	.object as Hex;
@@ -80,16 +79,16 @@ export function linkHonkVerifierBytecode(
 	return `0x${code}` as Hex;
 }
 
-// The Noir circuit has no per-candidate setup yet (unlike the Groth16 path
-// -- see election_params.rs), so it only ever proves against the one fixed
-// demo election. These are the exact same underlying values as the Groth16
-// path's demo constants (both derive from `demo_witness::demo_election_params()`),
-// printed by `sell-vote/src/bin/noir_witness_dump` / already validated in
-// `contracts/test/BallotPayoutHonk.t.sol`.
+// `election_pubkey`/`dbb_pubkey` are circuit *constants* (one compiled
+// circuit per election, not per candidate -- see
+// `circuits/ballot_cast/src/constants.nr`'s docs), still pinned to this
+// demo election's fixed values (matching `demo_witness::demo_election_params()`,
+// printed by `rust/noir-witness-dump`, already validated in
+// `contracts/test/BallotPayoutHonk.t.sol`). `message` is *not* a constant
+// (see that same file) -- it's real, per-candidate, and computed on demand
+// by `votesecure-js`'s `candidate_message_point`, not exported here.
 export const NOIR_DBB_VERIFYING_KEY: Hex =
 	"0x2152f8d19b791d24453242e15f2eab6cb7cffa7b6a5ed30097960e069881db12";
-export const NOIR_ACCEPTED_MESSAGE: Hex =
-	"0x6a493210f7499cd17fecb510ae0cea23a110e8d5b901f8acadd3095c73a3b919";
 // `services`' real `election_hash` (`string_to_election_hash("general-2026")`)
 // is 64 bytes (SHA3-512), which doesn't fit a `bytes32` constructor arg --
 // these are its two 32-byte halves. `NOIR_ELECTION_HASH` is `keccak256` of

@@ -31,12 +31,12 @@ import {
 	linkHonkVerifierBytecode,
 	loadAddress,
 	loadOrCreatePrivateKey,
-	NOIR_ACCEPTED_MESSAGE,
 	NOIR_DBB_VERIFYING_KEY,
 	NOIR_ELECTION_HASH_HI,
 	NOIR_ELECTION_HASH_LO,
 	relationsLibAbi,
 	relationsLibBytecode,
+	SERVICES_URL,
 	saveAddress,
 	zkTranscriptLibAbi,
 	zkTranscriptLibBytecode,
@@ -68,6 +68,8 @@ const ELECTION_HASH = keccak256(
 	),
 );
 
+type Candidate = { id: string; name: string; description: string };
+
 export default function DeployContractPage() {
 	const [account, setAccount] = useState<ReturnType<
 		typeof privateKeyToAccount
@@ -78,6 +80,18 @@ export default function DeployContractPage() {
 	const [deployedAddress, setDeployedAddress] = useState<Hex | null>(null);
 	const [deploying, setDeploying] = useState(false);
 
+	// The real election's candidates, fetched from `services` for the
+	// picker below -- `message` (see `runDeploy`) is a deterministic
+	// function of the election and chosen candidate alone, computed
+	// client-side by `votesecure-js`, no server-side per-candidate setup
+	// needed (unlike the arkworks/Groth16 path's `/setup` endpoint).
+	const [electionJson, setElectionJson] = useState<string | null>(null);
+	const [candidates, setCandidates] = useState<Candidate[]>([]);
+	const [selectedCandidateId, setSelectedCandidateId] = useState("");
+	const [deployedCandidateName, setDeployedCandidateName] = useState<
+		string | null
+	>(null);
+
 	useEffect(() => {
 		setAccount(
 			privateKeyToAccount(
@@ -85,6 +99,22 @@ export default function DeployContractPage() {
 			),
 		);
 		setDeployedAddress(loadAddress(LAST_DEPLOYED_ADDRESS_STORAGE_KEY));
+	}, []);
+
+	useEffect(() => {
+		fetch(`${SERVICES_URL}/authority/election`)
+			.then((r) => r.text())
+			.then((text) => {
+				setElectionJson(text);
+				const election = JSON.parse(text) as { candidates: Candidate[] };
+				setCandidates(election.candidates);
+				setSelectedCandidateId(
+					(prev) => prev || election.candidates[0]?.id || "",
+				);
+			})
+			.catch((e) =>
+				setStatusMessage(`Failed to fetch the election: ${describeError(e)}`),
+			);
 	}, []);
 
 	const publicClient = useMemo(
@@ -154,9 +184,23 @@ export default function DeployContractPage() {
 	};
 
 	const runDeploy = async () => {
-		if (!walletClient) return;
+		if (!walletClient || !electionJson || !selectedCandidateId) return;
 		setDeploying(true);
+		setDeployedCandidateName(null);
 		try {
+			// The circuit's `message` public input, real and per-candidate --
+			// a deterministic function of the election and chosen candidate
+			// alone (see `votesecure-js`'s `candidate_message_point`), computed
+			// entirely client-side, no server round-trip needed.
+			setStatusMessage("Computing the candidate's message point…");
+			const { default: initVotesecure, candidate_message_point } = await import(
+				"votesecure-js"
+			);
+			await initVotesecure();
+			const point = candidate_message_point(electionJson, selectedCandidateId);
+			const messageX = point.x.map(BigInt) as [bigint, bigint, bigint];
+			const messageY = point.y.map(BigInt) as [bigint, bigint, bigint];
+
 			// `HonkVerifier` calls into two external libraries -- deploy them
 			// first, then link their addresses into its bytecode (see
 			// `linkHonkVerifierBytecode`'s docs).
@@ -186,13 +230,18 @@ export default function DeployContractPage() {
 					verifierAddress,
 					PAYOUT_AMOUNT,
 					NOIR_DBB_VERIFYING_KEY,
-					NOIR_ACCEPTED_MESSAGE,
+					messageX,
+					messageY,
 					ELECTION_HASH,
 				],
 			);
 
 			saveAddress(LAST_DEPLOYED_ADDRESS_STORAGE_KEY, payoutAddress);
 			setDeployedAddress(payoutAddress);
+			setDeployedCandidateName(
+				candidates.find((c) => c.id === selectedCandidateId)?.name ??
+					selectedCandidateId,
+			);
 			setStatusMessage(
 				"Deployed. Fund it, then go to Sell Vote to claim a payout.",
 			);
@@ -216,7 +265,9 @@ export default function DeployContractPage() {
 			setStatusMessage("Added 1 ETH to the contract.");
 			await refreshBalance();
 		} catch (e) {
-			setStatusMessage(`Adding funds to the contract failed: ${describeError(e)}`);
+			setStatusMessage(
+				`Adding funds to the contract failed: ${describeError(e)}`,
+			);
 		}
 	};
 
@@ -230,8 +281,8 @@ export default function DeployContractPage() {
 					<p className="text-slate-600 dark:text-slate-400">
 						Deploys a fresh <code>HonkVerifier</code> (Noir/UltraHonk) and a{" "}
 						<code>BallotPayoutHonk</code> contract referencing it, to a local
-						anvil node. Proving happens entirely in your browser -- see the
-						Sell Vote page.
+						anvil node. Proving happens entirely in your browser -- see the Sell
+						Vote page.
 					</p>
 				</header>
 
@@ -240,8 +291,8 @@ export default function DeployContractPage() {
 						<CardTitle>Local Signer</CardTitle>
 						<CardDescription>
 							A private key generated and stored in this browser - not a real
-							wallet. Automatically funded via <code>anvil_setBalance</code>{" "}
-							on a local anvil node, no action needed.
+							wallet. Automatically funded via <code>anvil_setBalance</code> on
+							a local anvil node, no action needed.
 						</CardDescription>
 					</CardHeader>
 					<CardContent className="space-y-3">
@@ -257,20 +308,57 @@ export default function DeployContractPage() {
 					<CardHeader>
 						<CardTitle>Deploy</CardTitle>
 						<CardDescription>
-							Deploys with <code>payoutAmount = 0.01 ETH</code> against this
-							demo's fixed election constants (the Noir circuit doesn't yet
-							support per-candidate setup the way the arkworks/Groth16 path
-							does). Copy the deployed address below into the Sell Vote page
-							yourself -- that page doesn't read anything from this one.
+							Deploys with <code>payoutAmount = 0.01 ETH</code>, paying out for
+							whichever real candidate you pick below -- their{" "}
+							<code>message</code> point is computed client-side and checked by
+							the contract against every claim. Copy the deployed address below
+							into the Sell Vote page yourself -- that page doesn't read
+							anything from this one.
 						</CardDescription>
 					</CardHeader>
 					<CardContent className="space-y-3">
-						<Button onClick={runDeploy} disabled={deploying} className="w-full">
+						<div className="space-y-1">
+							<label
+								htmlFor="candidate"
+								className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400"
+							>
+								Candidate
+							</label>
+							<select
+								id="candidate"
+								value={selectedCandidateId}
+								onChange={(e) => setSelectedCandidateId(e.target.value)}
+								disabled={candidates.length === 0}
+								className="w-full p-3 bg-slate-100 dark:bg-slate-800 rounded-lg text-sm border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
+							>
+								{candidates.length === 0 && <option>Loading…</option>}
+								{candidates.map((c) => (
+									<option key={c.id} value={c.id}>
+										{c.name}
+									</option>
+								))}
+							</select>
+						</div>
+						<Button
+							onClick={runDeploy}
+							disabled={deploying || !electionJson || !selectedCandidateId}
+							className="w-full"
+						>
 							{deploying && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
 							Deploy BallotPayoutHonk
 						</Button>
 						{deployedAddress && (
 							<div className="space-y-2">
+								{deployedCandidateName && (
+									<div>
+										<p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
+											Pays out for
+										</p>
+										<div className={codeBlockClass}>
+											{deployedCandidateName}
+										</div>
+									</div>
+								)}
 								<div>
 									<p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
 										Deployed address

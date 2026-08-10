@@ -25,7 +25,11 @@ export function loadCircuit(path: string): CompiledCircuit {
 export type BallotCastProof = {
 	/** Raw proof bytes, ready to hex-encode as `HonkVerifier.verify`'s `bytes proof` argument. */
 	proof: Uint8Array;
-	/** `0x`-prefixed 32-byte hex strings, ready to pass as `bytes32[] publicInputs` -- the sole entry is the nullifier. */
+	/**
+	 * `0x`-prefixed 32-byte hex strings, ready to pass as `bytes32[] publicInputs`.
+	 * Ordered by `main.nr`'s public inputs: `message_x[0..3]`, `message_y[0..3]`,
+	 * then the return value (the nullifier) last, at index `length - 1`.
+	 */
 	publicInputs: string[];
 };
 

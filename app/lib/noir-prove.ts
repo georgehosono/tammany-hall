@@ -20,6 +20,16 @@ export type NoirPublicFields = {
 	blob: number[];
 };
 
+/** The Noir circuit's `message_x`/`message_y` public inputs -- `noir-bignum`'s
+ * 3x120-bit limbs, as `0x`-hex strings. Computed by `votesecure-js`'s
+ * `candidate_message_point` (deploy-contract) or read straight off a
+ * deployed `BallotPayoutHonk`'s `messageX0..2`/`messageY0..2` getters
+ * (sell-vote) -- either way, the same shape the circuit expects. */
+export type NoirMessageLimbs = {
+	x: [string, string, string];
+	y: [string, string, string];
+};
+
 export type NoirClaimData = {
 	nullifier: Hex;
 	proof: Hex;
@@ -44,8 +54,13 @@ function base64ToBytes(b64: string): Uint8Array {
  * `votesecure-js` (see its `noir_bridge` module) -- no server anywhere does
  * Noir-specific work. Never touches the randomizer.
  */
-export async function fetchAndDecodePublicFields(servicesUrl: string, castTracker: string): Promise<NoirPublicFields> {
-	const res = await fetch(`${servicesUrl}/ballotbox/bulletin/${encodeURIComponent(castTracker)}`);
+export async function fetchAndDecodePublicFields(
+	servicesUrl: string,
+	castTracker: string,
+): Promise<NoirPublicFields> {
+	const res = await fetch(
+		`${servicesUrl}/ballotbox/bulletin/${encodeURIComponent(castTracker)}`,
+	);
 	if (!res.ok) {
 		const body = await res.json().catch(() => ({}));
 		throw new Error(body.error ?? `HTTP ${res.status}`);
@@ -56,7 +71,9 @@ export async function fetchAndDecodePublicFields(servicesUrl: string, castTracke
 		throw new Error("tracker does not point to a BallotCast bulletin");
 	}
 
-	const { default: init, decode_ballot_cast_noir_fields } = await import("votesecure-js");
+	const { default: init, decode_ballot_cast_noir_fields } = await import(
+		"votesecure-js"
+	);
 	await init();
 	const fields = decode_ballot_cast_noir_fields(b64);
 	return {
@@ -84,7 +101,9 @@ function limbs120(bytesLe: Uint8Array): [string, string, string] {
  * have been run at least once (see circuits/ballot_cast/README-equivalent
  * docs); this is a gitignored build artifact, not source. */
 async function loadCircuit() {
-	const mod = await import("../../circuits/ballot_cast/target/ballot_cast.json");
+	const mod = await import(
+		"../../circuits/ballot_cast/target/ballot_cast.json"
+	);
 	return mod.default as { bytecode: string; abi: unknown };
 }
 
@@ -93,14 +112,20 @@ async function loadCircuit() {
  * cast ballot's public fields (fetched server-side only because decoding
  * VoteSecure's binary bulletin format has no JS/TS implementation, see
  * `noir_bridge.rs`) with the caller's own randomizer (never sent anywhere)
- * to execute the circuit and generate a real UltraHonk proof.
+ * and the candidate this claim is for (`message`) to execute the circuit
+ * and generate a real UltraHonk proof.
  */
-export async function proveBallotCast(publicFields: NoirPublicFields, randomizerB64: string): Promise<NoirClaimData> {
-	const [{ Noir }, { Barretenberg, UltraHonkBackend }, circuit] = await Promise.all([
-		import("@noir-lang/noir_js"),
-		import("@aztec/bb.js"),
-		loadCircuit(),
-	]);
+export async function proveBallotCast(
+	publicFields: NoirPublicFields,
+	randomizerB64: string,
+	message: NoirMessageLimbs,
+): Promise<NoirClaimData> {
+	const [{ Noir }, { Barretenberg, UltraHonkBackend }, circuit] =
+		await Promise.all([
+			import("@noir-lang/noir_js"),
+			import("@aztec/bb.js"),
+			loadCircuit(),
+		]);
 
 	const w = limbs120(base64ToBytes(randomizerB64));
 
@@ -110,6 +135,8 @@ export async function proveBallotCast(publicFields: NoirPublicFields, randomizer
 		sig_scalar: publicFields.sig_scalar,
 		blob: publicFields.blob.map(String),
 		w,
+		message_x: message.x,
+		message_y: message.y,
 	};
 
 	// biome-ignore lint/suspicious/noExplicitAny: `CompiledCircuit`'s `abi` type is deliberately opaque here -- the JSON asset is trusted, not user input.
@@ -124,9 +151,16 @@ export async function proveBallotCast(publicFields: NoirPublicFields, randomizer
 	const api = await Barretenberg.new({ srsSize: 1 << 20 });
 	try {
 		const backend = new UltraHonkBackend(circuit.bytecode, api);
-		const proofData = await backend.generateProof(witness, { verifierTarget: "evm" });
+		const proofData = await backend.generateProof(witness, {
+			verifierTarget: "evm",
+		});
+		// `main.nr`'s public inputs are ordered by declaration
+		// (`message_x[0..3]`, `message_y[0..3]`), then the return value (the
+		// nullifier) appended last -- not index 0. See `BallotPayoutHonk.sol`'s
+		// docs.
+		const nullifier = proofData.publicInputs[proofData.publicInputs.length - 1];
 		return {
-			nullifier: proofData.publicInputs[0] as Hex,
+			nullifier: nullifier as Hex,
 			proof: bytesToHex(proofData.proof),
 			publicInputs: proofData.publicInputs as Hex[],
 		};

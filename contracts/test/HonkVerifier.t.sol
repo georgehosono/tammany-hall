@@ -31,7 +31,10 @@ contract HonkVerifierTest is Test {
     /// it actually attests to reverts (`SumcheckFailed`) rather than
     /// returning `false`. Either way the mismatch is rejected; this test
     /// just reflects which failure mode this verifier actually uses.
-    function test_rejectsProofForWrongNullifier() public {
+    /// Tampers `publicInputs[0]` (`message_x[0]`, per `main.nr`'s
+    /// declaration order -- see `BallotPayoutHonk.sol`'s docs); any entry
+    /// would do, this just needs *a* public input the proof doesn't match.
+    function test_rejectsProofForTamperedPublicInput() public {
         bytes32[] memory tampered = publicInputs;
         tampered[0] = bytes32(uint256(tampered[0]) + 1);
         vm.expectRevert();

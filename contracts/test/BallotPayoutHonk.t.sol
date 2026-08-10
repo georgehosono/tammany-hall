@@ -12,12 +12,11 @@ import {BallotPayoutHonk} from "../src/BallotPayoutHonk.sol";
 /// Noir counterpart of `BallotPayout.t.sol`.
 contract BallotPayoutHonkTest is Test {
     uint256 constant PAYOUT_AMOUNT = 0.01 ether;
-    // Circuit constants baked into `circuits/ballot_cast/src/constants.nr`
-    // by `sell-vote/src/bin/noir_witness_dump` -- must match exactly, or
-    // this fixture's proof was made against a different relation than this
-    // deployment claims to accept.
+    // Circuit constant baked into `circuits/ballot_cast/src/constants.nr`
+    // by `rust/noir-witness-dump` -- must match exactly, or this fixture's
+    // proof was made against a different relation than this deployment
+    // claims to accept.
     bytes32 constant DBB_VERIFYING_KEY = 0x2152f8d19b791d24453242e15f2eab6cb7cffa7b6a5ed30097960e069881db12;
-    bytes32 constant ACCEPTED_MESSAGE = 0x6a493210f7499cd17fecb510ae0cea23a110e8d5b901f8acadd3095c73a3b919;
     bytes32 constant ELECTION_HASH = keccak256("verify-test-election");
 
     BallotPayoutHonk internal payout;
@@ -26,19 +25,31 @@ contract BallotPayoutHonkTest is Test {
     uint256 internal nullifier;
 
     function setUp() public {
-        HonkVerifier verifier = new HonkVerifier();
-        payout = new BallotPayoutHonk(verifier, PAYOUT_AMOUNT, DBB_VERIFYING_KEY, ACCEPTED_MESSAGE, ELECTION_HASH);
-
         string memory json = vm.readFile("test/fixtures/noir_calldata.json");
         proof = vm.parseJsonBytes(json, ".proof");
         publicInputs = vm.parseJsonBytes32Array(json, ".publicInputs");
-        nullifier = uint256(publicInputs[0]);
+        // `message_x[0..3]`, `message_y[0..3]`, then the nullifier last --
+        // see `BallotPayoutHonk.sol`'s docs. Read straight from the fixture
+        // (the demo bundle's real message) rather than hardcoded, so this
+        // test doesn't silently drift from whatever `noir-witness-dump`
+        // last generated.
+        nullifier = uint256(publicInputs[6]);
+        uint256[3] memory messageX = [uint256(publicInputs[0]), uint256(publicInputs[1]), uint256(publicInputs[2])];
+        uint256[3] memory messageY = [uint256(publicInputs[3]), uint256(publicInputs[4]), uint256(publicInputs[5])];
+
+        HonkVerifier verifier = new HonkVerifier();
+        payout = new BallotPayoutHonk(verifier, PAYOUT_AMOUNT, DBB_VERIFYING_KEY, messageX, messageY, ELECTION_HASH);
     }
 
     function test_viewGettersReturnConstructorValues() public view {
         assertEq(payout.payoutAmount(), PAYOUT_AMOUNT);
         assertEq(payout.dbbVerifyingKey(), DBB_VERIFYING_KEY);
-        assertEq(payout.acceptedMessage(), ACCEPTED_MESSAGE);
+        assertEq(payout.messageX0(), uint256(publicInputs[0]));
+        assertEq(payout.messageX1(), uint256(publicInputs[1]));
+        assertEq(payout.messageX2(), uint256(publicInputs[2]));
+        assertEq(payout.messageY0(), uint256(publicInputs[3]));
+        assertEq(payout.messageY1(), uint256(publicInputs[4]));
+        assertEq(payout.messageY2(), uint256(publicInputs[5]));
         assertEq(payout.electionHash(), ELECTION_HASH);
     }
 
@@ -68,7 +79,7 @@ contract BallotPayoutHonkTest is Test {
 
     function test_claimRevertsWhenContractUnderfunded() public {
         // Contract holds nothing -- InsufficientBalance must fire before
-        // proof verification is even attempted.
+        // the message check or proof verification are even attempted.
         vm.expectRevert(BallotPayoutHonk.InsufficientBalance.selector);
         payout.claimPayout(proof, publicInputs);
     }
@@ -76,8 +87,30 @@ contract BallotPayoutHonkTest is Test {
     function test_claimRevertsForWrongNullifier() public {
         vm.deal(address(payout), PAYOUT_AMOUNT);
         bytes32[] memory tampered = publicInputs;
-        tampered[0] = bytes32(uint256(tampered[0]) + 1);
+        tampered[6] = bytes32(uint256(tampered[6]) + 1);
         vm.expectRevert(BallotPayoutHonk.InvalidProof.selector);
         payout.claimPayout(proof, tampered);
+    }
+
+    function test_claimRevertsForWrongMessage() public {
+        // A structurally valid proof (real signature, real nullifier) for a
+        // *different* message than this deployment's candidate must be
+        // rejected before ever reaching the verifier -- checked via the
+        // dedicated `WrongMessage` error, not folded into `InvalidProof`.
+        vm.deal(address(payout), PAYOUT_AMOUNT);
+        bytes32[] memory tampered = publicInputs;
+        tampered[0] = bytes32(uint256(tampered[0]) + 1);
+        vm.expectRevert(BallotPayoutHonk.WrongMessage.selector);
+        payout.claimPayout(proof, tampered);
+    }
+
+    function test_claimRevertsForWrongPublicInputCount() public {
+        vm.deal(address(payout), PAYOUT_AMOUNT);
+        bytes32[] memory tooShort = new bytes32[](6);
+        for (uint256 i = 0; i < 6; i++) {
+            tooShort[i] = publicInputs[i];
+        }
+        vm.expectRevert(abi.encodeWithSelector(BallotPayoutHonk.WrongPublicInputCount.selector, 6));
+        payout.claimPayout(proof, tooShort);
     }
 }

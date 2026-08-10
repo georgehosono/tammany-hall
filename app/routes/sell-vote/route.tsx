@@ -27,10 +27,15 @@ import {
 	describeError,
 	loadAddress,
 	loadOrCreatePrivateKey,
-	saveAddress,
 	SERVICES_URL,
+	saveAddress,
 } from "~/lib/ballot-payout";
-import { fetchAndDecodePublicFields, type NoirClaimData, proveBallotCast } from "~/lib/noir-prove";
+import {
+	fetchAndDecodePublicFields,
+	type NoirClaimData,
+	type NoirMessageLimbs,
+	proveBallotCast,
+} from "~/lib/noir-prove";
 import type { Route } from "./+types/route";
 
 export function meta(_: Route.MetaArgs) {
@@ -47,9 +52,20 @@ export function meta(_: Route.MetaArgs) {
 type ViewState = {
 	payoutAmount: bigint;
 	dbbVerifyingKey: Hex;
-	acceptedMessage: Hex;
+	message: NoirMessageLimbs;
 	electionHash: Hex;
+	/** Looked up by trying every real candidate's computed `message` against
+	 * this contract's -- best-effort only (see `refreshViewState`), null
+	 * while loading or if no match was found. */
+	candidateName: string | null;
 };
+
+/** `noir-bignum`'s 3x120-bit limb layout, formatted the same
+ * `0x`-hex-per-limb way `votesecure-js`/`noir-witness-dump` produce, from a
+ * contract's plain `uint256` view-getter return values. */
+function uint256ToLimb(v: bigint): string {
+	return `0x${v.toString(16)}`;
+}
 
 // This page's own signer and "last address I typed in" memory --
 // deliberately not the same key as Deploy Contract's. This page must work
@@ -57,7 +73,8 @@ type ViewState = {
 // BallotPayoutHonk address they were given and read its state directly
 // from chain, they don't inherit anything from another page's storage.
 const SELL_VOTE_PRIVATE_KEY_STORAGE_KEY = "vote-insecure-sell-vote-key";
-const LAST_ENTERED_CONTRACT_ADDRESS_STORAGE_KEY = "vote-insecure-sell-vote-last-contract";
+const LAST_ENTERED_CONTRACT_ADDRESS_STORAGE_KEY =
+	"vote-insecure-sell-vote-last-contract";
 
 export default function SellVotePage() {
 	const [contractAddressInput, setContractAddressInput] = useState("");
@@ -128,13 +145,53 @@ export default function SellVotePage() {
 		refreshBalance();
 	}, [refreshBalance]);
 
+	// Best-effort only: tries every real candidate's computed `message`
+	// against the contract's, purely for a friendlier display -- proving
+	// and claiming below never depend on this succeeding, only on
+	// `viewState.message` read directly from the contract.
+	const lookUpCandidateName = useCallback(async (message: NoirMessageLimbs) => {
+		try {
+			const res = await fetch(`${SERVICES_URL}/authority/election`);
+			if (!res.ok) return;
+			const electionJson = await res.text();
+			const election = JSON.parse(electionJson) as {
+				candidates: { id: string; name: string }[];
+			};
+			const { default: initVotesecure, candidate_message_point } = await import(
+				"votesecure-js"
+			);
+			await initVotesecure();
+			const limbsEqual = (a: readonly string[], b: readonly string[]) =>
+				a.every((v, i) => BigInt(v) === BigInt(b[i]));
+			for (const c of election.candidates) {
+				const point = candidate_message_point(electionJson, c.id);
+				if (limbsEqual(point.x, message.x) && limbsEqual(point.y, message.y)) {
+					setViewState((prev) =>
+						prev ? { ...prev, candidateName: c.name } : prev,
+					);
+					return;
+				}
+			}
+		} catch {
+			// Leave candidateName null -- see comment above.
+		}
+	}, []);
+
 	const refreshViewState = useCallback(async () => {
 		if (!contractAddress) {
 			setViewState(null);
 			return;
 		}
 		try {
-			const [payoutAmount, dbbVerifyingKey, acceptedMessage, electionHash] =
+			const messageFields = [
+				"messageX0",
+				"messageX1",
+				"messageX2",
+				"messageY0",
+				"messageY1",
+				"messageY2",
+			] as const;
+			const [payoutAmount, dbbVerifyingKey, electionHash, ...messageLimbs] =
 				await Promise.all([
 					publicClient.readContract({
 						address: contractAddress,
@@ -149,25 +206,34 @@ export default function SellVotePage() {
 					publicClient.readContract({
 						address: contractAddress,
 						abi: ballotPayoutHonkAbi,
-						functionName: "acceptedMessage",
-					}),
-					publicClient.readContract({
-						address: contractAddress,
-						abi: ballotPayoutHonkAbi,
 						functionName: "electionHash",
 					}),
+					...messageFields.map((functionName) =>
+						publicClient.readContract({
+							address: contractAddress,
+							abi: ballotPayoutHonkAbi,
+							functionName,
+						}),
+					),
 				]);
+			const [x0, x1, x2, y0, y1, y2] = messageLimbs as bigint[];
+			const message: NoirMessageLimbs = {
+				x: [uint256ToLimb(x0), uint256ToLimb(x1), uint256ToLimb(x2)],
+				y: [uint256ToLimb(y0), uint256ToLimb(y1), uint256ToLimb(y2)],
+			};
 			setViewState({
 				payoutAmount: payoutAmount as bigint,
 				dbbVerifyingKey: dbbVerifyingKey as Hex,
-				acceptedMessage: acceptedMessage as Hex,
+				message,
 				electionHash: electionHash as Hex,
+				candidateName: null,
 			});
+			lookUpCandidateName(message);
 		} catch (e) {
 			setViewState(null);
 			setStatusMessage(`Failed to read contract state: ${describeError(e)}`);
 		}
-	}, [publicClient, contractAddress]);
+	}, [publicClient, contractAddress, lookUpCandidateName]);
 
 	useEffect(() => {
 		refreshViewState();
@@ -196,15 +262,25 @@ export default function SellVotePage() {
 	};
 
 	const runProve = async () => {
-		if (!castTracker || !randomizerB64) return;
+		if (!castTracker || !randomizerB64 || !viewState) return;
 		setProving(true);
 		setStatusMessage("Fetching the cast ballot's public fields…");
 		setProof(null);
 		try {
-			const publicFields = await fetchAndDecodePublicFields(SERVICES_URL, castTracker);
+			const publicFields = await fetchAndDecodePublicFields(
+				SERVICES_URL,
+				castTracker,
+			);
 
 			setStatusMessage("Proving in your browser (nothing is sent anywhere)…");
-			const claimData = await proveBallotCast(publicFields, randomizerB64);
+			// `message` comes straight from the contract's own state (read in
+			// `refreshViewState`), not recomputed here -- this is the exact
+			// candidate this specific deployment pays for, whatever it is.
+			const claimData = await proveBallotCast(
+				publicFields,
+				randomizerB64,
+				viewState.message,
+			);
 			setProof(claimData);
 			setStatusMessage("Proof generated. Ready to claim.");
 		} catch (e) {
@@ -285,9 +361,9 @@ export default function SellVotePage() {
 						<CardTitle>Local Signer</CardTitle>
 						<CardDescription>
 							A private key generated and stored in this browser - not a real
-							wallet, and separate from any signer used on other pages. Fund
-							it against a local anvil node before claiming (gas only; the
-							payout itself comes from the contract's own balance).
+							wallet, and separate from any signer used on other pages. Fund it
+							against a local anvil node before claiming (gas only; the payout
+							itself comes from the contract's own balance).
 						</CardDescription>
 					</CardHeader>
 					<CardContent className="space-y-3">
@@ -309,8 +385,8 @@ export default function SellVotePage() {
 						<CardHeader>
 							<CardTitle>Contract State</CardTitle>
 							<CardDescription>
-								Read directly from the deployed <code>BallotPayoutHonk</code>{" "}
-								at <code>{contractAddress}</code>.
+								Read directly from the deployed <code>BallotPayoutHonk</code> at{" "}
+								<code>{contractAddress}</code>.
 							</CardDescription>
 						</CardHeader>
 						<CardContent className="space-y-3">
@@ -334,17 +410,30 @@ export default function SellVotePage() {
 									</div>
 									<div>
 										<p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
-											Accepted message
+											Pays out for
 										</p>
 										<div className={codeBlockClass}>
-											{viewState.acceptedMessage}
+											{viewState.candidateName ??
+												"(candidate lookup failed -- see message limbs below)"}
+										</div>
+									</div>
+									<div>
+										<p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
+											Accepted message (x, y limbs)
+										</p>
+										<div className={codeBlockClass}>
+											x: {viewState.message.x.join(", ")}
+											<br />
+											y: {viewState.message.y.join(", ")}
 										</div>
 									</div>
 									<div>
 										<p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
 											Election hash (informational only)
 										</p>
-										<div className={codeBlockClass}>{viewState.electionHash}</div>
+										<div className={codeBlockClass}>
+											{viewState.electionHash}
+										</div>
 									</div>
 								</div>
 							) : (
@@ -407,7 +496,9 @@ export default function SellVotePage() {
 							<Button
 								variant="outline"
 								onClick={runProve}
-								disabled={proving || !castTracker || !randomizerB64}
+								disabled={
+									proving || !castTracker || !randomizerB64 || !viewState
+								}
 								className="w-full"
 							>
 								{proving && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}

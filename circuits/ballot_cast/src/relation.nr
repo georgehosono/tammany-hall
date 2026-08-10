@@ -2,16 +2,22 @@
 //! where `v_b`'s canonical Ristretto encoding sits at a fixed byte offset in
 //! the signed blob (`cast_blob::V_B_OFFSET` on the Rust side). Ported from
 //! the original nargo_test gate-count spike's `check_ristretto_relation`;
-//! see `constants.nr` for why `message`/`election_pubkey` must be
-//! compile-time constants, never witnesses.
+//! see `constants.nr` for why `election_pubkey` must be a compile-time
+//! constant, never a witness. `message` is the one exception: it's only
+//! ever added to a point here, never scalar-multiplied, so unlike
+//! `election_pubkey` it costs nothing extra to accept as a public input
+//! (`main.nr`'s `message_x`/`message_y`, passed in here already assembled
+//! into a point) instead of a circuit constant -- see `constants.nr` for
+//! why that's worth doing.
 
 use bignum::ED25519_Fr as Fr;
 use bignum::bignum::BigNum;
 use edwards_bignum::CurveTrait;
 use edwards_bignum::ScalarField;
+use edwards_bignum::ed25519::Ed25519;
 use std::static_assert;
 
-use crate::constants::{hardcoded_m, hardcoded_q};
+use crate::constants::hardcoded_q;
 use crate::ristretto::ristretto_encode;
 
 /// Checks `v_b = message + [w]election_pubkey` and that `v_b`'s canonical
@@ -34,6 +40,7 @@ use crate::ristretto::ristretto_encode;
 pub fn check_ristretto_relation<let BLOB_LEN: u32, let V_B_OFFSET: u32>(
     blob: [u8; BLOB_LEN],
     w: [u128; 3],
+    message: Ed25519,
 ) -> (bool, Field) {
     // V_B_OFFSET is a `let` generic (resolved at compile time), so this
     // bound is enforced at compile time rather than being a runtime check
@@ -59,7 +66,7 @@ pub fn check_ristretto_relation<let BLOB_LEN: u32, let V_B_OFFSET: u32>(
     let w_field = (w_limbs[0] as Field) + (w_limbs[1] as Field) * p120 + (w_limbs[2] as Field) * p120 * p120;
     let w_scalar = ScalarField::<64>::from(w_field);
 
-    let v_b_point = hardcoded_m() + election_pubkey.mul(w_scalar);
+    let v_b_point = message + election_pubkey.mul(w_scalar);
     let v_b_encoded = ristretto_encode(v_b_point);
 
     let mut relation_ok = true;

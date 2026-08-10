@@ -9,9 +9,16 @@
 //!    a circuit *constant* (see `constants.nr`); only the signature (`R`,
 //!    `s`) is a witness.
 //! 2. `v_b = message + [w]election_pubkey`, checked against the blob's
-//!    fixed `V_B_OFFSET` (see `relation.nr`). `message`/`election_pubkey`
-//!    are also circuit constants.
-//! 3. Nullifier: `Poseidon2(w)`, the circuit's sole public output.
+//!    fixed `V_B_OFFSET` (see `relation.nr`). `election_pubkey` is a
+//!    circuit constant; `message` is a *public input* (`message_x`/`_y`) --
+//!    the one per-candidate value in this relation, and cheap to expose
+//!    this way since it's never scalar-multiplied (see `constants.nr`).
+//!    A deployer picks which candidate a `BallotPayoutHonk` instance pays
+//!    for by fixing the `message` it requires at deploy time and checking
+//!    it against this public input on-chain -- one compiled circuit and
+//!    verifying key then serves every candidate in the election, not just
+//!    one fixed bundle.
+//! 3. Nullifier: `Poseidon2(w)`, also a public output.
 //!
 //! Both `sig_ok` and `relation_ok` are `assert`ed rather than returned as a
 //! bool: a witness that doesn't satisfy the relation must make proving
@@ -48,17 +55,20 @@ fn main(
     sig_scalar: Field,
     blob: [u8; BLOB_LEN],
     w: [u128; 3],
+    message_x: pub [u128; 3],
+    message_y: pub [u128; 3],
 ) -> pub Field {
     let pubkey = hardcoded_dbb_pubkey();
     let sig_point = Ed25519::from((Fq::from_limbs(sig_point_x), Fq::from_limbs(sig_point_y)));
     let s = ScalarField::<64>::from(sig_scalar);
 
-    let mut message: BoundedVec<u8, BLOB_LEN> = BoundedVec::new();
-    message.extend_from_array(blob);
-    let sig_ok = ed25519_verify(pubkey, s, sig_point, message);
+    let mut signed_message: BoundedVec<u8, BLOB_LEN> = BoundedVec::new();
+    signed_message.extend_from_array(blob);
+    let sig_ok = ed25519_verify(pubkey, s, sig_point, signed_message);
     assert(sig_ok);
 
-    let (relation_ok, w_field) = check_ristretto_relation::<BLOB_LEN, V_B_OFFSET>(blob, w);
+    let message = Ed25519::from((Fq::from_limbs(message_x), Fq::from_limbs(message_y)));
+    let (relation_ok, w_field) = check_ristretto_relation::<BLOB_LEN, V_B_OFFSET>(blob, w, message);
     assert(relation_ok);
 
     Poseidon2::hash([w_field], 1)

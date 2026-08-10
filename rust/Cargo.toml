@@ -1,5 +1,5 @@
 [workspace]
-members = ["common", "votesecure-js", "services", "sell-vote", "ark-crypto-primitives-sha512", "ed25519-arkworks"]
+members = ["common", "votesecure-js", "services", "sell-vote", "ark-crypto-primitives-sha512", "ed25519-arkworks", "noir-witness-dump"]
 resolver = "2"
 
 [workspace.package]
