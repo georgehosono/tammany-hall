@@ -32,10 +32,6 @@ uuid = { workspace = true }
 hex = { workspace = true }
 # For src/bin/prove_cli.rs.
 clap = { workspace = true }
-# For src/bin/prover_server.rs.
-axum = { workspace = true }
-tokio = { workspace = true, features = ["full"] }
-tower-http = { workspace = true, features = ["cors"] }
 # For src/real_witness.rs, fetching a real cast ballot's bulletin from
 # `services` (a plain native HTTP client -- these routes are ordinary Axum
 # JSON endpoints, nothing wasm-specific about them).
@@ -45,6 +41,8 @@ serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true, features = ["env-filter"] }
-# For src/bin/noir_witness_dump.rs: splitting field elements into the
-# 3x120-bit limbs noir-bignum expects.
-num-bigint = "0.4"
+
+[dev-dependencies]
+# Mock HTTP servers in tests/real_witness.rs.
+axum = { workspace = true }
+tokio = { workspace = true, features = ["full"] }

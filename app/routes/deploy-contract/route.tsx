@@ -29,7 +29,7 @@ import {
 	describeError,
 	honkVerifierAbi,
 	linkHonkVerifierBytecode,
-	loadContractAddress,
+	loadAddress,
 	loadOrCreatePrivateKey,
 	NOIR_ACCEPTED_MESSAGE,
 	NOIR_DBB_VERIFYING_KEY,
@@ -37,7 +37,7 @@ import {
 	NOIR_ELECTION_HASH_LO,
 	relationsLibAbi,
 	relationsLibBytecode,
-	saveContractAddress,
+	saveAddress,
 	zkTranscriptLibAbi,
 	zkTranscriptLibBytecode,
 } from "~/lib/ballot-payout";
@@ -52,6 +52,13 @@ export function meta(_: Route.MetaArgs) {
 		},
 	];
 }
+
+// This page's own signer and "last address I deployed" memory -- deliberately
+// not shared with Sell Vote's storage keys. There's no reason a vote-seller
+// should be the same browser identity as whoever deployed the contract, and
+// Sell Vote must work for someone who never visited this page at all.
+const DEPLOYER_PRIVATE_KEY_STORAGE_KEY = "vote-insecure-deployer-key";
+const LAST_DEPLOYED_ADDRESS_STORAGE_KEY = "vote-insecure-last-deployed-address";
 
 const PAYOUT_AMOUNT = parseEther("0.01");
 const ELECTION_HASH = keccak256(
@@ -72,8 +79,12 @@ export default function DeployContractPage() {
 	const [deploying, setDeploying] = useState(false);
 
 	useEffect(() => {
-		setAccount(privateKeyToAccount(loadOrCreatePrivateKey()));
-		setDeployedAddress(loadContractAddress());
+		setAccount(
+			privateKeyToAccount(
+				loadOrCreatePrivateKey(DEPLOYER_PRIVATE_KEY_STORAGE_KEY),
+			),
+		);
+		setDeployedAddress(loadAddress(LAST_DEPLOYED_ADDRESS_STORAGE_KEY));
 	}, []);
 
 	const publicClient = useMemo(
@@ -180,7 +191,7 @@ export default function DeployContractPage() {
 				],
 			);
 
-			saveContractAddress(payoutAddress);
+			saveAddress(LAST_DEPLOYED_ADDRESS_STORAGE_KEY, payoutAddress);
 			setDeployedAddress(payoutAddress);
 			setStatusMessage(
 				"Deployed. Fund it, then go to Sell Vote to claim a payout.",
@@ -249,8 +260,8 @@ export default function DeployContractPage() {
 							Deploys with <code>payoutAmount = 0.01 ETH</code> against this
 							demo's fixed election constants (the Noir circuit doesn't yet
 							support per-candidate setup the way the arkworks/Groth16 path
-							does). Deploying again overwrites the address the Sell Vote page
-							uses.
+							does). Copy the deployed address below into the Sell Vote page
+							yourself -- that page doesn't read anything from this one.
 						</CardDescription>
 					</CardHeader>
 					<CardContent className="space-y-3">

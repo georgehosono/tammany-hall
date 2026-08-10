@@ -2357,13 +2357,11 @@ dependencies = [
  "ed25519-arkworks",
  "ed25519-dalek",
  "hex",
- "num-bigint 0.4.8",
  "rand 0.8.7",
  "reqwest",
  "serde",
  "serde_json",
  "tokio",
- "tower-http",
  "tracing",
  "tracing-subscriber",
  "uuid",
@@ -3031,6 +3029,9 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 name = "votesecure-js"
 version = "0.1.0"
 dependencies = [
+ "ark-ec",
+ "ark-ed25519",
+ "ark-ff",
  "base64",
  "common",
  "console_error_panic_hook",
@@ -3039,7 +3040,9 @@ dependencies = [
  "getrandom 0.4.3",
  "gloo-net",
  "gloo-timers",
+ "hex",
  "http",
+ "num-bigint 0.4.8",
  "serde",
  "serde_json",
  "tracing",

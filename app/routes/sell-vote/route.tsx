@@ -7,6 +7,7 @@ import {
 	formatEther,
 	type Hex,
 	http,
+	isAddress,
 	parseEther,
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
@@ -24,11 +25,12 @@ import {
 	codeBlockClass,
 	DEFAULT_RPC_URL,
 	describeError,
-	loadContractAddress,
+	loadAddress,
 	loadOrCreatePrivateKey,
-	PROVER_URL,
+	saveAddress,
+	SERVICES_URL,
 } from "~/lib/ballot-payout";
-import { type NoirClaimData, type NoirPublicFields, proveBallotCast } from "~/lib/noir-prove";
+import { fetchAndDecodePublicFields, type NoirClaimData, proveBallotCast } from "~/lib/noir-prove";
 import type { Route } from "./+types/route";
 
 export function meta(_: Route.MetaArgs) {
@@ -49,8 +51,16 @@ type ViewState = {
 	electionHash: Hex;
 };
 
+// This page's own signer and "last address I typed in" memory --
+// deliberately not the same key as Deploy Contract's. This page must work
+// for someone who never visited that one: they paste in whatever
+// BallotPayoutHonk address they were given and read its state directly
+// from chain, they don't inherit anything from another page's storage.
+const SELL_VOTE_PRIVATE_KEY_STORAGE_KEY = "vote-insecure-sell-vote-key";
+const LAST_ENTERED_CONTRACT_ADDRESS_STORAGE_KEY = "vote-insecure-sell-vote-last-contract";
+
 export default function SellVotePage() {
-	const [contractAddress, setContractAddress] = useState<Hex | null>(null);
+	const [contractAddressInput, setContractAddressInput] = useState("");
 	const [account, setAccount] = useState<ReturnType<
 		typeof privateKeyToAccount
 	> | null>(null);
@@ -70,9 +80,19 @@ export default function SellVotePage() {
 	const [randomizerB64, setRandomizerB64] = useState("");
 
 	useEffect(() => {
-		setAccount(privateKeyToAccount(loadOrCreatePrivateKey()));
-		setContractAddress(loadContractAddress());
+		setAccount(
+			privateKeyToAccount(
+				loadOrCreatePrivateKey(SELL_VOTE_PRIVATE_KEY_STORAGE_KEY),
+			),
+		);
+		setContractAddressInput(
+			loadAddress(LAST_ENTERED_CONTRACT_ADDRESS_STORAGE_KEY) ?? "",
+		);
 	}, []);
+
+	const contractAddress = isAddress(contractAddressInput)
+		? (contractAddressInput as Hex)
+		: null;
 
 	const publicClient = useMemo(
 		() => createPublicClient({ chain: foundry, transport: http(rpcUrl) }),
@@ -109,7 +129,10 @@ export default function SellVotePage() {
 	}, [refreshBalance]);
 
 	const refreshViewState = useCallback(async () => {
-		if (!contractAddress) return;
+		if (!contractAddress) {
+			setViewState(null);
+			return;
+		}
 		try {
 			const [payoutAmount, dbbVerifyingKey, acceptedMessage, electionHash] =
 				await Promise.all([
@@ -141,6 +164,7 @@ export default function SellVotePage() {
 				electionHash: electionHash as Hex,
 			});
 		} catch (e) {
+			setViewState(null);
 			setStatusMessage(`Failed to read contract state: ${describeError(e)}`);
 		}
 	}, [publicClient, contractAddress]);
@@ -148,6 +172,13 @@ export default function SellVotePage() {
 	useEffect(() => {
 		refreshViewState();
 	}, [refreshViewState]);
+
+	const onContractAddressChange = (value: string) => {
+		setContractAddressInput(value);
+		if (isAddress(value)) {
+			saveAddress(LAST_ENTERED_CONTRACT_ADDRESS_STORAGE_KEY, value);
+		}
+	};
 
 	const fundAccount = async () => {
 		if (!account) return;
@@ -170,12 +201,7 @@ export default function SellVotePage() {
 		setStatusMessage("Fetching the cast ballot's public fields…");
 		setProof(null);
 		try {
-			const res = await fetch(`${PROVER_URL}/noir-blob/${encodeURIComponent(castTracker)}`);
-			if (!res.ok) {
-				const body = await res.json().catch(() => ({}));
-				throw new Error(body.error ?? `HTTP ${res.status}`);
-			}
-			const publicFields: NoirPublicFields = await res.json();
+			const publicFields = await fetchAndDecodePublicFields(SERVICES_URL, castTracker);
 
 			setStatusMessage("Proving in your browser (nothing is sent anywhere)…");
 			const claimData = await proveBallotCast(publicFields, randomizerB64);
@@ -212,30 +238,6 @@ export default function SellVotePage() {
 		}
 	};
 
-	if (!contractAddress) {
-		return (
-			<main className="flex-1 bg-slate-50 dark:bg-slate-950 flex flex-col px-6 py-10">
-				<div className="w-full max-w-2xl mx-auto space-y-6">
-					<header className="text-center">
-						<h1 className="text-4xl font-bold text-slate-900 dark:text-slate-50 mb-2">
-							Sell Your Vote
-						</h1>
-					</header>
-					<Card>
-						<CardContent className="py-10 text-center space-y-4">
-							<p className="text-slate-600 dark:text-slate-400">
-								No contract deployed yet in this browser.
-							</p>
-							<Button asChild>
-								<a href="/deploy-contract">Go to Deploy Contract</a>
-							</Button>
-						</CardContent>
-					</Card>
-				</div>
-			</main>
-		);
-	}
-
 	return (
 		<main className="flex-1 bg-slate-50 dark:bg-slate-950 flex flex-col px-6 py-10">
 			<div className="w-full max-w-2xl mx-auto space-y-6">
@@ -247,17 +249,45 @@ export default function SellVotePage() {
 						Prove a real ballot-cast bulletin entirely in your browser with a
 						Noir/UltraHonk circuit -- your randomizer never leaves this page --
 						then claim a payout from <code>BallotPayoutHonk</code> using the
-						resulting proof and nullifier.
+						resulting proof and nullifier. Works for any deployed
+						<code> BallotPayoutHonk</code> address -- you don't need to have
+						deployed it yourself.
 					</p>
 				</header>
+
+				<Card>
+					<CardHeader>
+						<CardTitle>Contract Address</CardTitle>
+						<CardDescription>
+							Paste the <code>BallotPayoutHonk</code> address you were given
+							(e.g. from whoever ran Deploy Contract). Its state below is read
+							directly from chain.
+						</CardDescription>
+					</CardHeader>
+					<CardContent className="space-y-3">
+						<input
+							type="text"
+							value={contractAddressInput}
+							onChange={(e) => onContractAddressChange(e.target.value)}
+							placeholder="0x…"
+							className="w-full p-3 bg-slate-100 dark:bg-slate-800 rounded-lg font-mono text-xs border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
+						/>
+						{contractAddressInput && !contractAddress && (
+							<p className="text-sm text-red-600 dark:text-red-400">
+								Not a valid address.
+							</p>
+						)}
+					</CardContent>
+				</Card>
 
 				<Card>
 					<CardHeader>
 						<CardTitle>Local Signer</CardTitle>
 						<CardDescription>
 							A private key generated and stored in this browser - not a real
-							wallet. Fund it against a local anvil node before claiming (gas
-							only; the payout itself comes from the contract's own balance).
+							wallet, and separate from any signer used on other pages. Fund
+							it against a local anvil node before claiming (gas only; the
+							payout itself comes from the contract's own balance).
 						</CardDescription>
 					</CardHeader>
 					<CardContent className="space-y-3">
@@ -274,140 +304,144 @@ export default function SellVotePage() {
 					</CardContent>
 				</Card>
 
-				<Card>
-					<CardHeader>
-						<CardTitle>Contract State</CardTitle>
-						<CardDescription>
-							Read directly from the deployed <code>BallotPayoutHonk</code> at{" "}
-							<code>{contractAddress}</code>.
-						</CardDescription>
-					</CardHeader>
-					<CardContent className="space-y-3">
-						{viewState ? (
-							<div className="space-y-2">
-								<div>
-									<p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
-										Payout amount
-									</p>
-									<div className={codeBlockClass}>
-										{formatEther(viewState.payoutAmount)} ETH
+				{contractAddress && (
+					<Card>
+						<CardHeader>
+							<CardTitle>Contract State</CardTitle>
+							<CardDescription>
+								Read directly from the deployed <code>BallotPayoutHonk</code>{" "}
+								at <code>{contractAddress}</code>.
+							</CardDescription>
+						</CardHeader>
+						<CardContent className="space-y-3">
+							{viewState ? (
+								<div className="space-y-2">
+									<div>
+										<p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
+											Payout amount
+										</p>
+										<div className={codeBlockClass}>
+											{formatEther(viewState.payoutAmount)} ETH
+										</div>
+									</div>
+									<div>
+										<p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
+											DBB verifying key
+										</p>
+										<div className={codeBlockClass}>
+											{viewState.dbbVerifyingKey}
+										</div>
+									</div>
+									<div>
+										<p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
+											Accepted message
+										</p>
+										<div className={codeBlockClass}>
+											{viewState.acceptedMessage}
+										</div>
+									</div>
+									<div>
+										<p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
+											Election hash (informational only)
+										</p>
+										<div className={codeBlockClass}>{viewState.electionHash}</div>
 									</div>
 								</div>
-								<div>
-									<p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
-										DBB verifying key
-									</p>
-									<div className={codeBlockClass}>
-										{viewState.dbbVerifyingKey}
-									</div>
-								</div>
-								<div>
-									<p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
-										Accepted message
-									</p>
-									<div className={codeBlockClass}>
-										{viewState.acceptedMessage}
-									</div>
-								</div>
-								<div>
-									<p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
-										Election hash (informational only)
-									</p>
-									<div className={codeBlockClass}>{viewState.electionHash}</div>
-								</div>
-							</div>
-						) : (
-							<p className="text-sm text-slate-500 dark:text-slate-400">
-								Loading…
-							</p>
-						)}
-					</CardContent>
-				</Card>
+							) : (
+								<p className="text-sm text-slate-500 dark:text-slate-400">
+									Loading…
+								</p>
+							)}
+						</CardContent>
+					</Card>
+				)}
 
-				<Card>
-					<CardHeader>
-						<CardTitle>Prove &amp; Claim</CardTitle>
-						<CardDescription>
-							Paste the Cast Tracker and Ballot Randomizer r_s from the{" "}
-							<a href="/election" className="underline">
-								Election page
-							</a>
-							's "Sell Your Vote" card (shown after casting a real ballot).
-							Fetches that ballot's public fields, then proves entirely in
-							this browser -- your randomizer is never sent anywhere -- before
-							submitting the proof to <code>claimPayout</code>.
-						</CardDescription>
-					</CardHeader>
-					<CardContent className="space-y-3">
-						<div className="space-y-1">
-							<label
-								htmlFor="cast-tracker"
-								className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400"
+				{contractAddress && (
+					<Card>
+						<CardHeader>
+							<CardTitle>Prove &amp; Claim</CardTitle>
+							<CardDescription>
+								Paste the Cast Tracker and Ballot Randomizer r_s from the{" "}
+								<a href="/election" className="underline">
+									Election page
+								</a>
+								's "Sell Your Vote" card (shown after casting a real ballot).
+								Fetches that ballot's public fields, then proves entirely in
+								this browser -- your randomizer is never sent anywhere -- before
+								submitting the proof to <code>claimPayout</code>.
+							</CardDescription>
+						</CardHeader>
+						<CardContent className="space-y-3">
+							<div className="space-y-1">
+								<label
+									htmlFor="cast-tracker"
+									className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400"
+								>
+									Cast Tracker
+								</label>
+								<input
+									id="cast-tracker"
+									type="text"
+									value={castTracker}
+									onChange={(e) => setCastTracker(e.target.value)}
+									placeholder="Paste the cast tracker…"
+									className="w-full p-3 bg-slate-100 dark:bg-slate-800 rounded-lg font-mono text-xs border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
+								/>
+							</div>
+							<div className="space-y-1">
+								<label
+									htmlFor="randomizer"
+									className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400"
+								>
+									Ballot Randomizer r_s
+								</label>
+								<input
+									id="randomizer"
+									type="text"
+									value={randomizerB64}
+									onChange={(e) => setRandomizerB64(e.target.value)}
+									placeholder="Paste the ballot randomizer…"
+									className="w-full p-3 bg-slate-100 dark:bg-slate-800 rounded-lg font-mono text-xs border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
+								/>
+							</div>
+							<Button
+								variant="outline"
+								onClick={runProve}
+								disabled={proving || !castTracker || !randomizerB64}
+								className="w-full"
 							>
-								Cast Tracker
-							</label>
-							<input
-								id="cast-tracker"
-								type="text"
-								value={castTracker}
-								onChange={(e) => setCastTracker(e.target.value)}
-								placeholder="Paste the cast tracker…"
-								className="w-full p-3 bg-slate-100 dark:bg-slate-800 rounded-lg font-mono text-xs border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
-							/>
-						</div>
-						<div className="space-y-1">
-							<label
-								htmlFor="randomizer"
-								className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400"
-							>
-								Ballot Randomizer r_s
-							</label>
-							<input
-								id="randomizer"
-								type="text"
-								value={randomizerB64}
-								onChange={(e) => setRandomizerB64(e.target.value)}
-								placeholder="Paste the ballot randomizer…"
-								className="w-full p-3 bg-slate-100 dark:bg-slate-800 rounded-lg font-mono text-xs border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
-							/>
-						</div>
-						<Button
-							variant="outline"
-							onClick={runProve}
-							disabled={proving || !castTracker || !randomizerB64}
-							className="w-full"
-						>
-							{proving && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-							Prove
-						</Button>
-						{proof && (
-							<div className="space-y-2">
-								<div>
-									<p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
-										Nullifier
-									</p>
-									<div className={codeBlockClass}>{proof.nullifier}</div>
-								</div>
-								<div>
-									<p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
-										Proof
-									</p>
-									<div className={codeBlockClass}>
-										{proof.proof.length} hex chars
+								{proving && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+								Prove
+							</Button>
+							{proof && (
+								<div className="space-y-2">
+									<div>
+										<p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
+											Nullifier
+										</p>
+										<div className={codeBlockClass}>{proof.nullifier}</div>
+									</div>
+									<div>
+										<p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
+											Proof
+										</p>
+										<div className={codeBlockClass}>
+											{proof.proof.length} hex chars
+										</div>
 									</div>
 								</div>
-							</div>
-						)}
-						<Button
-							onClick={runClaim}
-							disabled={!proof || claiming}
-							className="w-full"
-						>
-							{claiming && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-							Claim payout
-						</Button>
-					</CardContent>
-				</Card>
+							)}
+							<Button
+								onClick={runClaim}
+								disabled={!proof || claiming}
+								className="w-full"
+							>
+								{claiming && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+								Claim payout
+							</Button>
+						</CardContent>
+					</Card>
+				)}
 
 				{statusMessage && (
 					<p className="text-sm text-center text-slate-600 dark:text-slate-400 break-all">

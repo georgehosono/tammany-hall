@@ -56,22 +56,16 @@ impl std::fmt::Display for RealWitnessError {
     }
 }
 
-/// The real cast ballot's *public* fields -- its blob and the DBB's
-/// signature over it, both already visible to anyone who queries the
-/// bulletin board. Deliberately excludes anything derived from the voter's
-/// randomizer: this is also used by the Noir browser-proving path
-/// (`noir-witness` HTTP route), which must never see `r_s` at all -- it's
-/// the one genuinely secret value in this relation, and the whole point of
-/// proving in the browser is that it never has to leave the browser.
-pub struct RealBulletin {
-    pub blob: [u8; BLOB_LEN],
-    pub dbb_signature_bytes: [u8; 64],
+/// The real cast ballot's public blob and the DBB's signature over it --
+/// an internal step of `fetch_real_ballot_witness` below (the arkworks path
+/// combines this with the caller's randomizer). Not `pub`: nothing outside
+/// this module needs it split out this way.
+struct RealBulletin {
+    blob: [u8; BLOB_LEN],
+    dbb_signature_bytes: [u8; 64],
 }
 
-/// Fetches and decodes the real `BallotCast` bulletin for `cast_tracker`
-/// from `services` -- no randomizer needed, since both fields returned are
-/// already public.
-pub async fn fetch_real_bulletin(services_url: &str, cast_tracker: &str) -> Result<RealBulletin, RealWitnessError> {
+async fn fetch_real_bulletin(services_url: &str, cast_tracker: &str) -> Result<RealBulletin, RealWitnessError> {
     let url = format!("{services_url}/ballotbox/bulletin/{cast_tracker}");
     let resp = reqwest::get(&url).await.map_err(|e| RealWitnessError::Http(e.to_string()))?;
     if resp.status() == reqwest::StatusCode::NOT_FOUND {

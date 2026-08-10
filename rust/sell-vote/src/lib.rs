@@ -12,5 +12,4 @@ pub mod arkworks_prove;
 pub mod cast_blob;
 pub mod demo_witness;
 pub mod election_params;
-pub mod noir_bridge;
 pub mod real_witness;

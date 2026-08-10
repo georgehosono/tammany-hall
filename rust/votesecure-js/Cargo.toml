@@ -23,6 +23,17 @@ tracing.workspace = true
 tracing-wasm.workspace = true
 console_error_panic_hook.workspace = true
 base64.workspace = true
+# For src/noir_bridge.rs: decoding a cast ballot's DBB signature point and
+# splitting field elements into the 3x120-bit limbs noir-bignum expects.
+# Deliberately just these two foundational field/curve crates, not the
+# heavier `ed25519-arkworks` (which pulls in ark-r1cs-std/ark-relations'
+# whole constraint-system machinery) -- decoding needs only field
+# arithmetic, no R1CS gadgets.
+ark-ed25519 = "0.6.0"
+ark-ff = "0.6.0"
+ark-ec = "0.6.0"
+num-bigint.workspace = true
+hex.workspace = true
 
 [package.metadata.cargo-machete]
 ignored = [

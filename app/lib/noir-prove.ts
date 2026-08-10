@@ -10,10 +10,9 @@
 
 import type { Hex } from "viem";
 
-// Matches `sell_vote::noir_bridge::NoirPublicFields`'s JSON shape --
-// everything `Noir.execute` needs except `w`, fetched from
-// `PROVER_URL/noir-blob/{cast_tracker}` (see that route's docs on why only
-// the public fields are served).
+// Everything `Noir.execute` needs except `w` (the ballot randomizer, the
+// one genuinely secret value in this relation -- it never leaves this
+// page). Produced by `fetchAndDecodePublicFields` below.
 export type NoirPublicFields = {
 	sig_point_x: [string, string, string];
 	sig_point_y: [string, string, string];
@@ -34,6 +33,38 @@ function bytesToHex(bytes: Uint8Array): Hex {
 function base64ToBytes(b64: string): Uint8Array {
 	const binary = atob(b64);
 	return Uint8Array.from(binary, (c) => c.charCodeAt(0));
+}
+
+/**
+ * Fetches a real cast ballot's *public* fields (blob bytes, DBB signature)
+ * from `services`' plain, generic bulletin-board read
+ * (`GET /ballotbox/bulletin/{tracker}` -- nothing vote-selling-specific
+ * about it, `services` never knows this is for selling a vote) and decodes
+ * them into the Noir circuit's input shape entirely client-side, via
+ * `votesecure-js` (see its `noir_bridge` module) -- no server anywhere does
+ * Noir-specific work. Never touches the randomizer.
+ */
+export async function fetchAndDecodePublicFields(servicesUrl: string, castTracker: string): Promise<NoirPublicFields> {
+	const res = await fetch(`${servicesUrl}/ballotbox/bulletin/${encodeURIComponent(castTracker)}`);
+	if (!res.ok) {
+		const body = await res.json().catch(() => ({}));
+		throw new Error(body.error ?? `HTTP ${res.status}`);
+	}
+	const body: Record<string, string> = await res.json();
+	const b64 = body.BallotCast;
+	if (!b64) {
+		throw new Error("tracker does not point to a BallotCast bulletin");
+	}
+
+	const { default: init, decode_ballot_cast_noir_fields } = await import("votesecure-js");
+	await init();
+	const fields = decode_ballot_cast_noir_fields(b64);
+	return {
+		sig_point_x: fields.sig_point_x as [string, string, string],
+		sig_point_y: fields.sig_point_y as [string, string, string],
+		sig_scalar: fields.sig_scalar,
+		blob: Array.from(fields.blob),
+	};
 }
 
 /// `noir-bignum`'s 3x120-bit little-endian limb layout, computed with plain
