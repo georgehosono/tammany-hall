@@ -5,8 +5,8 @@ mod noir_bridge;
 mod voting_application;
 
 pub use ballot_check::*;
-pub use candidate_message::*;
 pub use bulletins::*;
+pub use candidate_message::*;
 pub use noir_bridge::*;
 pub use voting_application::*;
 

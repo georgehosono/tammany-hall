@@ -8,14 +8,14 @@
 //! `keygen_only_witness` (that was purely for Groth16's proving-key
 //! generation, meaningless for a transparent-setup proof system).
 
-use vs_cryptography::traits::groups::{CryptographicGroup, GroupScalar};
 use votesecure::bulletins::BallotCastBulletinData;
 use votesecure::cryptography::{
-    generate_signature_keypair, sign_data, BallotCryptogram, Context, CryptographyContext,
-    ElectionKey, VSerializable,
+    BallotCryptogram, Context, CryptographyContext, ElectionKey, VSerializable,
+    generate_signature_keypair, sign_data,
 };
 use votesecure::elections::string_to_election_hash;
 use votesecure::messages::{CastReqMsg, CastReqMsgData, SignedBallotMsg, SignedBallotMsgData};
+use vs_cryptography::traits::groups::{CryptographicGroup, GroupScalar};
 
 /// Total length of a real `BallotCastBulletinData::ser()` blob with
 /// production-format fields, per Stage 0 (`sell-vote/tests/stage0_offsets.rs`,
@@ -99,7 +99,10 @@ pub fn build_demo_bundle(election: &ElectionParams) -> DemoBundle {
     // neither of which this circuit checks -- reusing `election_pubkey`
     // there too avoids needing a second, separately-meaningless throwaway
     // value.
-    let election_pkey = ElectionKey { pk_b: election.election_pubkey, pk_a: election.election_pubkey };
+    let election_pkey = ElectionKey {
+        pk_b: election.election_pubkey,
+        pk_a: election.election_pubkey,
+    };
     let message = [election.message];
     let w = <<CryptographyContext as Context>::Scalar as GroupScalar>::random(
         &mut <CryptographyContext as Context>::get_rng(),
@@ -107,7 +110,10 @@ pub fn build_demo_bundle(election: &ElectionParams) -> DemoBundle {
     let ciphertext = election_pkey
         .encrypt_with_r(&message, &[w], b"verify-test-encryption-context")
         .unwrap();
-    let ballot_cryptogram = BallotCryptogram { ballot_style: 1, ciphertext };
+    let ballot_cryptogram = BallotCryptogram {
+        ballot_style: 1,
+        ciphertext,
+    };
 
     let (voter_sk, voter_vk) = generate_signature_keypair();
     let signed_ballot_data = SignedBallotMsgData {

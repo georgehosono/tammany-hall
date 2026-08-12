@@ -7,8 +7,8 @@
 //! CLI tool, and it's a handful of pure field-arithmetic functions, not
 //! worth a shared dependency between them.
 
-use ark_ec::twisted_edwards::TECurveConfig;
 use ark_ec::AdditiveGroup;
+use ark_ec::twisted_edwards::TECurveConfig;
 use ark_ed25519::{EdwardsConfig, Fq as Ed25519Fq};
 use ark_ff::{BigInteger, Field, PrimeField, Zero};
 
@@ -21,8 +21,13 @@ pub fn edwards_decode(bytes: [u8; 32]) -> (Ed25519Fq, Ed25519Fq) {
     let y2 = y * y;
     let num = y2 - Ed25519Fq::ONE;
     let denom = Ed25519Fq::ONE + EdwardsConfig::COEFF_D * y2;
-    let x2 = num * denom.inverse().expect("denominator is 0 iff y is not a valid curve y-coordinate");
-    let mut x = x2.sqrt().expect("y is not the y-coordinate of any ed25519 point");
+    let x2 = num
+        * denom
+            .inverse()
+            .expect("denominator is 0 iff y is not a valid curve y-coordinate");
+    let mut x = x2
+        .sqrt()
+        .expect("y is not the y-coordinate of any ed25519 point");
     if x.into_bigint().is_odd() != sign {
         x = -x;
     }
@@ -34,15 +39,13 @@ fn is_negative(x: Ed25519Fq) -> bool {
 }
 
 fn ct_abs(x: Ed25519Fq) -> Ed25519Fq {
-    if is_negative(x) {
-        -x
-    } else {
-        x
-    }
+    if is_negative(x) { -x } else { x }
 }
 
 fn sqrt_m1() -> Ed25519Fq {
-    let root = (-Ed25519Fq::ONE).sqrt().expect("-1 is a square mod p since p == 5 (mod 8)");
+    let root = (-Ed25519Fq::ONE)
+        .sqrt()
+        .expect("-1 is a square mod p since p == 5 (mod 8)");
     ct_abs(root)
 }
 
@@ -55,7 +58,9 @@ fn sqrt_ratio_i(u: Ed25519Fq, v: Ed25519Fq) -> Ed25519Fq {
         ct_abs(candidate)
     } else {
         let x_i = x * sqrt_m1();
-        let r = x_i.sqrt().expect("ristretto invariant: if u/v is not square, sqrt_m1 * u/v must be");
+        let r = x_i
+            .sqrt()
+            .expect("ristretto invariant: if u/v is not square, sqrt_m1 * u/v must be");
         ct_abs(r)
     }
 }

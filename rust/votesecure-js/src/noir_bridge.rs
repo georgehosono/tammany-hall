@@ -36,8 +36,13 @@ fn edwards_decode(bytes: [u8; 32]) -> (Ed25519Fq, Ed25519Fq) {
     let y2 = y * y;
     let num = y2 - Ed25519Fq::ONE;
     let denom = Ed25519Fq::ONE + EdwardsConfig::COEFF_D * y2;
-    let x2 = num * denom.inverse().expect("denominator is 0 iff y is not a valid curve y-coordinate");
-    let mut x = x2.sqrt().expect("y is not the y-coordinate of any ed25519 point");
+    let x2 = num
+        * denom
+            .inverse()
+            .expect("denominator is 0 iff y is not a valid curve y-coordinate");
+    let mut x = x2
+        .sqrt()
+        .expect("y is not the y-coordinate of any ed25519 point");
     if x.into_bigint().is_odd() != sign {
         x = -x;
     }
@@ -107,7 +112,8 @@ pub fn decode_ballot_cast_noir_fields(b64: &str) -> Result<NoirPublicFields, JsE
 
     let blob = bc.data.ser();
 
-    let sig_bytes = hex::decode(&bc.signature).map_err(|e| JsError::new(&format!("signature hex: {e}")))?;
+    let sig_bytes =
+        hex::decode(&bc.signature).map_err(|e| JsError::new(&format!("signature hex: {e}")))?;
     let dbb_signature_bytes: [u8; 64] = sig_bytes
         .try_into()
         .map_err(|v: Vec<u8>| JsError::new(&format!("signature length {} != 64", v.len())))?;

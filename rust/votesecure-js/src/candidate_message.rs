@@ -7,12 +7,12 @@
 //! election and the chosen candidate alone, via
 //! `Election::candidate_id_to_ballot` and `encode_ballot`.
 
-use ark_ec::twisted_edwards::TECurveConfig;
 use ark_ec::AdditiveGroup;
+use ark_ec::twisted_edwards::TECurveConfig;
 use ark_ed25519::{EdwardsConfig, Fq as Ed25519Fq};
 use ark_ff::{BigInteger, Field, PrimeField, Zero};
 use common::Election;
-use votesecure::cryptography::{encode_ballot, VSerializable};
+use votesecure::cryptography::{VSerializable, encode_ballot};
 use wasm_bindgen::prelude::*;
 
 use crate::noir_bridge::fq_limbs;
@@ -29,15 +29,13 @@ fn is_negative(x: Ed25519Fq) -> bool {
 }
 
 fn ct_abs(x: Ed25519Fq) -> Ed25519Fq {
-    if is_negative(x) {
-        -x
-    } else {
-        x
-    }
+    if is_negative(x) { -x } else { x }
 }
 
 fn sqrt_m1() -> Ed25519Fq {
-    let root = (-Ed25519Fq::ONE).sqrt().expect("-1 is a square mod p since p == 5 (mod 8)");
+    let root = (-Ed25519Fq::ONE)
+        .sqrt()
+        .expect("-1 is a square mod p since p == 5 (mod 8)");
     ct_abs(root)
 }
 
@@ -50,7 +48,9 @@ fn sqrt_ratio_i(u: Ed25519Fq, v: Ed25519Fq) -> Ed25519Fq {
         ct_abs(candidate)
     } else {
         let x_i = x * sqrt_m1();
-        let r = x_i.sqrt().expect("ristretto invariant: if u/v is not square, sqrt_m1 * u/v must be");
+        let r = x_i
+            .sqrt()
+            .expect("ristretto invariant: if u/v is not square, sqrt_m1 * u/v must be");
         ct_abs(r)
     }
 }
@@ -100,13 +100,21 @@ impl NoirMessagePoint {
 /// (the frontend already fetches this for candidate display); `candidate_id`
 /// picks which candidate's `message` to compute.
 #[wasm_bindgen]
-pub fn candidate_message_point(election_json: &str, candidate_id: &str) -> Result<NoirMessagePoint, JsError> {
-    let election: Election =
-        serde_json::from_str(election_json).map_err(|e| JsError::new(&format!("parsing election: {e}")))?;
-    let ballot = election.candidate_id_to_ballot(candidate_id).map_err(|e| JsError::new(&e))?;
-    let elements = encode_ballot(&ballot).map_err(|e| JsError::new(&format!("encoding candidate as a ballot: {e:?}")))?;
-    let message_bytes: [u8; 32] =
-        elements[0].ser().try_into().map_err(|v: Vec<u8>| JsError::new(&format!("message length {} != 32", v.len())))?;
+pub fn candidate_message_point(
+    election_json: &str,
+    candidate_id: &str,
+) -> Result<NoirMessagePoint, JsError> {
+    let election: Election = serde_json::from_str(election_json)
+        .map_err(|e| JsError::new(&format!("parsing election: {e}")))?;
+    let ballot = election
+        .candidate_id_to_ballot(candidate_id)
+        .map_err(|e| JsError::new(&e))?;
+    let elements = encode_ballot(&ballot)
+        .map_err(|e| JsError::new(&format!("encoding candidate as a ballot: {e:?}")))?;
+    let message_bytes: [u8; 32] = elements[0]
+        .ser()
+        .try_into()
+        .map_err(|v: Vec<u8>| JsError::new(&format!("message length {} != 32", v.len())))?;
 
     let (x, y) = ristretto_decode(message_bytes);
     Ok(NoirMessagePoint {
@@ -117,7 +125,7 @@ pub fn candidate_message_point(election_json: &str, candidate_id: &str) -> Resul
 
 #[cfg(test)]
 mod tests {
-    use super::{ristretto_decode, Ed25519Fq};
+    use super::{Ed25519Fq, ristretto_decode};
     use ark_ec::twisted_edwards::TECurveConfig;
     use ark_ed25519::EdwardsConfig;
     use ark_ff::Field;
