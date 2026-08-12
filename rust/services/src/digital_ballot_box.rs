@@ -27,18 +27,15 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use crate::ApiError;
+use crate::{ApiError, config::ElectionConfig};
 use common::messages::{
     BinaryBody, BulletinList, BulletinResponse, BulletinWithTracker, BulletinWithTrackerList,
     CheckInitResponse, PendingCheckResponse, SubmitResponse,
 };
 use votesecure::{
     bulletins::Bulletin,
-    cryptography::{
-        ElectionKey, Hasher256, HasherTrait, SigningKey, VDeserializable, VSerializable,
-        VerifyingKey,
-    },
-    elections::{BallotTracker, ElectionHash, VoterPseudonym},
+    cryptography::{Hasher256, HasherTrait, VDeserializable, VSerializable},
+    elections::{BallotTracker, VoterPseudonym},
     messages::ProtocolMsg,
     participants::digital_ballot_box::{
         ActorInput, ActorOutput, BulletinBoard, BulletinType, Command, DBBIncomingMessage,
@@ -150,22 +147,16 @@ struct DbbInner {
 pub struct DbbState(Arc<Mutex<DbbInner>>);
 
 impl DbbState {
-    pub fn new(
-        election_hash: ElectionHash,
-        dbb_signing_key: SigningKey,
-        dbb_verifying_key: VerifyingKey,
-        eas_verifying_key: VerifyingKey,
-        election_public_key: ElectionKey,
-    ) -> Self {
+    pub fn new(cfg: ElectionConfig) -> Self {
         let bulletin_board = SharedBulletinBoard::new();
         let actor = DigitalBallotBoxActor::new(
             InMemoryStorage::new(),
             bulletin_board.clone(),
-            election_hash,
-            dbb_signing_key,
-            dbb_verifying_key,
-            eas_verifying_key,
-            election_public_key,
+            cfg.election_hash,
+            cfg.dbb_signing_key.clone(),
+            cfg.dbb_signing_key.verifying_key(),
+            cfg.eas_signing_key.verifying_key(),
+            cfg.election_public_key,
         );
         DbbState(Arc::new(Mutex::new(DbbInner {
             actor,

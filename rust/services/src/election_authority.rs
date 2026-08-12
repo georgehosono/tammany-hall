@@ -20,14 +20,14 @@ use base64::{Engine as _, engine::general_purpose::STANDARD as B64};
 use std::{sync::Arc, time::Duration};
 use tokio::sync::Mutex;
 
-use crate::ApiError;
 use crate::authentication_service::AsState;
 use crate::digital_ballot_box::DbbState;
+use crate::{ApiError, config::ElectionConfig};
 use common::election::{Candidate, Election, ElectionStatus};
 use common::messages::{AuthFinishBody, AuthFinishResponse, AuthRequestBody, AuthRequestResponse};
 use votesecure::{
     auth_service::{AuthServiceMsg, AuthServiceReportMsg, TokenReturnMsg},
-    cryptography::{ElectionKey, SigningKey, VDeserializable, VSerializable, VerifyingKey},
+    cryptography::{ElectionKey, VDeserializable, VSerializable, VerifyingKey},
     elections::ElectionHash,
     messages::ProtocolMsg,
     participants::election_admin_server::{
@@ -308,33 +308,27 @@ async fn auth_finish(
 // Router
 // ---------------------------------------------------------------------------
 
-pub fn router(
-    election_id: String,
-    election_hash: ElectionHash,
-    eas_signing_key: SigningKey,
-    eas_verifying_key: VerifyingKey,
-    dbb_verifying_key: VerifyingKey,
-    election_public_key: ElectionKey,
-    as_state: AsState,
-    dbb_state: DbbState,
-) -> Router {
+pub fn router(cfg: ElectionConfig, as_state: AsState, dbb_state: DbbState) -> Router {
+    let eas_verifying_key = cfg.eas_signing_key.verifying_key();
+    let dbb_verifying_key = cfg.dbb_signing_key.verifying_key();
+
     let actor = EasActor::new(
-        election_hash,
-        eas_signing_key,
+        cfg.election_hash,
+        cfg.eas_signing_key,
         Duration::from_secs(300),
         "demo_project".to_string(),
         "demo_api_key".to_string(),
     );
 
     let state = EasState(Arc::new(Mutex::new(EasInner {
-        election_id,
+        election_id: cfg.election_id,
         actor,
         as_state,
         dbb_state,
-        election_hash,
+        election_hash: cfg.election_hash,
         eas_verifying_key,
         dbb_verifying_key,
-        election_public_key,
+        election_public_key: cfg.election_public_key,
     })));
 
     Router::new()

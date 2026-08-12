@@ -55,13 +55,6 @@ async fn main() {
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|_| Path::new(env!("CARGO_MANIFEST_DIR")).join("config/election.json"));
     let cfg = config::load(&config_path);
-    let election_id = cfg.election_id;
-    let election_hash = cfg.election_hash;
-    let dbb_signing_key = cfg.dbb_signing_key;
-    let dbb_verifying_key = dbb_signing_key.verifying_key();
-    let eas_signing_key = cfg.eas_signing_key;
-    let eas_verifying_key = eas_signing_key.verifying_key();
-    let election_public_key = cfg.election_key;
 
     let port: u16 = std::env::var("PORT")
         .ok()
@@ -70,28 +63,13 @@ async fn main() {
 
     // --- Build shared in-memory service states ---
     let as_state = AsState::new();
-    let dbb_state = DbbState::new(
-        election_hash,
-        dbb_signing_key,
-        dbb_verifying_key,
-        eas_verifying_key,
-        election_public_key.clone(),
-    );
+    let dbb_state = DbbState::new(cfg.clone());
 
     // --- Combine all services on a single server ---
     let app = axum::Router::new()
         .nest(
             "/authority",
-            election_authority::router(
-                election_id,
-                election_hash,
-                eas_signing_key,
-                eas_verifying_key,
-                dbb_verifying_key,
-                election_public_key,
-                as_state.clone(),
-                dbb_state.clone(),
-            ),
+            election_authority::router(cfg.clone(), as_state.clone(), dbb_state.clone()),
         )
         .nest("/ballotbox", digital_ballot_box::router(dbb_state))
         .nest("/authentication", authentication_service::router(as_state))
