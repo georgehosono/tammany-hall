@@ -1,11 +1,14 @@
-// Shared Noir/UltraHonk proving library -- the Noir counterpart of
-// `sell-vote/src/arkworks_prove.rs`, playing the same role (load a compiled
-// circuit, execute it against a witness, produce/verify a proof) for an
-// additional proving backend. Unlike Groth16, UltraHonk's "setup" (deriving
-// a verification key from the compiled circuit) is transparent -- no toxic
-// waste, no per-circuit trusted ceremony -- so there's no persisted-proving-key
-// dance like `arkworks_prove.rs`'s `setup`/`load` split; `getVerificationKey`
-// is cheap and deterministic given the compiled circuit alone.
+// Shared Noir/UltraHonk proving library: loads a compiled circuit, executes
+// it against a witness, and produces/verifies a real proof via bb.js. The
+// TypeScript-side counterpart to `rust/noir-witness-dump`, which derives the
+// witness data (`Prover.toml`) this module consumes -- see that crate for
+// where the real ed25519/ristretto values come from.
+//
+// UltraHonk's "setup" (deriving a verification key from the compiled
+// circuit) is transparent -- no toxic waste, no per-circuit trusted
+// ceremony -- so there's no persisted-proving-key dance to manage;
+// `getVerificationKey` is cheap and deterministic given the compiled
+// circuit alone.
 
 import { readFileSync } from "node:fs";
 import { Barretenberg, UltraHonkBackend } from "@aztec/bb.js";
@@ -48,7 +51,7 @@ export async function prove(circuit: CompiledCircuit, inputs: InputMap): Promise
 	}
 }
 
-/** Self-verifies a proof in-process -- the same self-check `arkworks_prove::prove` does before returning, catching a witness that doesn't satisfy the relation before it ever reaches the chain. */
+/** Self-verifies a proof in-process, catching a witness that doesn't satisfy the relation before it ever reaches the chain. */
 export async function verify(circuit: CompiledCircuit, proofData: BallotCastProof): Promise<boolean> {
 	const api = await Barretenberg.new();
 	try {

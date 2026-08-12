@@ -4,6 +4,10 @@
 //! and `circuits/ballot_cast/Prover.toml`'s witness, both derived from the
 //! same real ed25519 signature and real Ristretto ElGamal ciphertext.
 //!
+//! Stage 1 of a two-stage pipeline: `noir-prover` (stage 2, TypeScript,
+//! repo root) compiles the circuit and proves/verifies against the files
+//! this binary writes -- see that package for the bb.js/noir_js side.
+//!
 //! `message` is a `main.nr` public input, not a `constants.nr` constant
 //! (see that module's docs), so unlike `dbb_pubkey`/`election_pubkey` it's
 //! written into `Prover.toml` here rather than templated into circuit

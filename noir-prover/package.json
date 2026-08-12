@@ -2,7 +2,7 @@
 	"name": "noir-prover",
 	"private": true,
 	"type": "module",
-	"description": "Noir/UltraHonk proving backend for the ballot-cast relation -- an additional proving system alongside sell-vote's arkworks/Groth16 path, not a replacement. Standalone (own package.json, own node_modules), not part of the root pnpm workspace, mirroring how sell-vote/src/bin/prover_server.rs is a separate process from the main app.",
+	"description": "Noir/UltraHonk proving backend for the ballot-cast relation: compiles+proves via bb.js/noir_js and generates contracts/src/HonkVerifier.sol from the circuit's verification key. Stage 2 of a two-stage pipeline -- rust/noir-witness-dump (stage 1) derives the real witness data (constants.nr, Prover.toml) this stage consumes. Standalone (own package.json, own node_modules) because bb.js/noir_js are JS-only and can't live in the Rust workspace; not part of the root pnpm workspace since it's dev tooling, not part of the deployed app.",
 	"scripts": {
 		"prove-cli": "tsx src/bin/prove_cli.ts",
 		"gen-verifier": "tsx src/bin/gen_verifier.ts"
