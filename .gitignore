@@ -16,3 +16,6 @@ circuits/*/target/
 # noir-prover: standalone Node project (own package.json, not part of the
 # root pnpm workspace -- see that directory's pnpm-workspace.yaml).
 noir-prover/node_modules/
+
+# Claude Code's per-developer local permission overrides -- never shared.
+.claude/settings.local.json

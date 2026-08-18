@@ -28,12 +28,12 @@ contract BallotPayoutHonkTest is Test {
         string memory json = vm.readFile("test/fixtures/noir_calldata.json");
         proof = vm.parseJsonBytes(json, ".proof");
         publicInputs = vm.parseJsonBytes32Array(json, ".publicInputs");
-        // `message_x[0..3]`, `message_y[0..3]`, then the nullifier last --
-        // see `BallotPayoutHonk.sol`'s docs. Read straight from the fixture
-        // (the demo bundle's real message) rather than hardcoded, so this
-        // test doesn't silently drift from whatever `noir-witness-dump`
-        // last generated.
-        nullifier = uint256(publicInputs[6]);
+        // `message_x[0..3]`, `message_y[0..3]`, `claimer_address`, then the
+        // nullifier last -- see `BallotPayoutHonk.sol`'s docs. Read straight
+        // from the fixture (the demo bundle's real message) rather than
+        // hardcoded, so this test doesn't silently drift from whatever
+        // `noir-witness-dump` last generated.
+        nullifier = uint256(publicInputs[7]);
         uint256[3] memory messageX = [uint256(publicInputs[0]), uint256(publicInputs[1]), uint256(publicInputs[2])];
         uint256[3] memory messageY = [uint256(publicInputs[3]), uint256(publicInputs[4]), uint256(publicInputs[5])];
 
@@ -57,12 +57,21 @@ contract BallotPayoutHonkTest is Test {
         vm.deal(address(payout), PAYOUT_AMOUNT);
         assertFalse(payout.seenNullifiers(nullifier));
 
+        // `claimant` is the address baked into the proof's `claimer_address`
+        // public input (must match `rust/noir-witness-dump`'s
+        // DEMO_CLAIMER_ADDRESS_HEX exactly, since that's what generated this
+        // fixture). Submitting from a *different* address (a stand-in for a
+        // relayer, or a front-runner who copied the calldata) and still
+        // seeing the payout land on `claimant` is the actual property this
+        // change adds -- see `BallotPayoutHonk.sol`'s docs.
         address claimant = address(0xC1A1D);
+        address submitter = address(0xB0B);
         uint256 balanceBefore = claimant.balance;
-        vm.prank(claimant);
+        vm.prank(submitter);
         payout.claimPayout(proof, publicInputs);
 
         assertEq(claimant.balance, balanceBefore + PAYOUT_AMOUNT, "claimant should receive the payout");
+        assertEq(submitter.balance, 0, "submitter should receive nothing, even though they called claimPayout");
         assertTrue(payout.seenNullifiers(nullifier), "nullifier should now be marked seen");
     }
 
@@ -87,7 +96,19 @@ contract BallotPayoutHonkTest is Test {
     function test_claimRevertsForWrongNullifier() public {
         vm.deal(address(payout), PAYOUT_AMOUNT);
         bytes32[] memory tampered = publicInputs;
-        tampered[6] = bytes32(uint256(tampered[6]) + 1);
+        tampered[7] = bytes32(uint256(tampered[7]) + 1);
+        vm.expectRevert(BallotPayoutHonk.InvalidProof.selector);
+        payout.claimPayout(proof, tampered);
+    }
+
+    function test_claimRevertsForWrongClaimerAddress() public {
+        // Tampering the address a valid proof pays out to must invalidate
+        // the proof, not silently redirect the payout -- this is the actual
+        // anti-front-running property: a copied, resubmitted claim can't be
+        // altered to pay someone else.
+        vm.deal(address(payout), PAYOUT_AMOUNT);
+        bytes32[] memory tampered = publicInputs;
+        tampered[6] = bytes32(uint256(uint160(address(0xBAD))));
         vm.expectRevert(BallotPayoutHonk.InvalidProof.selector);
         payout.claimPayout(proof, tampered);
     }
@@ -106,11 +127,11 @@ contract BallotPayoutHonkTest is Test {
 
     function test_claimRevertsForWrongPublicInputCount() public {
         vm.deal(address(payout), PAYOUT_AMOUNT);
-        bytes32[] memory tooShort = new bytes32[](6);
-        for (uint256 i = 0; i < 6; i++) {
+        bytes32[] memory tooShort = new bytes32[](7);
+        for (uint256 i = 0; i < 7; i++) {
             tooShort[i] = publicInputs[i];
         }
-        vm.expectRevert(abi.encodeWithSelector(BallotPayoutHonk.WrongPublicInputCount.selector, 6));
+        vm.expectRevert(abi.encodeWithSelector(BallotPayoutHonk.WrongPublicInputCount.selector, 7));
         payout.claimPayout(proof, tooShort);
     }
 }

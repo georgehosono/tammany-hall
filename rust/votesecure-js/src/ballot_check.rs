@@ -238,21 +238,23 @@ impl BallotCheck {
             false => CastOrNot::NotCast,
         };
 
-        let bulletins = http::Request::get(&format!(
-            "{}/ballotbox/bulletins-by-tracker/{}",
-            self.services_url,
-            self.tracker
-                .as_ref()
-                .expect("tracker should be set in confirm")
-        ))
-        .send()
-        .await?
-        .json::<BulletinList>()
-        .await?
-        .bulletins
-        .into_iter()
-        .map(TryInto::try_into)
-        .collect::<Result<Vec<_>, _>>()?;
+        let bulletins_resp: BulletinList = crate::fetch_json(
+            http::Request::get(&format!(
+                "{}/ballotbox/bulletins-by-tracker/{}",
+                self.services_url,
+                self.tracker
+                    .as_ref()
+                    .expect("tracker should be set in confirm")
+            ))
+            .send()
+            .await?,
+        )
+        .await?;
+        let bulletins = bulletins_resp
+            .bulletins
+            .into_iter()
+            .map(TryInto::try_into)
+            .collect::<Result<Vec<_>, _>>()?;
 
         let cast_decision_result = self
             .bca

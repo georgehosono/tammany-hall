@@ -2,31 +2,33 @@
 //!
 //! Handles voter authentication across three HTTP endpoints:
 //!   GET  /election       – returns election metadata (keys, candidates, etc.)
-//!   POST /auth/request   – VA sends AuthReqMsg; EAS talks to AS, returns HandToken
-//!   POST /auth/finish    – VA sends AuthFinishMsg; EAS talks to AS, sends AuthVoter
-//!                          to DBB, returns ConfirmAuthorization
+//!   POST /auth/request   – VA sends AuthReqMsg; EAS talks to AS, returns AuthServiceToken
+//!   POST /auth/finish    – VA sends AuthFinishMsg; EAS talks to AS, returns
+//!                          ConfirmAuthorization (carrying a VoterAuthorization
+//!                          token the VA retains itself -- the EAS doesn't talk
+//!                          to the DBB at all, see `digital_ballot_box.rs`'s docs)
 //!
 //! The EASActor is a synchronous state machine. Between its steps we make
-//! in-memory calls to the AS and DBB (held as cloned Arc state), releasing the
-//! EAS tokio mutex before each call to avoid lock-ordering issues.
+//! in-memory calls to the AS (held as cloned Arc state), releasing the EAS
+//! tokio mutex before each call to avoid lock-ordering issues.
 
 use axum::{
     Json, Router,
     extract::State,
-    http::StatusCode,
     routing::{get, post},
 };
-use base64::{Engine as _, engine::general_purpose::STANDARD as B64};
 use std::{sync::Arc, time::Duration};
 use tokio::sync::Mutex;
 
+use crate::ApiError;
 use crate::authentication_service::AsState;
-use crate::{ApiError, config::ElectionConfig};
+use crate::config::ElectionConfig;
+use crate::wire::{decode, encode, internal};
 use common::election::{Candidate, Election, ElectionStatus};
 use common::messages::{AuthFinishBody, AuthFinishResponse, AuthRequestBody, AuthRequestResponse};
 use votesecure::{
     auth_service::{AuthServiceMsg, AuthServiceReportMsg, TokenReturnMsg},
-    cryptography::{ElectionKey, VDeserializable, VSerializable, VerifyingKey},
+    cryptography::{ElectionKey, VerifyingKey},
     elections::{ElectionHash, VoterAuthorizationTimestamp},
     messages::ProtocolMsg,
     participants::election_admin_server::{
@@ -55,28 +57,27 @@ struct EasInner {
 #[derive(Clone)]
 struct EasState(Arc<Mutex<EasInner>>);
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-fn encode<T: VSerializable>(msg: &T) -> String {
-    B64.encode(msg.ser())
+impl EasState {
+    /// `as_state` never changes after construction, so cloning it doesn't
+    /// need to share a lock acquisition with a `step` call -- callers that
+    /// need both just do each separately.
+    async fn as_state(&self) -> AsState {
+        self.0.lock().await.as_state.clone()
+    }
 }
 
-fn decode<T: VDeserializable>(s: &str) -> Result<T, ApiError> {
-    let bytes = B64
-        .decode(s)
-        .map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("base64 decode: {e}")))?;
-    T::deser(&bytes).map_err(|e| {
-        ApiError(
-            StatusCode::BAD_REQUEST,
-            format!("message deserialize: {e:?}"),
-        )
-    })
-}
-
-fn internal(msg: impl ToString) -> ApiError {
-    ApiError(StatusCode::INTERNAL_SERVER_ERROR, msg.to_string())
+/// Feeds `input` to the EAS actor, releasing the lock immediately after.
+/// Every step of `auth_request`/`auth_finish` goes through this so actor
+/// errors turn into `ApiError`s uniformly; the per-call-site output-variant
+/// matching (which differs each time) stays inline at each call site.
+async fn step(state: &EasState, input: EasInput) -> Result<EasSubprotocolOutput, ApiError> {
+    state
+        .0
+        .lock()
+        .await
+        .actor
+        .process_input(input)
+        .map_err(internal)
 }
 
 // ---------------------------------------------------------------------------
@@ -121,53 +122,41 @@ async fn auth_request(
 ) -> Result<Json<AuthRequestResponse>, ApiError> {
     let auth_req = decode(&body.message)?;
 
-    // Lock: start voter authentication, verify we get the expected InitAuthReq output.
-    let (auth_req_id, as_state) = {
-        let mut inner = state.0.lock().await;
-        let output = inner
-            .actor
-            .process_input(EasInput::Command(EasCommand::StartVoterAuthentication(
-                auth_req,
-            )))
-            .map_err(internal)?;
+    // Start voter authentication, verify we get the expected InitAuthReq output.
+    let output = step(
+        &state,
+        EasInput::Command(EasCommand::StartVoterAuthentication(auth_req)),
+    )
+    .await?;
+    let EasSubprotocolOutput::VoterAuthentication(va_out, auth_req_id) = output else {
+        return Err(internal("unexpected EAS output after AuthReq"));
+    };
+    let VoterAuthenticationOutput::AuthServiceMessage(AuthServiceMsg::InitAuthReq(_)) = va_out
+    else {
+        return Err(internal("expected InitAuthReq from EAS"));
+    };
 
-        let EasSubprotocolOutput::VoterAuthentication(va_out, id) = output else {
-            return Err(internal("unexpected EAS output after AuthReq"));
-        };
-        let VoterAuthenticationOutput::AuthServiceMessage(AuthServiceMsg::InitAuthReq(_)) = va_out
-        else {
-            return Err(internal("expected InitAuthReq from EAS"));
-        };
-        (id, inner.as_state.clone())
-    }; // lock released
+    // Call AS in-memory (project_id / api_key are ignored by the mock).
+    let token_return: TokenReturnMsg = state.as_state().await.create_session();
 
-    // No lock: call AS in-memory (project_id / api_key are ignored by the mock).
-    let token_return: TokenReturnMsg = as_state.create_session();
-
-    // Lock: feed TokenReturn, get HandToken.
-    let hand_token = {
-        let mut inner = state.0.lock().await;
-        let output = inner
-            .actor
-            .process_input(EasInput::SubprotocolInput(
-                EasSubprotocolInput::VoterAuthentication(
-                    VoterAuthenticationInput::AuthServiceMessage(AuthServiceMsg::TokenReturn(
-                        token_return,
-                    )),
-                ),
-                auth_req_id,
-            ))
-            .map_err(internal)?;
-
-        let EasSubprotocolOutput::VoterAuthentication(
-            VoterAuthenticationOutput::NetworkMessage(ProtocolMsg::AuthServiceToken(ht)),
-            _,
-        ) = output
-        else {
-            return Err(internal("expected AuthServiceToken from EAS"));
-        };
-        ht
-    }; // lock released
+    // Feed TokenReturn, get HandToken.
+    let output = step(
+        &state,
+        EasInput::SubprotocolInput(
+            EasSubprotocolInput::VoterAuthentication(VoterAuthenticationInput::AuthServiceMessage(
+                AuthServiceMsg::TokenReturn(token_return),
+            )),
+            auth_req_id,
+        ),
+    )
+    .await?;
+    let EasSubprotocolOutput::VoterAuthentication(
+        VoterAuthenticationOutput::NetworkMessage(ProtocolMsg::AuthServiceToken(hand_token)),
+        _,
+    ) = output
+    else {
+        return Err(internal("expected AuthServiceToken from EAS"));
+    };
 
     Ok(Json(AuthRequestResponse {
         auth_req_id,
@@ -183,32 +172,30 @@ async fn auth_finish(
 ) -> Result<Json<AuthFinishResponse>, ApiError> {
     let auth_finish_msg = decode(&body.message)?;
 
-    // Lock: feed AuthFinish, get AuthServiceQuery.
-    let (query, auth_req_id, as_state) = {
-        let mut inner = state.0.lock().await;
-        let output = inner
-            .actor
-            .process_input(EasInput::SubprotocolInput(
-                EasSubprotocolInput::VoterAuthentication(VoterAuthenticationInput::NetworkMessage(
-                    ProtocolMsg::AuthFinish(auth_finish_msg),
-                )),
-                body.auth_req_id,
-            ))
-            .map_err(internal)?;
+    // Feed AuthFinish, get AuthServiceQuery.
+    let output = step(
+        &state,
+        EasInput::SubprotocolInput(
+            EasSubprotocolInput::VoterAuthentication(VoterAuthenticationInput::NetworkMessage(
+                ProtocolMsg::AuthFinish(auth_finish_msg),
+            )),
+            body.auth_req_id,
+        ),
+    )
+    .await?;
+    let EasSubprotocolOutput::VoterAuthentication(va_out, auth_req_id) = output else {
+        return Err(internal("unexpected EAS output after AuthFinish"));
+    };
+    let VoterAuthenticationOutput::AuthServiceMessage(AuthServiceMsg::AuthServiceQuery(query)) =
+        va_out
+    else {
+        return Err(internal("expected AuthServiceQuery from EAS"));
+    };
 
-        let EasSubprotocolOutput::VoterAuthentication(va_out, id) = output else {
-            return Err(internal("unexpected EAS output after AuthFinish"));
-        };
-        let VoterAuthenticationOutput::AuthServiceMessage(AuthServiceMsg::AuthServiceQuery(q)) =
-            va_out
-        else {
-            return Err(internal("expected AuthServiceQuery from EAS"));
-        };
-        (q, id, inner.as_state.clone())
-    }; // lock released
-
-    // No lock: query AS in-memory.
-    let report: AuthServiceReportMsg = as_state
+    // Query AS in-memory.
+    let report: AuthServiceReportMsg = state
+        .as_state()
+        .await
         .query_session(&query.session_id)
         .ok_or_else(|| internal("session not found in AS"))?;
 
@@ -217,57 +204,50 @@ async fn auth_finish(
         .clone()
         .unwrap_or_else(|| "unknown_voter".to_string());
 
-    // Lock: feed AuthServiceReport → CheckBiographicalInfo,
-    //       then auto-approve → ConfirmAuthorization (carrying the voter's
-    //       new VoterAuthorization token, which the VA retains and includes
-    //       in its ballot submission and cast requests -- the DBB is never
-    //       told about it directly).
-    let confirm_auth = {
-        let mut inner = state.0.lock().await;
+    // Feed AuthServiceReport → CheckBiographicalInfo.
+    let output = step(
+        &state,
+        EasInput::SubprotocolInput(
+            EasSubprotocolInput::VoterAuthentication(VoterAuthenticationInput::AuthServiceMessage(
+                AuthServiceMsg::AuthServiceReport(report),
+            )),
+            auth_req_id,
+        ),
+    )
+    .await?;
+    let EasSubprotocolOutput::VoterAuthentication(
+        VoterAuthenticationOutput::CheckBiographicalInfo(_),
+        _,
+    ) = output
+    else {
+        return Err(internal("expected CheckBiographicalInfo from EAS"));
+    };
 
-        let output = inner
-            .actor
-            .process_input(EasInput::SubprotocolInput(
-                EasSubprotocolInput::VoterAuthentication(
-                    VoterAuthenticationInput::AuthServiceMessage(
-                        AuthServiceMsg::AuthServiceReport(report),
-                    ),
-                ),
-                auth_req_id,
-            ))
-            .map_err(internal)?;
-
-        let EasSubprotocolOutput::VoterAuthentication(
-            VoterAuthenticationOutput::CheckBiographicalInfo(_),
-            _,
-        ) = output
-        else {
-            return Err(internal("expected CheckBiographicalInfo from EAS"));
-        };
-
-        // For the demo, always approve with ballot_style = 1.
-        let output = inner
-            .actor
-            .process_input(EasInput::SubprotocolInput(
-                EasSubprotocolInput::VoterAuthentication(
-                    VoterAuthenticationInput::BiographicalInfoOk {
-                        voter_pseudonym,
-                        ballot_style: 1,
-                    },
-                ),
-                auth_req_id,
-            ))
-            .map_err(internal)?;
-
-        let EasSubprotocolOutput::VoterAuthentication(
-            VoterAuthenticationOutput::NetworkMessage(ProtocolMsg::ConfirmAuthorization(m)),
-            _,
-        ) = output
-        else {
-            return Err(internal("expected ConfirmAuthorization from EAS"));
-        };
-        m
-    }; // lock released
+    // For the demo, always approve with ballot_style = 1. Then
+    // CheckBiographicalInfo → ConfirmAuthorization (carrying the voter's new
+    // VoterAuthorization token, which the VA retains and includes in its own
+    // ballot submission and cast requests -- the DBB is never told about it
+    // directly).
+    let output = step(
+        &state,
+        EasInput::SubprotocolInput(
+            EasSubprotocolInput::VoterAuthentication(
+                VoterAuthenticationInput::BiographicalInfoOk {
+                    voter_pseudonym,
+                    ballot_style: 1,
+                },
+            ),
+            auth_req_id,
+        ),
+    )
+    .await?;
+    let EasSubprotocolOutput::VoterAuthentication(
+        VoterAuthenticationOutput::NetworkMessage(ProtocolMsg::ConfirmAuthorization(confirm_auth)),
+        _,
+    ) = output
+    else {
+        return Err(internal("expected ConfirmAuthorization from EAS"));
+    };
 
     // `VoterAuthorization::validate` (votesecure's own elections.rs, called
     // both by the VA right after this response arrives and later by the DBB

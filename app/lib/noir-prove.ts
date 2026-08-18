@@ -109,14 +109,16 @@ async function loadCircuit() {
  * Proves the ballot-cast relation entirely in the browser: combines the
  * cast ballot's public fields (fetched server-side only because decoding
  * VoteSecure's binary bulletin format has no JS/TS implementation, see
- * `noir_bridge.rs`) with the caller's own randomizer (never sent anywhere)
- * and the candidate this claim is for (`message`) to execute the circuit
- * and generate a real UltraHonk proof.
+ * `noir_bridge.rs`) with the caller's own randomizer (never sent anywhere),
+ * the candidate this claim is for (`message`), and the wallet address the
+ * payout should be bound to (`claimerAddress`) to execute the circuit and
+ * generate a real UltraHonk proof.
  */
 export async function proveBallotCast(
 	publicFields: NoirPublicFields,
 	randomizerB64: string,
 	message: NoirMessageLimbs,
+	claimerAddress: Hex,
 ): Promise<NoirClaimData> {
 	const [{ Noir }, { Barretenberg, UltraHonkBackend }, circuit] =
 		await Promise.all([
@@ -135,6 +137,12 @@ export async function proveBallotCast(
 		w,
 		message_x: message.x,
 		message_y: message.y,
+		// A 160-bit Ethereum address fits losslessly in a native `Field`
+		// (BN254, ~254 bits) -- passed straight through as a hex string, the
+		// same way `sig_scalar` already is; no limb-splitting needed. See
+		// `main.nr`'s docs for why this doesn't need to be constrained
+		// inside the circuit to still bind the payout to this address.
+		claimer_address: claimerAddress,
 	};
 
 	// biome-ignore lint/suspicious/noExplicitAny: `CompiledCircuit`'s `abi` type is deliberately opaque here -- the JSON asset is trusted, not user input.
@@ -153,9 +161,9 @@ export async function proveBallotCast(
 			verifierTarget: "evm",
 		});
 		// `main.nr`'s public inputs are ordered by declaration
-		// (`message_x[0..3]`, `message_y[0..3]`), then the return value (the
-		// nullifier) appended last -- not index 0. See `BallotPayoutHonk.sol`'s
-		// docs.
+		// (`message_x[0..3]`, `message_y[0..3]`, `claimer_address`), then the
+		// return value (the nullifier) appended last -- not index 0. See
+		// `BallotPayoutHonk.sol`'s docs.
 		const nullifier = proofData.publicInputs[proofData.publicInputs.length - 1];
 		return {
 			nullifier: nullifier as Hex,

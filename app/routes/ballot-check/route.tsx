@@ -15,6 +15,8 @@ import {
 	CardHeader,
 	CardTitle,
 } from "~/components/ui/card";
+import { monoSerif, SERVICES_URL } from "~/lib/ballot-payout";
+import { wasmReady } from "~/lib/votesecure-wasm";
 import type { Route } from "./+types/route";
 
 export function meta(_: Route.MetaArgs) {
@@ -26,17 +28,6 @@ export function meta(_: Route.MetaArgs) {
 		},
 	];
 }
-
-const SERVICES_URL = "http://localhost:3001";
-
-const wasmReady =
-	typeof window !== "undefined"
-		? import("votesecure-js").then(({ default: init }) => init())
-		: Promise.resolve();
-
-const monoSerif: React.CSSProperties = {
-	fontFamily: '"Courier New", Courier, monospace',
-};
 
 type CheckState =
 	| { phase: "idle" }

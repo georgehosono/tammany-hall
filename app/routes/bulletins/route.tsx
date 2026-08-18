@@ -1,5 +1,6 @@
-import { ClipboardCopy, Loader2, ScrollText, XCircle } from "lucide-react";
+import { Loader2, ScrollText, XCircle } from "lucide-react";
 import { useEffect, useState } from "react";
+import { CopyButton } from "~/components/copy-button";
 import { Badge } from "~/components/ui/badge";
 import {
 	Card,
@@ -8,6 +9,8 @@ import {
 	CardHeader,
 	CardTitle,
 } from "~/components/ui/card";
+import { SERVICES_URL } from "~/lib/ballot-payout";
+import { wasmReady } from "~/lib/votesecure-wasm";
 import type { Route } from "./+types/route";
 
 export function meta(_: Route.MetaArgs) {
@@ -19,13 +22,6 @@ export function meta(_: Route.MetaArgs) {
 		},
 	];
 }
-
-const SERVICES_URL = "http://localhost:3001";
-
-const wasmReady =
-	typeof window !== "undefined"
-		? import("votesecure-js").then(({ default: init }) => init())
-		: Promise.resolve();
 
 type BulletinRow = {
 	kind: string;
@@ -45,30 +41,6 @@ function badgeClassForKind(kind: string) {
 	if (kind === "BallotCast")
 		return "bg-green-100 text-green-800 dark:bg-green-900/50 dark:text-green-300 border-transparent";
 	return "bg-zinc-100 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-300 border-transparent";
-}
-
-function CopyButton({ value }: { value: string }) {
-	const [copied, setCopied] = useState(false);
-	const onClick = async () => {
-		await navigator.clipboard.writeText(value);
-		setCopied(true);
-		setTimeout(() => setCopied(false), 1500);
-	};
-	return (
-		<button
-			type="button"
-			onClick={onClick}
-			title="Copy full ciphertext"
-			className="ml-1 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition-colors"
-		>
-			<ClipboardCopy className="w-3.5 h-3.5 inline" />
-			{copied && (
-				<span className="ml-1 text-xs text-green-600 dark:text-green-400">
-					copied
-				</span>
-			)}
-		</button>
-	);
 }
 
 export default function BulletinsPage() {

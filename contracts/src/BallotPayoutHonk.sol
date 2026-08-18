@@ -25,17 +25,24 @@ import {HonkVerifier} from "./HonkVerifier.sol";
 /// calling into the verifier.
 ///
 /// `main.nr`'s public inputs are ordered by declaration -- `message_x[0..3]`,
-/// `message_y[0..3]` -- then the return value (the nullifier) appended
-/// last, at index 6. See `noir-prover/src/prove.ts`.
+/// `message_y[0..3]`, `claimer_address` -- then the return value (the
+/// nullifier) appended last, at index 7. See `noir-prover/src/prove.ts`.
+///
+/// The payout goes to `claimer_address` (decoded from the proof's public
+/// inputs), not `msg.sender`: proofs/nullifiers are public once submitted
+/// (visible in the mempool pre-confirmation), so if the payout went to
+/// whoever happens to submit the transaction, anyone could copy a pending
+/// legitimate claim's calldata and resubmit it with more gas to steal the
+/// payout. Binding the destination into the proof itself defeats that --
+/// resubmitting the same calldata just pays the same address again.
+/// `claimer_address` is otherwise unconstrained by the circuit (see
+/// `main.nr`'s docs for why that's sound) and submission isn't restricted to
+/// that address either: anyone may call `claimPayout`, e.g. a relayer paying
+/// gas on the claimant's behalf, funds always land on `claimer_address`
+/// regardless of who calls it.
 ///
 /// Known, accepted limitations (this is a demo, not a security-audited
 /// production system):
-/// - The payout goes to `msg.sender`. Proofs/nullifiers are public once
-///   submitted (visible in the mempool pre-confirmation), so anyone can
-///   copy a pending legitimate claim's calldata and resubmit it with more
-///   gas to steal the payout. Not mitigated here; a real deployment would
-///   need to bind the claiming address into the proof itself (a circuit
-///   change).
 /// - `electionHash` is *not* checked by the circuit at all -- it lives
 ///   inside the private, unverified blob witness. This getter is purely
 ///   informational; nothing stops a deployer from mislabeling it.
@@ -47,8 +54,9 @@ contract BallotPayoutHonk {
     error WrongPublicInputCount(uint256 got);
     error WrongMessage();
 
-    uint256 private constant PUBLIC_INPUT_COUNT = 7;
-    uint256 private constant NULLIFIER_INDEX = 6;
+    uint256 private constant PUBLIC_INPUT_COUNT = 8;
+    uint256 private constant CLAIMER_ADDRESS_INDEX = 6;
+    uint256 private constant NULLIFIER_INDEX = 7;
 
     HonkVerifier public immutable verifier;
     uint256 public immutable payoutAmount;
@@ -101,8 +109,8 @@ contract BallotPayoutHonk {
 
     /// @param proof Raw UltraHonk proof bytes, from `noir-prover`'s
     /// `prove()` (or `bin/prove_cli.ts`).
-    /// @param publicInputs The circuit's 7 public inputs: `message_x[0..3]`,
-    /// `message_y[0..3]`, then the nullifier last.
+    /// @param publicInputs The circuit's 8 public inputs: `message_x[0..3]`,
+    /// `message_y[0..3]`, `claimer_address`, then the nullifier last.
     function claimPayout(bytes calldata proof, bytes32[] calldata publicInputs) external {
         if (publicInputs.length != PUBLIC_INPUT_COUNT) revert WrongPublicInputCount(publicInputs.length);
         // Bind the proof to *this* deployment's candidate before ever
@@ -115,6 +123,10 @@ contract BallotPayoutHonk {
         ) {
             revert WrongMessage();
         }
+        // The proof's own `claimer_address` decides who gets paid, not
+        // whoever happens to submit this transaction -- see the contract
+        // doc comment.
+        address claimant = address(uint160(uint256(publicInputs[CLAIMER_ADDRESS_INDEX])));
         uint256 nullifier = uint256(publicInputs[NULLIFIER_INDEX]);
 
         if (seenNullifiers[nullifier]) revert AlreadyClaimed(nullifier);
@@ -136,7 +148,7 @@ contract BallotPayoutHonk {
         // Effects before interaction.
         seenNullifiers[nullifier] = true;
 
-        (bool sent,) = payable(msg.sender).call{value: payoutAmount}("");
+        (bool sent,) = payable(claimant).call{value: payoutAmount}("");
         if (!sent) revert PayoutFailed();
     }
 }

@@ -10,7 +10,13 @@
 //!    bulletin format). `dbb_pubkey` is
 //!    a circuit *constant* (see `constants.nr`); only the signature (`R`,
 //!    `s`) is a witness.
-//! 2. `v_b = message + [w]election_pubkey`, checked against the blob's
+//! 2. `blob[0..BALLOT_CAST_PREFIX.len()] == BALLOT_CAST_PREFIX` -- the signed
+//!    blob is specifically a `BallotCast` bulletin (VoteSecure's
+//!    `BALLOT_CAST_BULLETIN` type-name string, as it appears at the start of
+//!    `BulletinData::ser()`'s output), not some other DBB-signed bulletin
+//!    type (e.g. `BallotSubmission`) whose bytes happen to also satisfy the
+//!    checks below.
+//! 3. `v_b = message + [w]election_pubkey`, checked against the blob's
 //!    fixed `V_B_OFFSET` (see `relation.nr`). `election_pubkey` is a
 //!    circuit constant; `message` is a *public input* (`message_x`/`_y`) --
 //!    the one per-candidate value in this relation, and cheap to expose
@@ -20,11 +26,19 @@
 //!    it against this public input on-chain -- one compiled circuit and
 //!    verifying key then serves every candidate in the election, not just
 //!    one fixed bundle.
-//! 3. Nullifier: `Poseidon2(w)`, also a public output.
+//! 4. `claimer_address` is exposed as a public input but otherwise
+//!    unconstrained -- it doesn't need to be: an UltraHonk proof is only
+//!    valid for the exact public inputs it was generated against, so a
+//!    proof made with one address baked in can't be replayed with another
+//!    address's calldata. `BallotPayoutHonk.claimPayout` pays out to
+//!    whatever address is present in the verified public inputs (not
+//!    `msg.sender`), which is what actually binds the payout -- this input
+//!    just carries that address through the proof.
+//! 5. Nullifier: `Poseidon2(w)`, also a public output.
 //!
-//! Both `sig_ok` and `relation_ok` are `assert`ed rather than returned as a
-//! bool: a witness that doesn't satisfy the relation must make proving
-//! itself fail, not produce a valid proof of `false`.
+//! `sig_ok`, `prefix_ok`, and `relation_ok` are all `assert`ed rather than
+//! returned as a bool: a witness that doesn't satisfy the relation must make
+//! proving itself fail, not produce a valid proof of `false`.
 
 use bignum::ED25519_Fq as Fq;
 use bignum::bignum::BigNum;
@@ -52,6 +66,16 @@ global BLOB_LEN: u32 = 1320;
 /// the blob, per `noir-witness-dump`'s measurement (see `demo_witness.rs`).
 global V_B_OFFSET: u32 = 458;
 
+/// `BulletinData::ser()`'s leading bytes for a `BALLOT_CAST_BULLETIN`
+/// ("BallotCast") type-name string: an 8-byte big-endian length prefix
+/// (`LENGTH_BYTES`, `cryptography::utils::serialization::variable`) of the
+/// string's byte length (10), followed by its ASCII bytes. Fixed by the
+/// library's serialization format and the literal string "BallotCast" --
+/// doesn't depend on election params, unlike `BLOB_LEN`/`V_B_OFFSET` above.
+global BALLOT_CAST_PREFIX: [u8; 18] = [
+    0, 0, 0, 0, 0, 0, 0, 10, 0x42, 0x61, 0x6c, 0x6c, 0x6f, 0x74, 0x43, 0x61, 0x73, 0x74,
+];
+
 fn main(
     sig_point_x: [u128; 3],
     sig_point_y: [u128; 3],
@@ -60,15 +84,26 @@ fn main(
     w: [u128; 3],
     message_x: pub [u128; 3],
     message_y: pub [u128; 3],
+    claimer_address: pub Field,
 ) -> pub Field {
+    // `claimer_address` isn't used here -- see the module docs above for why
+    // it doesn't need to be. It's still bound into the proof regardless of
+    // gate usage (public inputs are part of what UltraHonk verifies against),
+    // this just silences the unused-variable warning.
+    let _ = claimer_address;
     let pubkey = hardcoded_dbb_pubkey();
     let sig_point = Ed25519::from((Fq::from_limbs(sig_point_x), Fq::from_limbs(sig_point_y)));
     let s = ScalarField::<64>::from(sig_scalar);
 
-    let mut signed_message: BoundedVec<u8, BLOB_LEN> = BoundedVec::new();
-    signed_message.extend_from_array(blob);
+    let signed_message = BoundedVec::<u8, BLOB_LEN>::from_array(blob);
     let sig_ok = ed25519_verify(pubkey, s, sig_point, signed_message);
     assert(sig_ok);
+
+    let mut prefix_ok = true;
+    for k in 0..18 {
+        prefix_ok &= blob[k] == BALLOT_CAST_PREFIX[k];
+    }
+    assert(prefix_ok);
 
     let message = Ed25519::from((Fq::from_limbs(message_x), Fq::from_limbs(message_y)));
     let (relation_ok, w_field) = check_ristretto_relation::<BLOB_LEN, V_B_OFFSET>(blob, w, message);

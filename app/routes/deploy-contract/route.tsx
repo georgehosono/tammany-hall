@@ -1,18 +1,12 @@
 import { Loader2 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import {
-	createPublicClient,
-	createTestClient,
-	createWalletClient,
 	encodePacked,
 	formatEther,
 	type Hex,
-	http,
 	keccak256,
 	parseEther,
 } from "viem";
-import { privateKeyToAccount } from "viem/accounts";
-import { foundry } from "viem/chains";
 import { Button } from "~/components/ui/button";
 import {
 	Card,
@@ -30,7 +24,6 @@ import {
 	honkVerifierAbi,
 	linkHonkVerifierBytecode,
 	loadAddress,
-	loadOrCreatePrivateKey,
 	NOIR_DBB_VERIFYING_KEY,
 	NOIR_ELECTION_HASH_HI,
 	NOIR_ELECTION_HASH_LO,
@@ -41,6 +34,7 @@ import {
 	zkTranscriptLibAbi,
 	zkTranscriptLibBytecode,
 } from "~/lib/ballot-payout";
+import { useBurnerWallet } from "~/lib/use-burner-wallet";
 import type { Route } from "./+types/route";
 
 export function meta(_: Route.MetaArgs) {
@@ -53,10 +47,9 @@ export function meta(_: Route.MetaArgs) {
 	];
 }
 
-// This page's own signer and "last address I deployed" memory -- deliberately
-// not shared with Sell Vote's storage keys. There's no reason a vote-seller
-// should be the same browser identity as whoever deployed the contract, and
-// Sell Vote must work for someone who never visited this page at all.
+// This page's own "last address I deployed" memory, and the storage key for
+// its burner signer (see `useBurnerWallet`'s docs for why each page keeps
+// its own, separate from Sell Vote's).
 const DEPLOYER_PRIVATE_KEY_STORAGE_KEY = "vote-insecure-deployer-key";
 const LAST_DEPLOYED_ADDRESS_STORAGE_KEY = "vote-insecure-last-deployed-address";
 
@@ -71,11 +64,14 @@ const ELECTION_HASH = keccak256(
 type Candidate = { id: string; name: string; description: string };
 
 export default function DeployContractPage() {
-	const [account, setAccount] = useState<ReturnType<
-		typeof privateKeyToAccount
-	> | null>(null);
-	const [rpcUrl] = useState(DEFAULT_RPC_URL);
-	const [balanceWei, setBalanceWei] = useState<bigint | null>(null);
+	const {
+		account,
+		balanceWei,
+		publicClient,
+		testClient,
+		walletClient,
+		refreshBalance,
+	} = useBurnerWallet(DEPLOYER_PRIVATE_KEY_STORAGE_KEY, DEFAULT_RPC_URL);
 	const [statusMessage, setStatusMessage] = useState<string | null>(null);
 	const [deployedAddress, setDeployedAddress] = useState<Hex | null>(null);
 	const [deploying, setDeploying] = useState(false);
@@ -92,11 +88,6 @@ export default function DeployContractPage() {
 	>(null);
 
 	useEffect(() => {
-		setAccount(
-			privateKeyToAccount(
-				loadOrCreatePrivateKey(DEPLOYER_PRIVATE_KEY_STORAGE_KEY),
-			),
-		);
 		setDeployedAddress(loadAddress(LAST_DEPLOYED_ADDRESS_STORAGE_KEY));
 	}, []);
 
@@ -115,40 +106,6 @@ export default function DeployContractPage() {
 				setStatusMessage(`Failed to fetch the election: ${describeError(e)}`),
 			);
 	}, []);
-
-	const publicClient = useMemo(
-		() => createPublicClient({ chain: foundry, transport: http(rpcUrl) }),
-		[rpcUrl],
-	);
-
-	const testClient = useMemo(
-		() =>
-			createTestClient({
-				chain: foundry,
-				mode: "anvil",
-				transport: http(rpcUrl),
-			}),
-		[rpcUrl],
-	);
-
-	const walletClient = useMemo(() => {
-		if (!account) return null;
-		return createWalletClient({
-			account,
-			chain: foundry,
-			transport: http(rpcUrl),
-		});
-	}, [account, rpcUrl]);
-
-	const refreshBalance = useCallback(async () => {
-		if (!account) return;
-		const wei = await publicClient.getBalance({ address: account.address });
-		setBalanceWei(wei);
-	}, [publicClient, account]);
-
-	useEffect(() => {
-		refreshBalance();
-	}, [refreshBalance]);
 
 	// Auto-funds the burner signer via `anvil_setBalance` -- no button, no
 	// user action needed. This key only ever exists to pay gas and fund the
@@ -169,10 +126,11 @@ export default function DeployContractPage() {
 		args: readonly unknown[] = [],
 	) => {
 		if (!walletClient) throw new Error("no wallet client");
-		// biome-ignore lint/suspicious/noExplicitAny: bytecode/abi pairs are read from build artifacts, not user input.
 		const hash = await walletClient.deployContract({
+			// biome-ignore lint/suspicious/noExplicitAny: bytecode/abi pairs are read from build artifacts, not user input.
 			abi: abi as any,
 			bytecode,
+			// biome-ignore lint/suspicious/noExplicitAny: bytecode/abi pairs are read from build artifacts, not user input.
 			args: args as any,
 		});
 		const receipt = await publicClient.waitForTransactionReceipt({ hash });

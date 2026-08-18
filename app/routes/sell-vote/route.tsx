@@ -1,17 +1,6 @@
 import { Loader2 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-	createPublicClient,
-	createTestClient,
-	createWalletClient,
-	formatEther,
-	type Hex,
-	http,
-	isAddress,
-	parseEther,
-} from "viem";
-import { privateKeyToAccount } from "viem/accounts";
-import { foundry } from "viem/chains";
+import { useCallback, useEffect, useState } from "react";
+import { formatEther, type Hex, isAddress, parseEther } from "viem";
 import { Button } from "~/components/ui/button";
 import {
 	Card,
@@ -21,12 +10,13 @@ import {
 	CardTitle,
 } from "~/components/ui/card";
 import {
+	type BallotPayoutView,
 	ballotPayoutHonkAbi,
 	codeBlockClass,
 	DEFAULT_RPC_URL,
 	describeError,
 	loadAddress,
-	loadOrCreatePrivateKey,
+	readBallotPayoutView,
 	SERVICES_URL,
 	saveAddress,
 } from "~/lib/ballot-payout";
@@ -36,6 +26,7 @@ import {
 	type NoirMessageLimbs,
 	proveBallotCast,
 } from "~/lib/noir-prove";
+import { useBurnerWallet } from "~/lib/use-burner-wallet";
 import type { Route } from "./+types/route";
 
 export function meta(_: Route.MetaArgs) {
@@ -49,40 +40,33 @@ export function meta(_: Route.MetaArgs) {
 	];
 }
 
-type ViewState = {
-	payoutAmount: bigint;
-	dbbVerifyingKey: Hex;
-	message: NoirMessageLimbs;
-	electionHash: Hex;
+type ViewState = BallotPayoutView & {
 	/** Looked up by trying every real candidate's computed `message` against
 	 * this contract's -- best-effort only (see `refreshViewState`), null
 	 * while loading or if no match was found. */
 	candidateName: string | null;
 };
 
-/** `noir-bignum`'s 3x120-bit limb layout, formatted the same
- * `0x`-hex-per-limb way `votesecure-js`/`noir-witness-dump` produce, from a
- * contract's plain `uint256` view-getter return values. */
-function uint256ToLimb(v: bigint): string {
-	return `0x${v.toString(16)}`;
-}
-
 // This page's own signer and "last address I typed in" memory --
-// deliberately not the same key as Deploy Contract's. This page must work
-// for someone who never visited that one: they paste in whatever
-// BallotPayoutHonk address they were given and read its state directly
-// from chain, they don't inherit anything from another page's storage.
+// deliberately not the same key as Deploy Contract's (see
+// `loadOrCreatePrivateKey`'s docs in `lib/ballot-payout.ts`). This page must
+// work for someone who never visited that one: they paste in whatever
+// BallotPayoutHonk address they were given and read its state directly from
+// chain, they don't inherit anything from another page's storage.
 const SELL_VOTE_PRIVATE_KEY_STORAGE_KEY = "vote-insecure-sell-vote-key";
 const LAST_ENTERED_CONTRACT_ADDRESS_STORAGE_KEY =
 	"vote-insecure-sell-vote-last-contract";
 
 export default function SellVotePage() {
 	const [contractAddressInput, setContractAddressInput] = useState("");
-	const [account, setAccount] = useState<ReturnType<
-		typeof privateKeyToAccount
-	> | null>(null);
-	const [rpcUrl] = useState(DEFAULT_RPC_URL);
-	const [balanceWei, setBalanceWei] = useState<bigint | null>(null);
+	const {
+		account,
+		balanceWei,
+		publicClient,
+		testClient,
+		walletClient,
+		refreshBalance,
+	} = useBurnerWallet(SELL_VOTE_PRIVATE_KEY_STORAGE_KEY, DEFAULT_RPC_URL);
 	const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
 	const [viewState, setViewState] = useState<ViewState | null>(null);
@@ -97,11 +81,6 @@ export default function SellVotePage() {
 	const [randomizerB64, setRandomizerB64] = useState("");
 
 	useEffect(() => {
-		setAccount(
-			privateKeyToAccount(
-				loadOrCreatePrivateKey(SELL_VOTE_PRIVATE_KEY_STORAGE_KEY),
-			),
-		);
 		setContractAddressInput(
 			loadAddress(LAST_ENTERED_CONTRACT_ADDRESS_STORAGE_KEY) ?? "",
 		);
@@ -110,40 +89,6 @@ export default function SellVotePage() {
 	const contractAddress = isAddress(contractAddressInput)
 		? (contractAddressInput as Hex)
 		: null;
-
-	const publicClient = useMemo(
-		() => createPublicClient({ chain: foundry, transport: http(rpcUrl) }),
-		[rpcUrl],
-	);
-
-	const testClient = useMemo(
-		() =>
-			createTestClient({
-				chain: foundry,
-				mode: "anvil",
-				transport: http(rpcUrl),
-			}),
-		[rpcUrl],
-	);
-
-	const walletClient = useMemo(() => {
-		if (!account) return null;
-		return createWalletClient({
-			account,
-			chain: foundry,
-			transport: http(rpcUrl),
-		});
-	}, [account, rpcUrl]);
-
-	const refreshBalance = useCallback(async () => {
-		if (!account) return;
-		const wei = await publicClient.getBalance({ address: account.address });
-		setBalanceWei(wei);
-	}, [publicClient, account]);
-
-	useEffect(() => {
-		refreshBalance();
-	}, [refreshBalance]);
 
 	// Best-effort only: tries every real candidate's computed `message`
 	// against the contract's, purely for a friendlier display -- proving
@@ -183,52 +128,9 @@ export default function SellVotePage() {
 			return;
 		}
 		try {
-			const messageFields = [
-				"messageX0",
-				"messageX1",
-				"messageX2",
-				"messageY0",
-				"messageY1",
-				"messageY2",
-			] as const;
-			const [payoutAmount, dbbVerifyingKey, electionHash, ...messageLimbs] =
-				await Promise.all([
-					publicClient.readContract({
-						address: contractAddress,
-						abi: ballotPayoutHonkAbi,
-						functionName: "payoutAmount",
-					}),
-					publicClient.readContract({
-						address: contractAddress,
-						abi: ballotPayoutHonkAbi,
-						functionName: "dbbVerifyingKey",
-					}),
-					publicClient.readContract({
-						address: contractAddress,
-						abi: ballotPayoutHonkAbi,
-						functionName: "electionHash",
-					}),
-					...messageFields.map((functionName) =>
-						publicClient.readContract({
-							address: contractAddress,
-							abi: ballotPayoutHonkAbi,
-							functionName,
-						}),
-					),
-				]);
-			const [x0, x1, x2, y0, y1, y2] = messageLimbs as bigint[];
-			const message: NoirMessageLimbs = {
-				x: [uint256ToLimb(x0), uint256ToLimb(x1), uint256ToLimb(x2)],
-				y: [uint256ToLimb(y0), uint256ToLimb(y1), uint256ToLimb(y2)],
-			};
-			setViewState({
-				payoutAmount: payoutAmount as bigint,
-				dbbVerifyingKey: dbbVerifyingKey as Hex,
-				message,
-				electionHash: electionHash as Hex,
-				candidateName: null,
-			});
-			lookUpCandidateName(message);
+			const view = await readBallotPayoutView(publicClient, contractAddress);
+			setViewState({ ...view, candidateName: null });
+			lookUpCandidateName(view.message);
 		} catch (e) {
 			setViewState(null);
 			setStatusMessage(`Failed to read contract state: ${describeError(e)}`);
@@ -262,7 +164,7 @@ export default function SellVotePage() {
 	};
 
 	const runProve = async () => {
-		if (!castTracker || !randomizerB64 || !viewState) return;
+		if (!castTracker || !randomizerB64 || !viewState || !account) return;
 		setProving(true);
 		setStatusMessage("Fetching the cast ballot's public fields…");
 		setProof(null);
@@ -276,10 +178,15 @@ export default function SellVotePage() {
 			// `message` comes straight from the contract's own state (read in
 			// `refreshViewState`), not recomputed here -- this is the exact
 			// candidate this specific deployment pays for, whatever it is.
+			// `account.address` binds the payout to this page's signer: the
+			// proof is only ever valid for this exact address, and
+			// `claimPayout` pays that address regardless of who submits the
+			// transaction, so a copied, resubmitted claim can't be redirected.
 			const claimData = await proveBallotCast(
 				publicFields,
 				randomizerB64,
 				viewState.message,
+				account.address,
 			);
 			setProof(claimData);
 			setStatusMessage("Proof generated. Ready to claim.");
@@ -497,7 +404,11 @@ export default function SellVotePage() {
 								variant="outline"
 								onClick={runProve}
 								disabled={
-									proving || !castTracker || !randomizerB64 || !viewState
+									proving ||
+									!castTracker ||
+									!randomizerB64 ||
+									!viewState ||
+									!account
 								}
 								className="w-full"
 							>

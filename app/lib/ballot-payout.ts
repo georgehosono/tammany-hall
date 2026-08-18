@@ -1,9 +1,10 @@
-import type { Address, Hex } from "viem";
+import type { Address, Hex, PublicClient } from "viem";
 import { generatePrivateKey } from "viem/accounts";
 import ballotPayoutHonkArtifact from "../../contracts/out/BallotPayoutHonk.sol/BallotPayoutHonk.json";
 import honkVerifierArtifact from "../../contracts/out/HonkVerifier.sol/HonkVerifier.json";
 import relationsLibArtifact from "../../contracts/out/HonkVerifier.sol/RelationsLib.json";
 import zkTranscriptLibArtifact from "../../contracts/out/HonkVerifier.sol/ZKTranscriptLib.json";
+import type { NoirMessageLimbs } from "./noir-prove";
 
 // Noir/UltraHonk path (circuits/ballot_cast) -- the sole proving system in
 // this repo (an earlier halo2-based path and an arkworks/Groth16 path both
@@ -64,6 +65,60 @@ export function linkHonkVerifierBytecode(
 	patch(refs.ZKTranscriptLib, zkTranscriptLibAddress);
 
 	return `0x${code}` as Hex;
+}
+
+/** `noir-bignum`'s 3x120-bit limb layout, formatted the same
+ * `0x`-hex-per-limb way `votesecure-js`/`noir-witness-dump` produce, from a
+ * contract's plain `uint256` view-getter return value. */
+function uint256ToLimb(v: bigint): string {
+	return `0x${v.toString(16)}`;
+}
+
+export type BallotPayoutView = {
+	payoutAmount: bigint;
+	dbbVerifyingKey: Hex;
+	message: NoirMessageLimbs;
+	electionHash: Hex;
+};
+
+/** Reads a deployed `BallotPayoutHonk`'s state needed to prove/claim
+ * against it. Named `readContract` calls rather than one array of field
+ * names destructured positionally: the two orderings drifting independently
+ * (e.g. adding a field to one but not the other) used to be a silent
+ * wrong-limb-assigned-to-wrong-coordinate bug rather than a type error. */
+export async function readBallotPayoutView(
+	publicClient: PublicClient,
+	address: Address,
+): Promise<BallotPayoutView> {
+	const read = <T>(functionName: string) =>
+		publicClient.readContract({
+			address,
+			abi: ballotPayoutHonkAbi,
+			functionName,
+		}) as Promise<T>;
+
+	const [payoutAmount, dbbVerifyingKey, electionHash, x0, x1, x2, y0, y1, y2] =
+		await Promise.all([
+			read<bigint>("payoutAmount"),
+			read<Hex>("dbbVerifyingKey"),
+			read<Hex>("electionHash"),
+			read<bigint>("messageX0"),
+			read<bigint>("messageX1"),
+			read<bigint>("messageX2"),
+			read<bigint>("messageY0"),
+			read<bigint>("messageY1"),
+			read<bigint>("messageY2"),
+		]);
+
+	return {
+		payoutAmount,
+		dbbVerifyingKey,
+		electionHash,
+		message: {
+			x: [uint256ToLimb(x0), uint256ToLimb(x1), uint256ToLimb(x2)],
+			y: [uint256ToLimb(y0), uint256ToLimb(y1), uint256ToLimb(y2)],
+		},
+	};
 }
 
 // `election_pubkey`/`dbb_pubkey` are circuit *constants* (one compiled
@@ -134,3 +189,9 @@ export function describeError(e: unknown): string {
 
 export const codeBlockClass =
 	"p-3 bg-slate-100 dark:bg-slate-800 rounded-lg font-mono text-xs break-all";
+
+/** Inline style for the occasional block that wants a monospace-serif feel
+ * (tracker/key displays) rather than `codeBlockClass`'s sans-serif mono. */
+export const monoSerif: React.CSSProperties = {
+	fontFamily: '"Courier New", Courier, monospace',
+};

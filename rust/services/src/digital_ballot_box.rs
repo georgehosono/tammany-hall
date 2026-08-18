@@ -23,7 +23,6 @@ use axum::{
     http::{HeaderMap, StatusCode},
     routing::{get, post},
 };
-use base64::{Engine as _, engine::general_purpose::STANDARD as B64};
 use sha3::Digest;
 use std::{
     collections::HashMap,
@@ -31,6 +30,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+use crate::wire::{decode, encode, internal};
 use crate::{ApiError, config::ElectionConfig};
 use common::messages::{
     BinaryBody, BulletinList, BulletinResponse, BulletinWithTracker, BulletinWithTrackerList,
@@ -38,7 +38,7 @@ use common::messages::{
 };
 use votesecure::{
     bulletins::Bulletin,
-    cryptography::{BallotCiphertext, Hasher256, HasherTrait, VDeserializable, VSerializable},
+    cryptography::{BallotCiphertext, Hasher256, HasherTrait, VSerializable},
     elections::{BallotTracker, VoterPseudonym},
     messages::ProtocolMsg,
     participants::digital_ballot_box::{
@@ -198,30 +198,57 @@ impl DbbState {
     }
 }
 
+impl DbbInner {
+    /// Feeds an incoming protocol message from `connection_id` to the DBB
+    /// actor. Every handler below that receives a message from a connection
+    /// goes through this, so actor errors turn into `ApiError`s uniformly.
+    fn handle_message(
+        &mut self,
+        connection_id: u64,
+        message: ProtocolMsg,
+    ) -> Result<ActorOutput, ApiError> {
+        self.actor
+            .process_input(ActorInput::IncomingMessage(DBBIncomingMessage {
+                connection_id,
+                message,
+            }))
+            .map_err(internal)
+    }
+
+    /// Feeds a host command (as opposed to a connection's message, see
+    /// `handle_message`) to the DBB actor, same uniform error handling.
+    fn handle_command(&mut self, command: Command) -> Result<ActorOutput, ApiError> {
+        self.actor
+            .process_input(ActorInput::Command(command))
+            .map_err(internal)
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
-fn encode<T: VSerializable>(msg: &T) -> String {
-    B64.encode(msg.ser())
-}
-
-fn decode<T: VDeserializable>(s: &str) -> Result<T, ApiError> {
-    let bytes = B64
-        .decode(s)
-        .map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("base64: {e}")))?;
-    T::deser(&bytes).map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("deser: {e:?}")))
-}
-
-fn internal(msg: impl ToString) -> ApiError {
-    ApiError(StatusCode::INTERNAL_SERVER_ERROR, msg.to_string())
-}
-
+/// `X-Connection-Id` if present and parseable, `None` otherwise -- for
+/// `submit`, the only handler where a missing header means "assign a new
+/// connection" rather than an error. Every other handler that needs the
+/// header requires it; see `require_connection_id`.
 fn connection_id_from_headers(headers: &HeaderMap) -> Option<u64> {
     headers
         .get("x-connection-id")
         .and_then(|v| v.to_str().ok())
         .and_then(|s| s.parse().ok())
+}
+
+/// Like `connection_id_from_headers`, but a missing/unparseable header is a
+/// 400 rather than `None` -- for handlers where the caller must already have
+/// an assigned connection id (everything except `submit`).
+fn require_connection_id(headers: &HeaderMap) -> Result<u64, ApiError> {
+    connection_id_from_headers(headers).ok_or_else(|| {
+        ApiError(
+            StatusCode::BAD_REQUEST,
+            "X-Connection-Id header required".into(),
+        )
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -243,13 +270,7 @@ async fn submit(
         id
     });
 
-    let output = inner
-        .actor
-        .process_input(ActorInput::IncomingMessage(DBBIncomingMessage {
-            connection_id,
-            message: ProtocolMsg::SubmitSignedBallot(msg),
-        }))
-        .map_err(internal)?;
+    let output = inner.handle_message(connection_id, ProtocolMsg::SubmitSignedBallot(msg))?;
 
     let ActorOutput::OutgoingMessage(outgoing) = output else {
         return Err(internal("unexpected DBB output for submit"));
@@ -274,21 +295,10 @@ async fn cast(
     Json(body): Json<BinaryBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let msg = decode(&body.message)?;
-    let connection_id = connection_id_from_headers(&headers).ok_or_else(|| {
-        ApiError(
-            StatusCode::BAD_REQUEST,
-            "X-Connection-Id header required".into(),
-        )
-    })?;
+    let connection_id = require_connection_id(&headers)?;
 
     let mut inner = state.0.lock().unwrap();
-    let output = inner
-        .actor
-        .process_input(ActorInput::IncomingMessage(DBBIncomingMessage {
-            connection_id,
-            message: ProtocolMsg::CastReq(msg),
-        }))
-        .map_err(internal)?;
+    let output = inner.handle_message(connection_id, ProtocolMsg::CastReq(msg))?;
 
     let ActorOutput::OutgoingMessage(outgoing) = output else {
         return Err(internal("unexpected DBB output for cast"));
@@ -311,13 +321,7 @@ async fn check(
     let bca_session_id = inner.next_connection_id;
     inner.next_connection_id += 1;
 
-    let output = inner
-        .actor
-        .process_input(ActorInput::IncomingMessage(DBBIncomingMessage {
-            connection_id: bca_session_id,
-            message: ProtocolMsg::CheckReq(msg),
-        }))
-        .map_err(internal)?;
+    let output = inner.handle_message(bca_session_id, ProtocolMsg::CheckReq(msg))?;
 
     let ActorOutput::RequestVAConnection {
         tracker,
@@ -338,15 +342,12 @@ async fn check(
             )
         })?;
 
-    let output2 = inner
-        .actor
-        .process_input(ActorInput::Command(Command::ProvideVAConnection {
-            checking_session_id: bca_session_id,
-            va_connection_id,
-        }))
-        .map_err(internal)?;
+    let provide_output = inner.handle_command(Command::ProvideVAConnection {
+        checking_session_id: bca_session_id,
+        va_connection_id,
+    })?;
 
-    let ActorOutput::OutgoingMessage(outgoing) = output2 else {
+    let ActorOutput::OutgoingMessage(outgoing) = provide_output else {
         return Err(internal(
             "expected OutgoingMessage after ProvideVAConnection",
         ));
@@ -379,12 +380,7 @@ async fn va_pending(
     State(state): State<DbbState>,
     headers: HeaderMap,
 ) -> Result<Json<PendingCheckResponse>, ApiError> {
-    let connection_id = connection_id_from_headers(&headers).ok_or_else(|| {
-        ApiError(
-            StatusCode::BAD_REQUEST,
-            "X-Connection-Id header required".into(),
-        )
-    })?;
+    let connection_id = require_connection_id(&headers)?;
 
     let inner = state.0.lock().unwrap();
     match inner.pending_va_checks.get(&connection_id) {
@@ -402,25 +398,14 @@ async fn va_randomizer(
     Path(session_id): Path<u64>,
     Json(body): Json<BinaryBody>,
 ) -> Result<StatusCode, ApiError> {
-    let va_connection_id = connection_id_from_headers(&headers).ok_or_else(|| {
-        ApiError(
-            StatusCode::BAD_REQUEST,
-            "X-Connection-Id header required".into(),
-        )
-    })?;
+    let va_connection_id = require_connection_id(&headers)?;
     let msg = decode(&body.message)?;
 
     let mut inner = state.0.lock().unwrap();
 
     inner.pending_va_checks.remove(&va_connection_id);
 
-    let output = inner
-        .actor
-        .process_input(ActorInput::IncomingMessage(DBBIncomingMessage {
-            connection_id: session_id,
-            message: ProtocolMsg::Randomizer(msg),
-        }))
-        .map_err(internal)?;
+    let output = inner.handle_message(session_id, ProtocolMsg::Randomizer(msg))?;
 
     let ActorOutput::OutgoingMessage(outgoing) = output else {
         return Err(internal("unexpected DBB output for randomizer"));

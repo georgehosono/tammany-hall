@@ -60,6 +60,14 @@ fn toml_limb_array(limbs: [String; 3]) -> String {
     format!("[\"{}\", \"{}\", \"{}\"]", limbs[0], limbs[1], limbs[2])
 }
 
+/// Fixed demo claimer address for `main.nr`'s `claimer_address` public
+/// input -- not election-specific, so unlike `dbb_pubkey`/`message`/etc.
+/// there's nothing to derive here, just a constant. Must match
+/// `contracts/test/BallotPayoutHonk.t.sol`'s `address(0xC1A1D)` exactly, so
+/// the fixture `noir-prover`'s `prove-cli` produces (see that package) bakes
+/// in the same address that Solidity test claims the payout against.
+const DEMO_CLAIMER_ADDRESS_HEX: &str = "0xc1a1d";
+
 fn main() {
     let election = demo_election_params();
     let bundle = build_demo_bundle(&election);
@@ -103,13 +111,14 @@ fn main() {
 
     let blob_decimal: Vec<String> = bundle.blob.iter().map(|b| b.to_string()).collect();
     let prover_toml = format!(
-        "sig_point_x = {}\nsig_point_y = {}\nsig_scalar = \"{}\"\nw = {}\nmessage_x = {}\nmessage_y = {}\nblob = [{}]\n",
+        "sig_point_x = {}\nsig_point_y = {}\nsig_scalar = \"{}\"\nw = {}\nmessage_x = {}\nmessage_y = {}\nclaimer_address = \"{}\"\nblob = [{}]\n",
         toml_limb_array(fq_limbs(sig_point.0)),
         toml_limb_array(fq_limbs(sig_point.1)),
         sig_scalar_hex,
         toml_limb_array(limbs_120(&bundle.w_bytes)),
         toml_limb_array(fq_limbs(message.0)),
         toml_limb_array(fq_limbs(message.1)),
+        DEMO_CLAIMER_ADDRESS_HEX,
         blob_decimal.join(", "),
     );
     let prover_path = circuit_dir.join("Prover.toml");

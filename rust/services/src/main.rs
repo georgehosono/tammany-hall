@@ -2,6 +2,7 @@ mod authentication_service;
 mod config;
 mod digital_ballot_box;
 mod election_authority;
+mod wire;
 
 use std::path::Path;
 
@@ -48,9 +49,9 @@ async fn main() {
     // purely so restarting `services` doesn't invalidate ballots already
     // cast or contracts already deployed against its current keys -- a real
     // deployment would generate and manage these properly instead. Deploy
-    // Contract always reads the *current* live values from
-    // `GET /authority/election` at deploy time, so nothing else needs to
-    // agree with this file in advance (see `sell-vote/src/election_params.rs`).
+    // Contract (`app/routes/deploy-contract/route.tsx`) always reads the
+    // *current* live values from `GET /authority/election` at deploy time,
+    // so nothing else needs to agree with this file in advance.
     let config_path = std::env::var("ELECTION_CONFIG_PATH")
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|_| Path::new(env!("CARGO_MANIFEST_DIR")).join("config/election.json"));

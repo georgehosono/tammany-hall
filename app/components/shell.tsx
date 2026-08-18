@@ -96,20 +96,6 @@ export function SiteFooter() {
 						vote-insecure research
 					</span>
 				</div>
-				<div className="flex gap-8 text-slate-500 text-sm">
-					<a href="/" className="hover:text-blue-600 transition-colors">
-						Methodology
-					</a>
-					<a href="/" className="hover:text-blue-600 transition-colors">
-						Publications
-					</a>
-					<a href="/" className="hover:text-blue-600 transition-colors">
-						Team
-					</a>
-					<a href="/" className="hover:text-blue-600 transition-colors">
-						Contact
-					</a>
-				</div>
 				<div className="text-slate-400 text-sm">
 					© 2026 Vote Insecure Research Project.
 				</div>
