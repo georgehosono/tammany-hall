@@ -1,0 +1,77 @@
+diff -ruN '--color=never' orig/implementations/rust/workspace/protocol/Cargo.toml patched/implementations/rust/workspace/protocol/Cargo.toml
+--- orig/implementations/rust/workspace/protocol/Cargo.toml	2026-08-17 20:20:03.995903564 -0400
++++ patched/implementations/rust/workspace/protocol/Cargo.toml	2026-08-17 20:20:17.206826611 -0400
+@@ -16,6 +16,12 @@
+ hex = "0.4"
+ # generic-array version needs to be pinned, newer versions break SW supply chain checks
+ generic-array = "=0.14.7"
++# std::time::SystemTime::now()/Instant::now() are unimplemented (unconditional
++# panic) on wasm32-unknown-unknown, which VoterAuthorization::new/::validate
++# hit on every client-side authentication. web-time is a drop-in std::time
++# replacement that works there (Date.now()/Performance.now()) and is a
++# transparent std::time re-export on every other target.
++web-time = "1"
+ 
+ [dev-dependencies]
+ stateright = "0.31.0"
+diff -ruN '--color=never' orig/implementations/rust/workspace/protocol/src/cryptography.rs patched/implementations/rust/workspace/protocol/src/cryptography.rs
+--- orig/implementations/rust/workspace/protocol/src/cryptography.rs	2026-08-17 20:20:03.996069788 -0400
++++ patched/implementations/rust/workspace/protocol/src/cryptography.rs	2026-08-17 20:20:04.005622870 -0400
+@@ -344,7 +344,19 @@
+         .map(|byte| format!("{:02x}", byte))
+         .collect();
+ 
+-    format!("ballot_check;{};{:?}", election_hash_hex, bca_verifying_key)
++    // PATCH: The original version used the Debug printing of the bca_verifying_key,
++    // but the same ed25519 point can have multiple encodings,
++    // which causes the VA and BCA to derive different contexts.
++    // The `as_bytes` method uses the compressed encoding, which is always the same.
++    let bca_verifying_key_hex: String = bca_verifying_key
++        .as_bytes()
++        .iter()
++        .map(|byte| format!("{:02x}", byte))
++        .collect();
++    format!(
++        "ballot_check;{};{}",
++        election_hash_hex, bca_verifying_key_hex
++    )
+ }
+ 
+ /// Encrypt a complete ballot and return both the cryptogram and randomizers.
+diff -ruN '--color=never' orig/implementations/rust/workspace/protocol/src/elections.rs patched/implementations/rust/workspace/protocol/src/elections.rs
+--- orig/implementations/rust/workspace/protocol/src/elections.rs	2026-08-17 20:20:03.996120842 -0400
++++ patched/implementations/rust/workspace/protocol/src/elections.rs	2026-08-17 20:20:04.004015255 -0400
+@@ -12,6 +12,11 @@
+ use cryptography::utils::serialization::VSerializable;
+ use vser_derive::VSerializable;
+ 
++// PATCH: Web browers do not support std::time::SystemTime.
++// One most platforms, web_time falls back on std::time.
++// In the browser it uses `Performance.now()`
++use web_time::SystemTime;
++
+ // =============================================================================
+ // Core Election Data Structures
+ // =============================================================================
+@@ -144,8 +149,8 @@
+         timestamp: VoterAuthorizationTimestamp,
+     ) -> Self {
+         let timestamp = match timestamp {
+-            VoterAuthorizationTimestamp::Now => std::time::SystemTime::now()
+-                .duration_since(std::time::UNIX_EPOCH)
++            VoterAuthorizationTimestamp::Now => SystemTime::now()
++                .duration_since(web_time::UNIX_EPOCH)
+                 .expect("system clock should be after the Unix epoch")
+                 .as_secs(),
+             VoterAuthorizationTimestamp::Fixed(t) => t,
+@@ -219,8 +224,8 @@
+             return Err("Voter authorization has incorrect election hash".to_string());
+         }
+ 
+-        let now = std::time::SystemTime::now()
+-            .duration_since(std::time::UNIX_EPOCH)
++        let now = SystemTime::now()
++            .duration_since(web_time::UNIX_EPOCH)
+             .map_err(|e| format!("Failed to get timestamp: {}", e))?
+             .as_secs();
+         if self.data.timestamp >= now {
