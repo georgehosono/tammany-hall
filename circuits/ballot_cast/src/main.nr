@@ -6,7 +6,8 @@
 //! `git log`) -- this is now the sole proving system in this repo.
 //!
 //! 1. `Ed25519.Verify(dbb_pubkey, blob, sig)` -- the DBB's signature validly
-//!    signs the real `BallotCastBulletinData::ser()` blob. `dbb_pubkey` is
+//!    signs the real `BulletinData::ser()` blob (VoteSecure v1.4's unified
+//!    bulletin format). `dbb_pubkey` is
 //!    a circuit *constant* (see `constants.nr`); only the signature (`R`,
 //!    `s`) is a witness.
 //! 2. `v_b = message + [w]election_pubkey`, checked against the blob's
@@ -40,13 +41,16 @@ mod test;
 use constants::hardcoded_dbb_pubkey;
 use relation::check_ristretto_relation;
 
-/// Real `BallotCastBulletinData::ser()` blob length with production-format
-/// fields, per `cast_blob::BLOB_LEN` (Rust side, Stage 0-measured).
-global BLOB_LEN: u32 = 1044;
+/// Real `BulletinData::ser()` blob length (VoteSecure v1.4 bulletin format:
+/// a type-name prefix plus a `BallotCastContents` wrapping the ballot and
+/// cast intent, each of which now carries a `VoterAuthorization` token
+/// rather than flat voter fields) with production-format fields, per
+/// `noir-witness-dump`'s `demo_witness::BLOB_LEN` (Rust side, measured).
+global BLOB_LEN: u32 = 1320;
 
 /// Byte offset of `ballot.data.ballot_cryptogram.ciphertext.v_b[0]` within
-/// the blob, per `cast_blob::V_B_OFFSET`.
-global V_B_OFFSET: u32 = 360;
+/// the blob, per `noir-witness-dump`'s measurement (see `demo_witness.rs`).
+global V_B_OFFSET: u32 = 458;
 
 fn main(
     sig_point_x: [u128; 3],

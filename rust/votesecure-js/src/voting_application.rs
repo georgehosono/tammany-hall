@@ -167,7 +167,7 @@ impl VotingApplication {
         let hand_token = deser_b64(&auth_resp.hand_token)?;
         self.va
             .process_input(VAInput::SubprotocolInput(SubprotocolInput::Authentication(
-                AuthenticationInput::NetworkMessage(ProtocolMsg::HandToken(hand_token)),
+                AuthenticationInput::NetworkMessage(ProtocolMsg::AuthServiceToken(hand_token)),
             )))
             .map_err(|s| {
                 error!("VA did not accept HandToken: {s}");
@@ -205,7 +205,11 @@ impl VotingApplication {
         // Step 6: feed ConfirmAuthorization into the VA
         let confirm_auth: votesecure::messages::ConfirmAuthorizationMsg =
             deser_b64(&finish_resp.confirm_authorization)?;
-        let voter_pseudonym = confirm_auth.data.voter_pseudonym.clone();
+        let voter_pseudonym = confirm_auth
+            .data
+            .voter_authorization
+            .as_ref()
+            .map(|va| va.data.voter_pseudonym.clone());
         self.va
             .process_input(VAInput::SubprotocolInput(SubprotocolInput::Authentication(
                 AuthenticationInput::NetworkMessage(ProtocolMsg::ConfirmAuthorization(
@@ -244,7 +248,7 @@ impl VotingApplication {
             }
         };
 
-        let ballot_style = signed_ballot.data.ballot_style;
+        let ballot_style = signed_ballot.data.ballot_cryptogram.ballot_style;
         info!("ballot style: {ballot_style}");
 
         // Step 1: submit signed ballot → get tracker + connection_id

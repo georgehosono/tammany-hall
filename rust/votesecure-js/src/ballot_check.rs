@@ -12,7 +12,7 @@ use std::time::Duration;
 use tracing::{error, info};
 use votesecure::{
     Ballot,
-    bulletins::Bulletin,
+    bulletins::{BallotSubContents, Bulletin},
     cryptography::VSerializable,
     elections::CastOrNot,
     messages::ProtocolMsg,
@@ -125,12 +125,16 @@ impl BallotCheck {
         )
         .await?;
         let bulletin: Bulletin = bulletin.try_into()?;
-        let ballot = match &bulletin {
-            Bulletin::BallotSubmission(bsb) => bsb.data.ballot.clone(),
-            _ => return Err(JsError::new("unexpected bulletin type")),
-        };
+        let ballot = bulletin
+            .data
+            .contents
+            .as_any()
+            .downcast_ref::<BallotSubContents>()
+            .ok_or_else(|| JsError::new("unexpected bulletin type"))?
+            .ballot
+            .clone();
 
-        self.pseudonym = Some(ballot.data.voter_pseudonym.clone());
+        self.pseudonym = Some(ballot.data.voter_authorization.data.voter_pseudonym.clone());
         self.tracker = Some(tracker.to_string());
 
         // Step 3: start the BCA protocol — produce CheckReq

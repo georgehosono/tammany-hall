@@ -23,7 +23,7 @@ use ark_ed25519::{EdwardsConfig, Fq as Ed25519Fq};
 use ark_ff::{BigInteger, Field, PrimeField};
 use common::messages::BulletinResponse;
 use num_bigint::BigUint;
-use votesecure::bulletins::Bulletin;
+use votesecure::bulletins::{BALLOT_CAST_BULLETIN, Bulletin};
 use votesecure::cryptography::VSerializable;
 use wasm_bindgen::prelude::*;
 
@@ -99,21 +99,23 @@ impl NoirPublicFields {
     }
 }
 
-/// `b64` is the base64 payload from a `{"BallotCast": "<b64>"}` response to
-/// `GET /ballotbox/bulletin/{tracker}` -- the same wire shape
-/// `parse_bulletin` already handles.
+/// `b64` is the base64 payload from a `GET /ballotbox/bulletin/{tracker}`
+/// response -- the same wire shape `parse_bulletin` already handles.
 #[wasm_bindgen]
 pub fn decode_ballot_cast_noir_fields(b64: &str) -> Result<NoirPublicFields, JsError> {
-    let resp = BulletinResponse::BallotCast(b64.to_string());
-    let bulletin: Bulletin = resp.try_into()?;
-    let Bulletin::BallotCast(bc) = bulletin else {
+    let bulletin: Bulletin = BulletinResponse(b64.to_string()).try_into()?;
+    if bulletin.data.contents.type_name() != BALLOT_CAST_BULLETIN {
         return Err(JsError::new("expected a BallotCast bulletin"));
-    };
+    }
 
-    let blob = bc.data.ser();
+    // The exact bytes the DBB signed -- the whole `BulletinData` (type-name
+    // prefix included), not just the ballot-cast-specific contents. The
+    // circuit's `BLOB_LEN`/`V_B_OFFSET` (see `circuits/ballot_cast/src/main.nr`)
+    // are measured against this exact serialization.
+    let blob = bulletin.data.ser();
 
-    let sig_bytes =
-        hex::decode(&bc.signature).map_err(|e| JsError::new(&format!("signature hex: {e}")))?;
+    let sig_bytes = hex::decode(&bulletin.signature)
+        .map_err(|e| JsError::new(&format!("signature hex: {e}")))?;
     let dbb_signature_bytes: [u8; 64] = sig_bytes
         .try_into()
         .map_err(|v: Vec<u8>| JsError::new(&format!("signature length {} != 64", v.len())))?;

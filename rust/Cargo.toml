@@ -1,5 +1,6 @@
 [workspace]
 members = ["common", "votesecure-js", "services", "noir-witness-dump"]
+exclude = ["vendor/votesecure-protocol-library"]
 resolver = "2"
 
 [workspace.package]
@@ -20,8 +21,8 @@ tokio = "1"
 tower-http = "0.6"
 tracing = "0.1"
 tracing-subscriber = "0.3"
-votesecure = { git = "ssh://git@github.com/georgehosono/VoteSecure-rust-patched.git", package = "votesecure-protocol-library" }
-vs-cryptography = { git = "ssh://git@github.com/georgehosono/VoteSecure-rust-patched.git", package = "cryptography" }
+votesecure = { git = "ssh://git@github.com/FreeAndFair/VoteSecure.git", tag = "v1_4", package = "votesecure-protocol-library" }
+vs-cryptography= { git = "ssh://git@github.com/FreeAndFair/VoteSecure.git", tag = "v1_4", package = "cryptography" }
 wasm-bindgen = "0.2.125"
 wasm-bindgen-futures = "0.4"
 ed25519-dalek = "2.2.0"
@@ -48,6 +49,10 @@ rand_core-06 = { version = "0.6.4", package = "rand_core" }
 num-bigint = "0.4"
 num-traits = "0.2"
 
+# See vendor/votesecure/PATCHES.md for what was changed.
+# VoteSecure's cryptography crate is unchanged
+[patch."ssh://git@github.com/FreeAndFair/VoteSecure.git"]
+votesecure-protocol-library = { path = "vendor/votesecure-protocol-library" }
 
 # Profile settings for Anchor
 [profile.release]

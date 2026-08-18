@@ -69,7 +69,7 @@ async fn main() {
     let app = axum::Router::new()
         .nest(
             "/authority",
-            election_authority::router(cfg.clone(), as_state.clone(), dbb_state.clone()),
+            election_authority::router(cfg.clone(), as_state.clone()),
         )
         .nest("/ballotbox", digital_ballot_box::router(dbb_state))
         .nest("/authentication", authentication_service::router(as_state))

@@ -12,8 +12,8 @@
 
 import { readFileSync } from "node:fs";
 import { Barretenberg, UltraHonkBackend } from "@aztec/bb.js";
-import { Noir } from "@noir-lang/noir_js";
 import type { CompiledCircuit, InputMap } from "@noir-lang/noir_js";
+import { Noir } from "@noir-lang/noir_js";
 
 // Always proving for on-chain (Solidity/EVM) verification -- see
 // `@aztec/bb.js`'s `VerifierTarget` docs: this selects the keccak-based
@@ -37,14 +37,19 @@ export type BallotCastProof = {
 };
 
 /** Executes the circuit against `inputs` to get a witness, then generates a real UltraHonk proof. */
-export async function prove(circuit: CompiledCircuit, inputs: InputMap): Promise<BallotCastProof> {
+export async function prove(
+	circuit: CompiledCircuit,
+	inputs: InputMap,
+): Promise<BallotCastProof> {
 	const noir = new Noir(circuit);
 	const { witness } = await noir.execute(inputs);
 
 	const api = await Barretenberg.new();
 	try {
 		const backend = new UltraHonkBackend(circuit.bytecode, api);
-		const proof = await backend.generateProof(witness, { verifierTarget: VERIFIER_TARGET });
+		const proof = await backend.generateProof(witness, {
+			verifierTarget: VERIFIER_TARGET,
+		});
 		return { proof: proof.proof, publicInputs: proof.publicInputs };
 	} finally {
 		await api.destroy();
@@ -52,7 +57,10 @@ export async function prove(circuit: CompiledCircuit, inputs: InputMap): Promise
 }
 
 /** Self-verifies a proof in-process, catching a witness that doesn't satisfy the relation before it ever reaches the chain. */
-export async function verify(circuit: CompiledCircuit, proofData: BallotCastProof): Promise<boolean> {
+export async function verify(
+	circuit: CompiledCircuit,
+	proofData: BallotCastProof,
+): Promise<boolean> {
 	const api = await Barretenberg.new();
 	try {
 		const backend = new UltraHonkBackend(circuit.bytecode, api);
@@ -65,21 +73,30 @@ export async function verify(circuit: CompiledCircuit, proofData: BallotCastProo
 	}
 }
 
-export async function getVerificationKey(circuit: CompiledCircuit): Promise<Uint8Array> {
+export async function getVerificationKey(
+	circuit: CompiledCircuit,
+): Promise<Uint8Array> {
 	const api = await Barretenberg.new();
 	try {
 		const backend = new UltraHonkBackend(circuit.bytecode, api);
-		return await backend.getVerificationKey({ verifierTarget: VERIFIER_TARGET });
+		return await backend.getVerificationKey({
+			verifierTarget: VERIFIER_TARGET,
+		});
 	} finally {
 		await api.destroy();
 	}
 }
 
-export async function getSolidityVerifier(circuit: CompiledCircuit, vk: Uint8Array): Promise<string> {
+export async function getSolidityVerifier(
+	circuit: CompiledCircuit,
+	vk: Uint8Array,
+): Promise<string> {
 	const api = await Barretenberg.new();
 	try {
 		const backend = new UltraHonkBackend(circuit.bytecode, api);
-		return await backend.getSolidityVerifier(vk, { verifierTarget: VERIFIER_TARGET });
+		return await backend.getSolidityVerifier(vk, {
+			verifierTarget: VERIFIER_TARGET,
+		});
 	} finally {
 		await api.destroy();
 	}

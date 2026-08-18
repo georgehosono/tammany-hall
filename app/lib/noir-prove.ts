@@ -65,11 +65,9 @@ export async function fetchAndDecodePublicFields(
 		const body = await res.json().catch(() => ({}));
 		throw new Error(body.error ?? `HTTP ${res.status}`);
 	}
-	const body: Record<string, string> = await res.json();
-	const b64 = body.BallotCast;
-	if (!b64) {
-		throw new Error("tracker does not point to a BallotCast bulletin");
-	}
+	// `BulletinResponse` is a serde newtype wrapper around the base64 blob,
+	// so it serializes transparently as a plain JSON string, not an object.
+	const b64: string = await res.json();
 
 	const { default: init, decode_ballot_cast_noir_fields } = await import(
 		"votesecure-js"

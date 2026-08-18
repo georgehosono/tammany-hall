@@ -8,20 +8,25 @@
 //! `keygen_only_witness` (that was purely for Groth16's proving-key
 //! generation, meaningless for a transparent-setup proof system).
 
-use votesecure::bulletins::BallotCastBulletinData;
+use votesecure::bulletins::{BallotCastContents, BulletinData};
 use votesecure::cryptography::{
     BallotCryptogram, Context, CryptographyContext, ElectionKey, VSerializable,
     generate_signature_keypair, sign_data,
 };
-use votesecure::elections::string_to_election_hash;
+use votesecure::elections::{
+    VoterAuthorization, VoterAuthorizationTimestamp, string_to_election_hash,
+};
 use votesecure::messages::{CastReqMsg, CastReqMsgData, SignedBallotMsg, SignedBallotMsgData};
 use vs_cryptography::traits::groups::{CryptographicGroup, GroupScalar};
 
-/// Total length of a real `BallotCastBulletinData::ser()` blob with
-/// production-format fields, per Stage 0 (`sell-vote/tests/stage0_offsets.rs`,
-/// before that crate's removal) -- matches `circuits/ballot_cast/src/main.nr`'s
-/// own `BLOB_LEN` global exactly.
-const BLOB_LEN: usize = 1044;
+/// Total length of a real `BulletinData::ser()` blob (built from a
+/// `BallotCastContents`) with production-format fields, per Stage 0
+/// (`sell-vote/tests/stage0_offsets.rs`, before that crate's removal) --
+/// matches `circuits/ballot_cast/src/main.nr`'s own `BLOB_LEN` global
+/// exactly. Re-measured for VoteSecure v1.4's bulletin format (type-name
+/// prefix + `VoterAuthorization`-wrapped ballot data) -- see that file's
+/// `BLOB_LEN`/`V_B_OFFSET` globals, which must track this.
+const BLOB_LEN: usize = 1320;
 
 fn hex_hash(tag: u8) -> String {
     hex::encode([tag; 32])
@@ -116,11 +121,23 @@ pub fn build_demo_bundle(election: &ElectionParams) -> DemoBundle {
     };
 
     let (voter_sk, voter_vk) = generate_signature_keypair();
-    let signed_ballot_data = SignedBallotMsgData {
+
+    // The EAS's signing key over the VoterAuthorization token is not
+    // otherwise meaningful here -- like the ballot/cast-intent signing key,
+    // it's freshly generated and thrown away; only the DBB's signature over
+    // the final bulletin blob matters for the circuit.
+    let (eas_signing_key, _eas_verifying_key) = generate_signature_keypair();
+    let voter_authorization = VoterAuthorization::new(
         election_hash,
-        voter_pseudonym: pseudonym.clone(),
-        voter_verifying_key: voter_vk,
-        ballot_style: 1,
+        pseudonym,
+        1,
+        voter_vk,
+        &eas_signing_key,
+        VoterAuthorizationTimestamp::Fixed(1_700_000_000u64),
+    );
+
+    let signed_ballot_data = SignedBallotMsgData {
+        voter_authorization: voter_authorization.clone(),
         ballot_cryptogram,
     };
     let ballot = SignedBallotMsg {
@@ -130,8 +147,7 @@ pub fn build_demo_bundle(election: &ElectionParams) -> DemoBundle {
 
     let cast_intent_data = CastReqMsgData {
         election_hash,
-        voter_pseudonym: pseudonym,
-        voter_verifying_key: voter_vk,
+        voter_authorization,
         ballot_tracker: hex_hash(0x11),
     };
     let cast_intent = CastReqMsg {
@@ -139,11 +155,13 @@ pub fn build_demo_bundle(election: &ElectionParams) -> DemoBundle {
         data: cast_intent_data,
     };
 
-    let cast_data = BallotCastBulletinData {
+    let cast_data = BulletinData {
         election_hash,
+        contents: Box::new(BallotCastContents {
+            ballot,
+            cast_intent,
+        }),
         timestamp: 1_700_000_000u64,
-        ballot,
-        cast_intent,
         previous_bb_msg_hash: hex_hash(0x22),
     };
     let blob_vec = cast_data.ser();

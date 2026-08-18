@@ -7,11 +7,15 @@
 //!   GET  /check/:session_id/result – BCA polls for the forwarded randomizer
 //!   GET  /va/pending              – VA polls for a pending FwdCheckReq
 //!   POST /va/randomizer/:session_id – VA sends their randomizer (approving the check)
-//!   POST /eas/auth-voter          – EAS registers a voter authorization
-//!   GET  /bulletin/:tracker       – Fetch a bulletin by its tracker hash
+//!   GET  /bulletins                – List all bulletins
+//!   GET  /bulletin/:tracker        – Fetch a bulletin by its tracker hash
+//!   GET  /bulletins-by-tracker/:tracker – All bulletins for the tracker's voter
 //!
-//! `DbbState` is public so the EAS can hold a clone and call
-//! `process_eas_auth_voter` directly without going through HTTP.
+//! `DbbState` is public so `main.rs` can construct one and hand it to both
+//! this router and the EAS's. As of VoteSecure v1.4 the EAS no longer talks
+//! to the DBB at all -- voter authorization is a token the EAS hands
+//! directly to the VA (see `election_authority.rs`'s `auth_finish`), which
+//! the VA then includes in its own ballot submission and cast requests.
 
 use axum::{
     Json, Router,
@@ -34,12 +38,12 @@ use common::messages::{
 };
 use votesecure::{
     bulletins::Bulletin,
-    cryptography::{Hasher256, HasherTrait, VDeserializable, VSerializable},
+    cryptography::{BallotCiphertext, Hasher256, HasherTrait, VDeserializable, VSerializable},
     elections::{BallotTracker, VoterPseudonym},
     messages::ProtocolMsg,
     participants::digital_ballot_box::{
-        ActorInput, ActorOutput, BulletinBoard, BulletinType, Command, DBBIncomingMessage,
-        DigitalBallotBoxActor, EASMessage, InMemoryBulletinBoard, InMemoryStorage,
+        ActorInput, ActorOutput, BulletinBoard, Command, DBBIncomingMessage, DigitalBallotBoxActor,
+        InMemoryBulletinBoard,
     },
 };
 
@@ -78,21 +82,32 @@ impl fmt::Debug for SharedBulletinBoard {
 
 // copy of private method from votesecure library
 fn compute_bulletin_hash(bulletin: &Bulletin) -> String {
-    let serialized = match bulletin {
-        Bulletin::BallotSubmission(b) => b.ser(),
-        Bulletin::VoterAuthorization(b) => b.ser(),
-        Bulletin::BallotCast(b) => b.ser(),
-    };
-
     let mut hasher = Hasher256::hasher();
-    hasher.update(&serialized);
+    hasher.update(bulletin.ser());
     let result = hasher.finalize();
     hex::encode(result)
 }
 
 impl BulletinBoard for SharedBulletinBoard {
-    fn append_bulletin(&mut self, bulletin: Bulletin) -> Result<BallotTracker, String> {
-        self.inner.lock().unwrap().append_bulletin(bulletin)
+    fn append_bulletin_atomic<F>(&mut self, build: F) -> Result<BallotTracker, String>
+    where
+        F: Fn(&Self) -> Result<Bulletin, String>,
+    {
+        // `build` may call back into `self` (e.g. `get_last_bulletin_hash`,
+        // `has_ciphertext`) to perform its board-dependent checks, and each
+        // of those individually locks `self.inner` -- so `build` must run
+        // *before* (not while holding) the lock taken below, or it would
+        // deadlock against itself (`std::sync::Mutex` isn't reentrant).
+        // This means there's a real build-then-append gap here, but this
+        // demo server already serializes every DBB operation through
+        // `DbbState`'s own outer lock (every handler below takes
+        // `state.0.lock()` before touching `inner.actor`), so there's no
+        // actual concurrent writer for that gap to race against.
+        let bulletin = build(self)?;
+        self.inner
+            .lock()
+            .unwrap()
+            .append_bulletin_atomic(|_| Ok(bulletin.clone()))
     }
 
     fn get_bulletin(&self, tracker: &BallotTracker) -> Result<Option<Bulletin>, String> {
@@ -103,7 +118,7 @@ impl BulletinBoard for SharedBulletinBoard {
         self.inner.lock().unwrap().get_all_bulletins()
     }
 
-    fn get_bulletins_by_type(&self, bulletin_type: BulletinType) -> Vec<Bulletin> {
+    fn get_bulletins_by_type(&self, bulletin_type: &str) -> Vec<Bulletin> {
         self.inner
             .lock()
             .unwrap()
@@ -115,6 +130,21 @@ impl BulletinBoard for SharedBulletinBoard {
             .lock()
             .unwrap()
             .get_bulletins_by_pseudonym(voter_pseudonym)
+    }
+
+    fn get_bulletins_by_type_and_pseudonym(
+        &self,
+        bulletin_type: &str,
+        voter_pseudonym: VoterPseudonym,
+    ) -> Vec<Bulletin> {
+        self.inner
+            .lock()
+            .unwrap()
+            .get_bulletins_by_type_and_pseudonym(bulletin_type, voter_pseudonym)
+    }
+
+    fn has_ciphertext(&self, ciphertext: &BallotCiphertext) -> Result<bool, String> {
+        self.inner.lock().unwrap().has_ciphertext(ciphertext)
     }
 
     fn get_last_bulletin_hash(&self) -> Option<String> {
@@ -132,7 +162,7 @@ impl BulletinBoard for SharedBulletinBoard {
 
 #[derive(Debug)]
 struct DbbInner {
-    actor: DigitalBallotBoxActor<InMemoryStorage, SharedBulletinBoard>,
+    actor: DigitalBallotBoxActor<SharedBulletinBoard>,
     bulletin_board: SharedBulletinBoard,
     next_connection_id: u64,
     /// VA connection_id → (bca_session_id, base64 FwdCheckReqMsg)
@@ -150,7 +180,6 @@ impl DbbState {
     pub fn new(cfg: ElectionConfig) -> Self {
         let bulletin_board = SharedBulletinBoard::new();
         let actor = DigitalBallotBoxActor::new(
-            InMemoryStorage::new(),
             bulletin_board.clone(),
             cfg.election_hash,
             cfg.dbb_signing_key.clone(),
@@ -166,22 +195,6 @@ impl DbbState {
             pending_bca_results: HashMap::new(),
             tracker_to_conn: HashMap::new(),
         })))
-    }
-
-    /// Register a voter authorization sent by the EAS. Called directly
-    /// (in-memory) instead of over HTTP when all services run in the same
-    /// process.
-    pub fn process_eas_auth_voter(&self, message: ProtocolMsg) -> Result<(), String> {
-        match message {
-            ProtocolMsg::AuthVoter(msg) => {
-                let mut inner = self.0.lock().unwrap();
-                inner
-                    .actor
-                    .process_input(ActorInput::EASMessage(EASMessage { message: msg }))
-                    .map(|_| ())
-            }
-            _ => Err("expected AuthVoter protocol message".to_string()),
-        }
     }
 }
 
@@ -423,19 +436,6 @@ async fn va_randomizer(
     Ok(StatusCode::OK)
 }
 
-async fn eas_auth_voter(
-    State(state): State<DbbState>,
-    Json(body): Json<BinaryBody>,
-) -> Result<StatusCode, ApiError> {
-    let msg = decode(&body.message)?;
-    let mut inner = state.0.lock().unwrap();
-    inner
-        .actor
-        .process_input(ActorInput::EASMessage(EASMessage { message: msg }))
-        .map_err(internal)?;
-    Ok(StatusCode::OK)
-}
-
 async fn bulletins(
     State(state): State<DbbState>,
 ) -> Result<Json<BulletinWithTrackerList>, ApiError> {
@@ -444,10 +444,7 @@ async fn bulletins(
     let bulletins = bulletins
         .into_iter()
         .map(|b| BulletinWithTracker {
-            tracker: match &b {
-                Bulletin::VoterAuthorization(_) => "".into(),
-                _ => compute_bulletin_hash(&b),
-            },
+            tracker: compute_bulletin_hash(&b),
             bulletin: b.into(),
         })
         .collect();
@@ -469,15 +466,15 @@ async fn get_bulletin(
 }
 
 /// Returns all bulletins for the voter who owns the given tracker.
-/// Looks up the voter pseudonym from the BallotSubmission bulletin, then
-/// fetches all bulletins for that pseudonym.
+/// Looks up the voter pseudonym from the tracked bulletin, then fetches all
+/// bulletins for that pseudonym.
 async fn bulletins_by_tracker(
     State(state): State<DbbState>,
     Path(tracker): Path<String>,
 ) -> Result<Json<BulletinList>, ApiError> {
     let inner = state.0.lock().unwrap();
 
-    let submission_bulletin = inner
+    let tracked_bulletin = inner
         .bulletin_board
         .get_bulletin(&tracker)
         .map_err(internal)?
@@ -488,15 +485,16 @@ async fn bulletins_by_tracker(
             )
         })?;
 
-    let pseudonym = match &submission_bulletin {
-        Bulletin::BallotSubmission(b) => b.data.ballot.data.voter_pseudonym.clone(),
-        _ => {
-            return Err(ApiError(
+    let pseudonym = tracked_bulletin
+        .data
+        .contents
+        .voter_pseudonym()
+        .ok_or_else(|| {
+            ApiError(
                 StatusCode::BAD_REQUEST,
-                "tracker does not point to a BallotSubmission".into(),
-            ));
-        }
-    };
+                "tracker does not point to a voter-specific bulletin".into(),
+            )
+        })?;
 
     let bulletins = inner
         .bulletin_board
@@ -520,7 +518,6 @@ pub fn router(state: DbbState) -> Router {
         .route("/check/{session_id}/result", get(check_result))
         .route("/va/pending", get(va_pending))
         .route("/va/randomizer/{session_id}", post(va_randomizer))
-        .route("/eas/auth-voter", post(eas_auth_voter))
         .route("/bulletins", get(bulletins))
         .route("/bulletin/{tracker}", get(get_bulletin))
         .route("/bulletins-by-tracker/{tracker}", get(bulletins_by_tracker))

@@ -1,6 +1,12 @@
 use base64::{Engine as _, engine::general_purpose::STANDARD as B64};
 use common::messages::BulletinResponse;
-use votesecure::{bulletins::Bulletin, cryptography::VSerializable};
+use votesecure::{
+    bulletins::{
+        BALLOT_CAST_BULLETIN, BALLOT_SUBMISSION_BULLETIN, BallotCastContents, BallotSubContents,
+        Bulletin,
+    },
+    cryptography::VSerializable,
+};
 use wasm_bindgen::{JsError, prelude::wasm_bindgen};
 
 #[wasm_bindgen]
@@ -28,34 +34,41 @@ impl BulletinInfo {
     }
 }
 
-/// Parses a single bulletin from its JSON tag and base64-encoded binary body.
+/// Parses a single bulletin from its base64-encoded wire body. The bulletin's
+/// concrete kind (`"BallotSubmission"`/`"BallotCast"`) is embedded in the
+/// bytes themselves (see [`votesecure::bulletins::BulletinContents::type_name`])
+/// rather than passed separately -- there's no more `"VoterAuthorization"`
+/// bulletin kind to distinguish since v1.4 (voter authorization is a token
+/// handed directly from the EAS to the VA, never posted to the bulletin board).
 ///
-/// `tag` — one of `"BallotSubmission"`, `"VoterAuthorization"`, `"BallotCast"`
 /// `b64` — the base64 string value from the API response
 #[wasm_bindgen]
-pub fn parse_bulletin(tag: &str, b64: &str) -> Result<BulletinInfo, JsError> {
-    let resp = match tag {
-        "BallotSubmission" => BulletinResponse::BallotSubmission(b64.to_string()),
-        "VoterAuthorization" => BulletinResponse::VoterAuthorization(b64.to_string()),
-        "BallotCast" => BulletinResponse::BallotCast(b64.to_string()),
-        _ => return Err(JsError::new(&format!("unknown bulletin tag: {tag}"))),
+pub fn parse_bulletin(b64: &str) -> Result<BulletinInfo, JsError> {
+    let bulletin: Bulletin = BulletinResponse(b64.to_string()).try_into()?;
+    let kind = bulletin.data.contents.type_name().to_string();
+    let voter_pseudonym =
+        bulletin.data.contents.voter_pseudonym().ok_or_else(|| {
+            JsError::new(&format!("bulletin kind '{kind}' has no voter pseudonym"))
+        })?;
+
+    let ciphertext_b64 = match kind.as_str() {
+        BALLOT_SUBMISSION_BULLETIN => bulletin
+            .data
+            .contents
+            .as_any()
+            .downcast_ref::<BallotSubContents>()
+            .map(|c| B64.encode(c.ballot.data.ballot_cryptogram.ser())),
+        BALLOT_CAST_BULLETIN => bulletin
+            .data
+            .contents
+            .as_any()
+            .downcast_ref::<BallotCastContents>()
+            .map(|c| B64.encode(c.ballot.data.ballot_cryptogram.ser())),
+        _ => None,
     };
-    let bulletin: Bulletin = resp.try_into()?;
-    let (voter_pseudonym, ciphertext_b64) = match &bulletin {
-        Bulletin::BallotSubmission(b) => (
-            b.data.ballot.data.voter_pseudonym.clone(),
-            Some(B64.encode(b.data.ballot.data.ballot_cryptogram.ser())),
-        ),
-        Bulletin::BallotCast(b) => (
-            b.data.ballot.data.voter_pseudonym.clone(),
-            Some(B64.encode(b.data.ballot.data.ballot_cryptogram.ser())),
-        ),
-        Bulletin::VoterAuthorization(b) => {
-            (b.data.authorization.data.voter_pseudonym.clone(), None)
-        }
-    };
+
     Ok(BulletinInfo {
-        kind: tag.to_string(),
+        kind,
         voter_pseudonym,
         ciphertext_b64,
     })

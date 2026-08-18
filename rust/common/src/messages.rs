@@ -7,7 +7,7 @@
 use base64::{Engine as _, engine::general_purpose::STANDARD as B64};
 use serde::{Deserialize, Serialize};
 use votesecure::{
-    bulletins::Bulletin,
+    bulletins::{Bulletin, BulletinTypeRegistry},
     cryptography::{VDeserializable, VSerializable},
     elections::BallotTracker,
 };
@@ -30,7 +30,7 @@ pub struct AuthRequestBody {
 #[derive(Serialize, Deserialize)]
 pub struct AuthRequestResponse {
     pub auth_req_id: u64,
-    pub hand_token: String, // base64 HandTokenMsg
+    pub hand_token: String, // base64 AuthServiceTokenMsg
 }
 
 #[derive(Serialize, Deserialize)]
@@ -105,36 +105,26 @@ pub struct BulletinList {
     pub bulletins: Vec<BulletinResponse>,
 }
 
+/// A whole serialized `Bulletin` (data + signature), base64-encoded. Unlike
+/// the pre-v1.4 library, `Bulletin` is no longer a fixed 3-variant enum --
+/// its concrete content type is embedded in the bytes themselves (as a
+/// type-name prefix) and recovered on deserialization via a
+/// `BulletinTypeRegistry`, so there's nothing left for this wrapper to tag.
 #[derive(Serialize, Deserialize)]
-pub enum BulletinResponse {
-    BallotSubmission(String),
-    VoterAuthorization(String),
-    BallotCast(String),
-}
+pub struct BulletinResponse(pub String);
 
 impl From<Bulletin> for BulletinResponse {
     fn from(value: Bulletin) -> Self {
-        match value {
-            Bulletin::BallotSubmission(data) => {
-                BulletinResponse::BallotSubmission(B64.encode(data.ser()))
-            }
-            Bulletin::VoterAuthorization(data) => {
-                BulletinResponse::VoterAuthorization(B64.encode(data.ser()))
-            }
-            Bulletin::BallotCast(data) => BulletinResponse::BallotCast(B64.encode(data.ser())),
-        }
+        BulletinResponse(B64.encode(value.ser()))
     }
 }
 
 impl TryInto<Bulletin> for BulletinResponse {
     type Error = JsError;
     fn try_into(self) -> Result<Bulletin, JsError> {
-        match self {
-            BulletinResponse::BallotSubmission(s) => Ok(Bulletin::BallotSubmission(deser_b64(&s)?)),
-            BulletinResponse::VoterAuthorization(s) => {
-                Ok(Bulletin::VoterAuthorization(deser_b64(&s)?))
-            }
-            BulletinResponse::BallotCast(s) => Ok(Bulletin::BallotCast(deser_b64(&s)?)),
-        }
+        let bytes = B64
+            .decode(&self.0)
+            .map_err(|e| JsError::new(&e.to_string()))?;
+        Bulletin::from_bytes(&bytes, &BulletinTypeRegistry::new()).map_err(|e| JsError::new(&e))
     }
 }

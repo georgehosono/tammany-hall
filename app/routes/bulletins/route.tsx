@@ -44,8 +44,7 @@ function badgeClassForKind(kind: string) {
 		return "bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-300 border-transparent";
 	if (kind === "BallotCast")
 		return "bg-green-100 text-green-800 dark:bg-green-900/50 dark:text-green-300 border-transparent";
-	// VoterAuthorization
-	return "bg-violet-100 text-violet-800 dark:bg-violet-900/50 dark:text-violet-300 border-transparent";
+	return "bg-zinc-100 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-300 border-transparent";
 }
 
 function CopyButton({ value }: { value: string }) {
@@ -90,14 +89,13 @@ export default function BulletinsPage() {
 					);
 				}
 				const data = (await res.json()) as {
-					bulletins: { tracker: string; bulletin: Record<string, string> }[];
+					bulletins: { tracker: string; bulletin: string }[];
 				};
 
 				const rows: BulletinRow[] = data.bulletins.map(
 					({ tracker, bulletin }) => {
-						const [tag, b64] = Object.entries(bulletin)[0];
 						try {
-							const info = parse_bulletin(tag, b64);
+							const info = parse_bulletin(bulletin);
 							return {
 								kind: info.kind,
 								tracker,
@@ -106,7 +104,7 @@ export default function BulletinsPage() {
 							};
 						} catch {
 							return {
-								kind: tag,
+								kind: "unknown",
 								tracker,
 								voter_pseudonym: "",
 								ciphertext_b64: null,
@@ -227,14 +225,10 @@ export default function BulletinsPage() {
 													</Badge>
 												</td>
 												<td className="px-4 py-3 font-mono text-xs text-zinc-700 dark:text-zinc-300 break-all max-w-xs">
-													{row.kind === "VoterAuthorization" ? (
-														<span className="text-zinc-400">—</span>
-													) : (
-														<span className="flex items-center gap-1">
-															<span>{row.tracker}</span>
-															<CopyButton value={row.tracker} />
-														</span>
-													)}
+													<span className="flex items-center gap-1">
+														<span>{row.tracker}</span>
+														<CopyButton value={row.tracker} />
+													</span>
 												</td>
 												<td className="px-4 py-3 font-mono text-xs text-zinc-700 dark:text-zinc-300 break-all max-w-xs">
 													<span className="flex items-center gap-1">

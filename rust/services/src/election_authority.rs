@@ -21,14 +21,13 @@ use std::{sync::Arc, time::Duration};
 use tokio::sync::Mutex;
 
 use crate::authentication_service::AsState;
-use crate::digital_ballot_box::DbbState;
 use crate::{ApiError, config::ElectionConfig};
 use common::election::{Candidate, Election, ElectionStatus};
 use common::messages::{AuthFinishBody, AuthFinishResponse, AuthRequestBody, AuthRequestResponse};
 use votesecure::{
     auth_service::{AuthServiceMsg, AuthServiceReportMsg, TokenReturnMsg},
     cryptography::{ElectionKey, VDeserializable, VSerializable, VerifyingKey},
-    elections::ElectionHash,
+    elections::{ElectionHash, VoterAuthorizationTimestamp},
     messages::ProtocolMsg,
     participants::election_admin_server::{
         sub_actors::voter_authentication::{VoterAuthenticationInput, VoterAuthenticationOutput},
@@ -47,7 +46,6 @@ struct EasInner {
     election_id: String,
     actor: EasActor,
     as_state: AsState,
-    dbb_state: DbbState,
     election_hash: ElectionHash,
     eas_verifying_key: VerifyingKey,
     dbb_verifying_key: VerifyingKey,
@@ -162,22 +160,13 @@ async fn auth_request(
             .map_err(internal)?;
 
         let EasSubprotocolOutput::VoterAuthentication(
-            VoterAuthenticationOutput::NetworkMessage(msgs),
+            VoterAuthenticationOutput::NetworkMessage(ProtocolMsg::AuthServiceToken(ht)),
             _,
         ) = output
         else {
-            return Err(internal("expected NetworkMessage (HandToken) from EAS"));
+            return Err(internal("expected AuthServiceToken from EAS"));
         };
-
-        msgs.into_iter()
-            .find_map(|m| {
-                if let ProtocolMsg::HandToken(ht) = m {
-                    Some(ht)
-                } else {
-                    None
-                }
-            })
-            .ok_or_else(|| internal("HandToken missing from EAS response"))?
+        ht
     }; // lock released
 
     Ok(Json(AuthRequestResponse {
@@ -229,8 +218,11 @@ async fn auth_finish(
         .unwrap_or_else(|| "unknown_voter".to_string());
 
     // Lock: feed AuthServiceReport → CheckBiographicalInfo,
-    //       then auto-approve → [AuthVoter, ConfirmAuthorization].
-    let (auth_voter_pm, confirm_auth, dbb_state) = {
+    //       then auto-approve → ConfirmAuthorization (carrying the voter's
+    //       new VoterAuthorization token, which the VA retains and includes
+    //       in its ballot submission and cast requests -- the DBB is never
+    //       told about it directly).
+    let confirm_auth = {
         let mut inner = state.0.lock().await;
 
         let output = inner
@@ -268,36 +260,31 @@ async fn auth_finish(
             .map_err(internal)?;
 
         let EasSubprotocolOutput::VoterAuthentication(
-            VoterAuthenticationOutput::NetworkMessage(msgs),
+            VoterAuthenticationOutput::NetworkMessage(ProtocolMsg::ConfirmAuthorization(m)),
             _,
         ) = output
         else {
-            return Err(internal(
-                "expected NetworkMessage [AuthVoter, ConfirmAuthorization] from EAS",
-            ));
+            return Err(internal("expected ConfirmAuthorization from EAS"));
         };
-
-        let mut auth_voter_pm: Option<ProtocolMsg> = None;
-        let mut confirm_auth = None;
-        for msg in msgs {
-            match msg {
-                pm @ ProtocolMsg::AuthVoter(_) => auth_voter_pm = Some(pm),
-                ProtocolMsg::ConfirmAuthorization(m) => confirm_auth = Some(m),
-                _ => {}
-            }
-        }
-
-        (
-            auth_voter_pm.ok_or_else(|| internal("AuthVoter missing"))?,
-            confirm_auth.ok_or_else(|| internal("ConfirmAuthorization missing"))?,
-            inner.dbb_state.clone(),
-        )
+        m
     }; // lock released
 
-    // No lock: register voter with DBB in-memory.
-    dbb_state
-        .process_eas_auth_voter(auth_voter_pm)
-        .map_err(internal)?;
+    // `VoterAuthorization::validate` (votesecure's own elections.rs, called
+    // both by the VA right after this response arrives and later by the DBB
+    // when the VA submits/casts) rejects a token whose whole-second
+    // Unix timestamp isn't strictly less than the whole-second "now" at
+    // validation time. The token embedded in `confirm_auth` was just minted
+    // with `VoterAuthorizationTimestamp::Now` a moment ago -- on a fast local
+    // round trip, the validator's own clock read can easily land in the same
+    // second as the mint, which fails that check even though the token is
+    // perfectly valid (see rust/vendor/votesecure-protocol-library/PATCHES.md).
+    // Rather than patch that comparison, wait out the worst case here: if the
+    // mint happened at the very start of a wall-clock second, up to ~1s can
+    // still remain in that same second, so sleeping longer than that (with
+    // margin for processing/network jitter) guarantees every validator's
+    // clock read lands in a later second, regardless of where in a second
+    // the mint happened to fall.
+    tokio::time::sleep(Duration::from_millis(1100)).await;
 
     Ok(Json(AuthFinishResponse {
         confirm_authorization: encode(&confirm_auth),
@@ -308,7 +295,7 @@ async fn auth_finish(
 // Router
 // ---------------------------------------------------------------------------
 
-pub fn router(cfg: ElectionConfig, as_state: AsState, dbb_state: DbbState) -> Router {
+pub fn router(cfg: ElectionConfig, as_state: AsState) -> Router {
     let eas_verifying_key = cfg.eas_signing_key.verifying_key();
     let dbb_verifying_key = cfg.dbb_signing_key.verifying_key();
 
@@ -318,13 +305,13 @@ pub fn router(cfg: ElectionConfig, as_state: AsState, dbb_state: DbbState) -> Ro
         Duration::from_secs(300),
         "demo_project".to_string(),
         "demo_api_key".to_string(),
+        VoterAuthorizationTimestamp::Now,
     );
 
     let state = EasState(Arc::new(Mutex::new(EasInner {
         election_id: cfg.election_id,
         actor,
         as_state,
-        dbb_state,
         election_hash: cfg.election_hash,
         eas_verifying_key,
         dbb_verifying_key,
