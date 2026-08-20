@@ -1,8 +1,8 @@
 // Shared Noir/UltraHonk proving library: loads a compiled circuit, executes
 // it against a witness, and produces/verifies a real proof via bb.js. The
-// TypeScript-side counterpart to `rust/noir-witness-dump`, which derives the
-// witness data (`Prover.toml`) this module consumes -- see that crate for
-// where the real ed25519/ristretto values come from.
+// witness data (`Prover.toml`) this module consumes is derived by
+// `bin/gen_witness.ts`, which drives `rust/votesecure-js`'s real WASM
+// bindings for where the real ed25519/ristretto values come from.
 //
 // UltraHonk's "setup" (deriving a verification key from the compiled
 // circuit) is transparent -- no toxic waste, no per-circuit trusted

@@ -15,6 +15,10 @@ serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 votesecure.workspace = true
 common.workspace = true
+# For demo_bindings.rs's `derive_election_public_key`: replicates
+# `rust/services/src/config.rs::load()`'s election-key derivation
+# (`CryptographicGroup::g_exp`), which isn't re-exported through `votesecure`.
+vs-cryptography.workspace = true
 getrandom_02_17.workspace = true
 getrandom_03_04.workspace = true
 getrandom_04_02.workspace = true

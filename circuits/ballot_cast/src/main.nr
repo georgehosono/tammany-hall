@@ -58,12 +58,13 @@ use relation::check_ristretto_relation;
 /// Real `BulletinData::ser()` blob length (VoteSecure v1.4 bulletin format:
 /// a type-name prefix plus a `BallotCastContents` wrapping the ballot and
 /// cast intent, each of which now carries a `VoterAuthorization` token
-/// rather than flat voter fields) with production-format fields, per
-/// `noir-witness-dump`'s `demo_witness::BLOB_LEN` (Rust side, measured).
+/// rather than flat voter fields) with production-format fields, measured
+/// against `noir-prover/src/bin/gen_witness.ts`'s demo bundle (see that
+/// file's fixed field lengths, which this constant depends on).
 global BLOB_LEN: u32 = 1320;
 
 /// Byte offset of `ballot.data.ballot_cryptogram.ciphertext.v_b[0]` within
-/// the blob, per `noir-witness-dump`'s measurement (see `demo_witness.rs`).
+/// the blob, per `gen_witness.ts`'s demo bundle (same measurement).
 global V_B_OFFSET: u32 = 458;
 
 /// `BulletinData::ser()`'s leading bytes for a `BALLOT_CAST_BULLETIN`

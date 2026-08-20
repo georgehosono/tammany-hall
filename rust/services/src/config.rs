@@ -31,9 +31,9 @@ struct ConfigFile {
     /// `election_id` via a random oracle (`pk_context`/`KeyPair::augment`),
     /// same as everywhere else in this protocol that builds one.
     ///
-    /// **Must be `3`** (matching `noir-witness-dump`'s
-    /// `demo_witness::demo_election_params()`'s
-    /// `election_pubkey = g_exp(Scalar::from(3u32))`) until per-election
+    /// **Must be `3`** (matching `noir-prover/src/bin/gen_witness.ts`'s
+    /// demo bundle, which reads this same value from this same config file
+    /// via `rust/votesecure-js`'s `derive_election_public_key`) until per-election
     /// constant regeneration exists for the base election key -- the Noir
     /// circuit hardcodes `election_pubkey` as a compile-time constant
     /// (unlike `message`, which is a real per-candidate public input, see

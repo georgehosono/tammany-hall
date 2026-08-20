@@ -15,8 +15,9 @@
 //! Depends only on bare `ark-ed25519`/`ark-ff` field arithmetic, no R1CS/
 //! circuit-building machinery -- nothing this module does needs it, so
 //! there's no reason to widen this crate's wasm32 dependency surface for
-//! it. `rust/noir-witness-dump/src/decode.rs` carries a verbatim copy of
-//! this same algorithm for its own, unrelated native-CLI use.
+//! it. `demo_bindings.rs` reuses `edwards_decode`/`limbs_120`/`scalar_hex`
+//! from here (via `pub(crate)`) for the same decode over synthetic demo
+//! points, rather than carrying its own copy.
 
 use ark_ec::twisted_edwards::TECurveConfig;
 use ark_ed25519::{EdwardsConfig, Fq as Ed25519Fq};
@@ -27,8 +28,9 @@ use votesecure::bulletins::{BALLOT_CAST_BULLETIN, Bulletin};
 use votesecure::cryptography::VSerializable;
 use wasm_bindgen::prelude::*;
 
-/// RFC 8032 Edwards point decode.
-fn edwards_decode(bytes: [u8; 32]) -> (Ed25519Fq, Ed25519Fq) {
+/// RFC 8032 Edwards point decode. `pub(crate)`: also used by
+/// `demo_bindings.rs` to expose the same decode for synthetic demo points.
+pub(crate) fn edwards_decode(bytes: [u8; 32]) -> (Ed25519Fq, Ed25519Fq) {
     let sign = (bytes[31] >> 7) == 1;
     let mut masked = bytes;
     masked[31] &= 0x7f;
@@ -49,8 +51,10 @@ fn edwards_decode(bytes: [u8; 32]) -> (Ed25519Fq, Ed25519Fq) {
     (x, y)
 }
 
-/// `noir-bignum`'s 3x120-bit little-endian limb layout.
-fn limbs_120(bytes_le: &[u8]) -> [String; 3] {
+/// `noir-bignum`'s 3x120-bit little-endian limb layout. `pub(crate)`: also
+/// used directly by `demo_bindings.rs` for non-point scalars (e.g. a ballot
+/// randomizer), which don't go through `fq_limbs`' point decode.
+pub(crate) fn limbs_120(bytes_le: &[u8]) -> [String; 3] {
     let n = BigUint::from_bytes_le(bytes_le);
     let mask = (BigUint::from(1u32) << 120) - BigUint::from(1u32);
     let limb = |shift: u32| format!("0x{:x}", (&n >> shift) & &mask);
@@ -66,7 +70,8 @@ pub(crate) fn fq_limbs(fq: Ed25519Fq) -> [String; 3] {
 /// RFC 8032's little-endian wire encoding of a scalar, as the big-endian
 /// `0x`-hex string Noir's `Field` literals expect. Not a plain
 /// `hex::encode`, which would silently emit the byte-reversed, wrong value.
-fn scalar_hex(bytes_le: &[u8; 32]) -> String {
+/// `pub(crate)`: also used by `demo_bindings.rs`.
+pub(crate) fn scalar_hex(bytes_le: &[u8; 32]) -> String {
     format!("0x{:x}", BigUint::from_bytes_le(bytes_le))
 }
 

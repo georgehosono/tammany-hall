@@ -68,8 +68,8 @@ export function linkHonkVerifierBytecode(
 }
 
 /** `noir-bignum`'s 3x120-bit limb layout, formatted the same
- * `0x`-hex-per-limb way `votesecure-js`/`noir-witness-dump` produce, from a
- * contract's plain `uint256` view-getter return value. */
+ * `0x`-hex-per-limb way `votesecure-js` produces, from a contract's plain
+ * `uint256` view-getter return value. */
 function uint256ToLimb(v: bigint): string {
 	return `0x${v.toString(16)}`;
 }
@@ -124,8 +124,8 @@ export async function readBallotPayoutView(
 // `election_pubkey`/`dbb_pubkey` are circuit *constants* (one compiled
 // circuit per election, not per candidate -- see
 // `circuits/ballot_cast/src/constants.nr`'s docs), still pinned to this
-// demo election's fixed values (matching `demo_witness::demo_election_params()`,
-// printed by `rust/noir-witness-dump`, already validated in
+// demo election's fixed values (`rust/services/config/election.json`,
+// via `noir-prover/src/bin/gen_witness.ts`, already validated in
 // `contracts/test/BallotPayoutHonk.t.sol`). `message` is *not* a constant
 // (see that same file) -- it's real, per-candidate, and computed on demand
 // by `votesecure-js`'s `candidate_message_point`, not exported here.

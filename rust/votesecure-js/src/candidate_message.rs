@@ -22,7 +22,8 @@ use crate::noir_bridge::fq_limbs;
 // Depends only on bare `ark-ed25519`/`ark-ff` field arithmetic, like
 // `noir_bridge.rs`'s `edwards_decode` -- no R1CS/circuit-building machinery
 // needed for plain decoding. Validated below (`decodes_real_points_onto_the_curve`)
-// against real `curve25519-dalek` points.
+// against real `curve25519-dalek` points. `demo_bindings.rs` reuses this
+// (via `pub(crate)`) for the same decode over synthetic demo points.
 
 fn is_negative(x: Ed25519Fq) -> bool {
     x.into_bigint().is_odd()
@@ -60,7 +61,8 @@ fn invsqrt(x: Ed25519Fq) -> Ed25519Fq {
 }
 
 /// Ristretto255 point decode: canonical 32-byte encoding -> affine `(x, y)`.
-fn ristretto_decode(bytes: [u8; 32]) -> (Ed25519Fq, Ed25519Fq) {
+/// `pub(crate)`: also used by `demo_bindings.rs`.
+pub(crate) fn ristretto_decode(bytes: [u8; 32]) -> (Ed25519Fq, Ed25519Fq) {
     let s = Ed25519Fq::from_le_bytes_mod_order(&bytes);
     let ss = s * s;
     let u1 = Ed25519Fq::ONE - ss;

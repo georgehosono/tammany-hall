@@ -1,5 +1,5 @@
 [workspace]
-members = ["common", "votesecure-js", "services", "noir-witness-dump"]
+members = ["common", "votesecure-js", "services"]
 exclude = ["vendor/votesecure-protocol-library"]
 resolver = "2"
 

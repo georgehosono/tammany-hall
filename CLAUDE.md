@@ -23,7 +23,7 @@ pnpm lint
 # Format (Biome for JS/TS + cargo fmt for Rust)
 pnpm format
 
-# Run Rust tests (workspace: common, votesecure-js, services, noir-witness-dump)
+# Run Rust tests (workspace: common, votesecure-js, services)
 cargo test --manifest-path rust/Cargo.toml
 
 # Run the Noir circuit's own tests
@@ -62,10 +62,13 @@ The system models a ballot-selling attack: a voter casts a real, signed ballot t
 
 ### Circuit tooling (dev-only, not part of the deployed app)
 
-Two small, separate tools form a pipeline for keeping the circuit's constants/witness and its generated Solidity verifier in sync — see each for details, and note they're intentionally in different languages/toolchains rather than one crate/package:
+**`noir-prover/`** (TypeScript, standalone `pnpm` package at repo root — not part of the root workspace, since `@aztec/bb.js`/`@noir-lang/noir_js` are JS-only) drives the circuit's whole dev-time pipeline:
 
-1. **`rust/noir-witness-dump`** (Rust binary, part of the Cargo workspace) — derives a real demo ballot-cast bundle (real ed25519 signature, real ristretto ElGamal ciphertext) and writes `circuits/ballot_cast/src/constants.nr` (compile-time constants) and `circuits/ballot_cast/Prover.toml` (witness). Run after changing the demo election params.
-2. **`noir-prover/`** (TypeScript, standalone `pnpm` package at repo root — not part of the root workspace, since `@aztec/bb.js`/`@noir-lang/noir_js` are JS-only) — compiles/executes/proves the circuit and self-verifies (`prove_cli.ts`), or regenerates `contracts/src/HonkVerifier.sol` from the circuit's verification key (`gen_verifier.ts`).
+1. `gen_witness.ts` derives a real demo ballot-cast bundle (real ed25519 signature, real Ristretto ElGamal ciphertext) and writes `circuits/ballot_cast/src/constants.nr` (compile-time constants) and `circuits/ballot_cast/Prover.toml` (witness). It does this by calling `rust/votesecure-js`'s WASM bindings (`demo_bindings.rs`) directly from Node — the same crate that shapes Noir inputs for real cast ballots in the browser — rather than duplicating the VoteSecure protocol's signing/encryption/serialization in TypeScript; `gen_witness.ts` itself only decides *which* demo values to use (reading the DBB/EAS keys and election secret scalar from `rust/services/config/election.json`, which they must match exactly) and in what order to call them. Run after changing that config.
+2. `prove_cli.ts` compiles/executes/proves the circuit against that witness and self-verifies.
+3. `gen_verifier.ts` regenerates `contracts/src/HonkVerifier.sol` from the circuit's verification key.
+
+`votesecure-js`'s production `--target web` build (the one `pnpm dev`/`pnpm build` ship to the browser) includes these demo-only bindings unconditionally — no separate build/feature-gate — so it's slightly larger than the strict browser-facing surface needs, in exchange for one build of the crate.
 
 ### Key Structural Points
 

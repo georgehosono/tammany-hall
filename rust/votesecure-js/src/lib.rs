@@ -1,12 +1,14 @@
 mod ballot_check;
 mod bulletins;
 mod candidate_message;
+mod demo_bindings;
 mod noir_bridge;
 mod voting_application;
 
 pub use ballot_check::*;
 pub use bulletins::*;
 pub use candidate_message::*;
+pub use demo_bindings::*;
 pub use noir_bridge::*;
 pub use voting_application::*;
 
