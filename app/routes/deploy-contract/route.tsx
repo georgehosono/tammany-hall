@@ -24,7 +24,6 @@ import {
 	honkVerifierAbi,
 	linkHonkVerifierBytecode,
 	loadAddress,
-	NOIR_DBB_VERIFYING_KEY,
 	NOIR_ELECTION_HASH_HI,
 	NOIR_ELECTION_HASH_LO,
 	relationsLibAbi,
@@ -148,15 +147,43 @@ export default function DeployContractPage() {
 			// The circuit's `message` public input, real and per-candidate --
 			// a deterministic function of the election and chosen candidate
 			// alone (see `votesecure-js`'s `candidate_message_point`), computed
-			// entirely client-side, no server round-trip needed.
+			// entirely client-side, no server round-trip needed. `dbb_pubkey`/
+			// `election_pubkey` (also real circuit public inputs now, not
+			// compile-time constants -- see `main.nr`'s docs) come from this
+			// same election JSON via `election_crypto_point_limbs`: `services`
+			// already publishes its real `dbb_verifying_key`/
+			// `election_public_key` here, so there's nothing to hardcode.
 			setStatusMessage("Computing the candidate's message point…");
-			const { default: initVotesecure, candidate_message_point } = await import(
-				"votesecure-js"
-			);
+			const {
+				default: initVotesecure,
+				candidate_message_point,
+				election_crypto_point_limbs,
+			} = await import("votesecure-js");
 			await initVotesecure();
 			const point = candidate_message_point(electionJson, selectedCandidateId);
 			const messageX = point.x.map(BigInt) as [bigint, bigint, bigint];
 			const messageY = point.y.map(BigInt) as [bigint, bigint, bigint];
+			const cryptoLimbs = election_crypto_point_limbs(electionJson);
+			const dbbPubkeyX = cryptoLimbs.dbb_pubkey_x.map(BigInt) as [
+				bigint,
+				bigint,
+				bigint,
+			];
+			const dbbPubkeyY = cryptoLimbs.dbb_pubkey_y.map(BigInt) as [
+				bigint,
+				bigint,
+				bigint,
+			];
+			const electionPubkeyX = cryptoLimbs.election_pubkey_x.map(BigInt) as [
+				bigint,
+				bigint,
+				bigint,
+			];
+			const electionPubkeyY = cryptoLimbs.election_pubkey_y.map(BigInt) as [
+				bigint,
+				bigint,
+				bigint,
+			];
 
 			// `HonkVerifier` calls into two external libraries -- deploy them
 			// first, then link their addresses into its bytecode (see
@@ -186,7 +213,10 @@ export default function DeployContractPage() {
 				[
 					verifierAddress,
 					PAYOUT_AMOUNT,
-					NOIR_DBB_VERIFYING_KEY,
+					dbbPubkeyX,
+					dbbPubkeyY,
+					electionPubkeyX,
+					electionPubkeyY,
 					messageX,
 					messageY,
 					ELECTION_HASH,

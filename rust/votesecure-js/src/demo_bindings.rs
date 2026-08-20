@@ -133,10 +133,12 @@ impl ElectionPublicKeyHandle {
 /// election's public encryption key from its configured Naor-Yung secret
 /// scalar (`sk_b`, `election_secret_scalar_hex` in
 /// `rust/services/config/election.json`) -- **not** a fresh random keypair.
-/// This must match the live `rust/services` deployment's key exactly:
-/// `circuits/ballot_cast`'s `election_pubkey` is a compile-time circuit
-/// constant (see `constants.nr`'s docs), so a demo ballot encrypted under
-/// any other key silently fails to prove.
+/// Matching the live `rust/services` deployment's key here isn't strictly
+/// required anymore (`election_pubkey` is a `main.nr` public input, not a
+/// compile-time circuit constant -- see `relation.nr`'s docs, and
+/// `BallotPayoutHonk.sol`'s for the on-chain check that replaced it), but
+/// doing so anyway keeps this demo bundle representative of a ballot the
+/// live app would actually produce.
 #[wasm_bindgen]
 pub fn derive_election_public_key(
     secret_scalar: &[u8],

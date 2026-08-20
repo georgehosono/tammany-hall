@@ -41,9 +41,9 @@ async function main() {
 
 	const output = {
 		// `main.nr`'s public inputs are ordered by declaration (`message_x`,
-		// `message_y`), then the return value (the nullifier) appended last --
-		// not index 0 (that changed when `message` was promoted from a
-		// circuit constant to a public input; see `constants.nr`'s docs).
+		// `message_y`, `claimer_address`, `dbb_pubkey_x`/`_y`,
+		// `election_pubkey_x`/`_y`), then the return value (the nullifier)
+		// appended last -- not index 0. See `BallotPayoutHonk.sol`'s docs.
 		nullifier: proofData.publicInputs[proofData.publicInputs.length - 1],
 		proof: `0x${Buffer.from(proofData.proof).toString("hex")}`,
 		publicInputs: proofData.publicInputs,

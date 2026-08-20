@@ -31,16 +31,15 @@ struct ConfigFile {
     /// `election_id` via a random oracle (`pk_context`/`KeyPair::augment`),
     /// same as everywhere else in this protocol that builds one.
     ///
-    /// **Must be `3`** (matching `noir-prover/src/bin/gen_witness.ts`'s
-    /// demo bundle, which reads this same value from this same config file
-    /// via `rust/votesecure-js`'s `derive_election_public_key`) until per-election
-    /// constant regeneration exists for the base election key -- the Noir
-    /// circuit hardcodes `election_pubkey` as a compile-time constant
-    /// (unlike `message`, which is a real per-candidate public input, see
-    /// `circuits/ballot_cast/src/constants.nr`'s docs), so a real ballot
-    /// cast against a different `sk_b` here silently fails to prove (a real
-    /// bug once, caught by a live browser proving attempt: `Cannot satisfy
-    /// constraint` with no compile-time signal anything was wrong).
+    /// Free to change: `election_pubkey` is a `main.nr` public input, not a
+    /// circuit constant (see `relation.nr`'s docs), so there's no compiled
+    /// circuit/verifying key pinned to any particular value here anymore.
+    /// `BallotPayoutHonk`'s deployer picks up whatever `election_pubkey`
+    /// this file has at deploy time (via `election_crypto_point_limbs`) and
+    /// pins *that* on-chain -- this value only has to be internally
+    /// consistent with itself, not match anything baked in elsewhere. (It's
+    /// fixed at `3` for this demo purely for reproducibility, a holdover
+    /// from when it did have to match a compile-time constant exactly.)
     election_secret_scalar_hex: String,
 }
 

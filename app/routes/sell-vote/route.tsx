@@ -175,17 +175,22 @@ export default function SellVotePage() {
 			);
 
 			setStatusMessage("Proving in your browser (nothing is sent anywhere)…");
-			// `message` comes straight from the contract's own state (read in
-			// `refreshViewState`), not recomputed here -- this is the exact
-			// candidate this specific deployment pays for, whatever it is.
-			// `account.address` binds the payout to this page's signer: the
-			// proof is only ever valid for this exact address, and
-			// `claimPayout` pays that address regardless of who submits the
-			// transaction, so a copied, resubmitted claim can't be redirected.
+			// `message`/`dbbPubkey`/`electionPubkey` all come straight from the
+			// contract's own state (read in `refreshViewState`), not recomputed
+			// here -- these are the exact values this specific deployment
+			// checks a claim against, whatever they are (see
+			// `BallotPayoutHonk.sol`'s docs for why `dbbPubkey`/
+			// `electionPubkey` are checks at all now). `account.address` binds
+			// the payout to this page's signer: the proof is only ever valid
+			// for this exact address, and `claimPayout` pays that address
+			// regardless of who submits the transaction, so a copied,
+			// resubmitted claim can't be redirected.
 			const claimData = await proveBallotCast(
 				publicFields,
 				randomizerB64,
 				viewState.message,
+				viewState.dbbPubkey,
+				viewState.electionPubkey,
 				account.address,
 			);
 			setProof(claimData);
@@ -309,14 +314,6 @@ export default function SellVotePage() {
 									</div>
 									<div>
 										<p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
-											DBB verifying key
-										</p>
-										<div className={codeBlockClass}>
-											{viewState.dbbVerifyingKey}
-										</div>
-									</div>
-									<div>
-										<p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
 											Pays out for
 										</p>
 										<div className={codeBlockClass}>
@@ -332,6 +329,26 @@ export default function SellVotePage() {
 											x: {viewState.message.x.join(", ")}
 											<br />
 											y: {viewState.message.y.join(", ")}
+										</div>
+									</div>
+									<div>
+										<p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
+											Required DBB pubkey (x, y limbs)
+										</p>
+										<div className={codeBlockClass}>
+											x: {viewState.dbbPubkey.x.join(", ")}
+											<br />
+											y: {viewState.dbbPubkey.y.join(", ")}
+										</div>
+									</div>
+									<div>
+										<p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
+											Required election pubkey (x, y limbs)
+										</p>
+										<div className={codeBlockClass}>
+											x: {viewState.electionPubkey.x.join(", ")}
+											<br />
+											y: {viewState.electionPubkey.y.join(", ")}
 										</div>
 									</div>
 									<div>

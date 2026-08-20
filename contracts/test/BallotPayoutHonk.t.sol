@@ -12,11 +12,6 @@ import {BallotPayoutHonk} from "../src/BallotPayoutHonk.sol";
 /// Noir counterpart of `BallotPayout.t.sol`.
 contract BallotPayoutHonkTest is Test {
     uint256 constant PAYOUT_AMOUNT = 0.01 ether;
-    // Circuit constant baked into `circuits/ballot_cast/src/constants.nr`
-    // by `rust/noir-witness-dump` -- must match exactly, or this fixture's
-    // proof was made against a different relation than this deployment
-    // claims to accept.
-    bytes32 constant DBB_VERIFYING_KEY = 0x2152f8d19b791d24453242e15f2eab6cb7cffa7b6a5ed30097960e069881db12;
     bytes32 constant ELECTION_HASH = keccak256("verify-test-election");
 
     BallotPayoutHonk internal payout;
@@ -28,22 +23,56 @@ contract BallotPayoutHonkTest is Test {
         string memory json = vm.readFile("test/fixtures/noir_calldata.json");
         proof = vm.parseJsonBytes(json, ".proof");
         publicInputs = vm.parseJsonBytes32Array(json, ".publicInputs");
-        // `message_x[0..3]`, `message_y[0..3]`, `claimer_address`, then the
-        // nullifier last -- see `BallotPayoutHonk.sol`'s docs. Read straight
-        // from the fixture (the demo bundle's real message) rather than
-        // hardcoded, so this test doesn't silently drift from whatever
-        // `noir-witness-dump` last generated.
-        nullifier = uint256(publicInputs[7]);
+        // `message_x[0..3]`, `message_y[0..3]`, `claimer_address`,
+        // `dbb_pubkey_x[0..3]`, `dbb_pubkey_y[0..3]`,
+        // `election_pubkey_x[0..3]`, `election_pubkey_y[0..3]`, then the
+        // nullifier last -- see `BallotPayoutHonk.sol`'s docs. Every
+        // constructor value below is read straight from the fixture (the
+        // demo bundle's real values) rather than hardcoded, so this test
+        // doesn't silently drift from whatever `gen_witness.ts` last
+        // generated -- `dbb_pubkey`/`election_pubkey` especially: unlike the
+        // old compile-time-constant design, there's no single "the circuit's
+        // key" to hardcode here anymore, this deployment's pinned values are
+        // just whatever this fixture's proof happens to have used.
+        nullifier = uint256(publicInputs[19]);
         uint256[3] memory messageX = [uint256(publicInputs[0]), uint256(publicInputs[1]), uint256(publicInputs[2])];
         uint256[3] memory messageY = [uint256(publicInputs[3]), uint256(publicInputs[4]), uint256(publicInputs[5])];
+        uint256[3] memory dbbPubkeyX = [uint256(publicInputs[7]), uint256(publicInputs[8]), uint256(publicInputs[9])];
+        uint256[3] memory dbbPubkeyY =
+            [uint256(publicInputs[10]), uint256(publicInputs[11]), uint256(publicInputs[12])];
+        uint256[3] memory electionPubkeyX =
+            [uint256(publicInputs[13]), uint256(publicInputs[14]), uint256(publicInputs[15])];
+        uint256[3] memory electionPubkeyY =
+            [uint256(publicInputs[16]), uint256(publicInputs[17]), uint256(publicInputs[18])];
 
         HonkVerifier verifier = new HonkVerifier();
-        payout = new BallotPayoutHonk(verifier, PAYOUT_AMOUNT, DBB_VERIFYING_KEY, messageX, messageY, ELECTION_HASH);
+        payout = new BallotPayoutHonk(
+            verifier,
+            PAYOUT_AMOUNT,
+            dbbPubkeyX,
+            dbbPubkeyY,
+            electionPubkeyX,
+            electionPubkeyY,
+            messageX,
+            messageY,
+            ELECTION_HASH
+        );
     }
 
     function test_viewGettersReturnConstructorValues() public view {
         assertEq(payout.payoutAmount(), PAYOUT_AMOUNT);
-        assertEq(payout.dbbVerifyingKey(), DBB_VERIFYING_KEY);
+        assertEq(payout.dbbPubkeyX0(), uint256(publicInputs[7]));
+        assertEq(payout.dbbPubkeyX1(), uint256(publicInputs[8]));
+        assertEq(payout.dbbPubkeyX2(), uint256(publicInputs[9]));
+        assertEq(payout.dbbPubkeyY0(), uint256(publicInputs[10]));
+        assertEq(payout.dbbPubkeyY1(), uint256(publicInputs[11]));
+        assertEq(payout.dbbPubkeyY2(), uint256(publicInputs[12]));
+        assertEq(payout.electionPubkeyX0(), uint256(publicInputs[13]));
+        assertEq(payout.electionPubkeyX1(), uint256(publicInputs[14]));
+        assertEq(payout.electionPubkeyX2(), uint256(publicInputs[15]));
+        assertEq(payout.electionPubkeyY0(), uint256(publicInputs[16]));
+        assertEq(payout.electionPubkeyY1(), uint256(publicInputs[17]));
+        assertEq(payout.electionPubkeyY2(), uint256(publicInputs[18]));
         assertEq(payout.messageX0(), uint256(publicInputs[0]));
         assertEq(payout.messageX1(), uint256(publicInputs[1]));
         assertEq(payout.messageX2(), uint256(publicInputs[2]));
@@ -58,7 +87,7 @@ contract BallotPayoutHonkTest is Test {
         assertFalse(payout.seenNullifiers(nullifier));
 
         // `claimant` is the address baked into the proof's `claimer_address`
-        // public input (must match `rust/noir-witness-dump`'s
+        // public input (must match `gen_witness.ts`'s
         // DEMO_CLAIMER_ADDRESS_HEX exactly, since that's what generated this
         // fixture). Submitting from a *different* address (a stand-in for a
         // relayer, or a front-runner who copied the calldata) and still
@@ -96,7 +125,7 @@ contract BallotPayoutHonkTest is Test {
     function test_claimRevertsForWrongNullifier() public {
         vm.deal(address(payout), PAYOUT_AMOUNT);
         bytes32[] memory tampered = publicInputs;
-        tampered[7] = bytes32(uint256(tampered[7]) + 1);
+        tampered[19] = bytes32(uint256(tampered[19]) + 1);
         vm.expectRevert(BallotPayoutHonk.InvalidProof.selector);
         payout.claimPayout(proof, tampered);
     }
@@ -125,13 +154,36 @@ contract BallotPayoutHonkTest is Test {
         payout.claimPayout(proof, tampered);
     }
 
+    function test_claimRevertsForWrongDbbPubkey() public {
+        // A proof built with a *different* DBB key than this deployment
+        // pinned must be rejected before ever reaching the verifier --
+        // exactly the check that stopped being "free" (structurally
+        // guaranteed by the verifying key) once `dbb_pubkey` became a
+        // circuit public input. See `BallotPayoutHonk.sol`'s docs.
+        vm.deal(address(payout), PAYOUT_AMOUNT);
+        bytes32[] memory tampered = publicInputs;
+        tampered[7] = bytes32(uint256(tampered[7]) + 1);
+        vm.expectRevert(BallotPayoutHonk.WrongDbbPubkey.selector);
+        payout.claimPayout(proof, tampered);
+    }
+
+    function test_claimRevertsForWrongElectionPubkey() public {
+        // Same reasoning as test_claimRevertsForWrongDbbPubkey, for
+        // election_pubkey instead.
+        vm.deal(address(payout), PAYOUT_AMOUNT);
+        bytes32[] memory tampered = publicInputs;
+        tampered[13] = bytes32(uint256(tampered[13]) + 1);
+        vm.expectRevert(BallotPayoutHonk.WrongElectionPubkey.selector);
+        payout.claimPayout(proof, tampered);
+    }
+
     function test_claimRevertsForWrongPublicInputCount() public {
         vm.deal(address(payout), PAYOUT_AMOUNT);
-        bytes32[] memory tooShort = new bytes32[](7);
-        for (uint256 i = 0; i < 7; i++) {
+        bytes32[] memory tooShort = new bytes32[](19);
+        for (uint256 i = 0; i < 19; i++) {
             tooShort[i] = publicInputs[i];
         }
-        vm.expectRevert(abi.encodeWithSelector(BallotPayoutHonk.WrongPublicInputCount.selector, 7));
+        vm.expectRevert(abi.encodeWithSelector(BallotPayoutHonk.WrongPublicInputCount.selector, 19));
         payout.claimPayout(proof, tooShort);
     }
 }

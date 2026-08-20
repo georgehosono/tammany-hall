@@ -1,23 +1,27 @@
 //! The Ristretto side of the statement: `v_b = message + [w]election_pubkey`,
 //! where `v_b`'s canonical Ristretto encoding sits at a fixed byte offset in
 //! the signed blob (`cast_blob::V_B_OFFSET` on the Rust side). Ported from
-//! the original nargo_test gate-count spike's `check_ristretto_relation`;
-//! see `constants.nr` for why `election_pubkey` must be a compile-time
-//! constant, never a witness. `message` is the one exception: it's only
-//! ever added to a point here, never scalar-multiplied, so unlike
-//! `election_pubkey` it costs nothing extra to accept as a public input
-//! (`main.nr`'s `message_x`/`message_y`, passed in here already assembled
-//! into a point) instead of a circuit constant -- see `constants.nr` for
-//! why that's worth doing.
+//! the original nargo_test gate-count spike's `check_ristretto_relation`.
+//!
+//! `election_pubkey` is a `main.nr` public input (`election_pubkey_x`/`_y`,
+//! passed in here already assembled into a point), not a circuit constant --
+//! measured to cost about 1% more constraints than baking it in at compile
+//! time (`noir-edwards-bignum`'s `mul` always builds its scalar-mult lookup
+//! table from real in-circuit point operations on `self`, whether `self`
+//! started life as a Noir `global` or a witness; there's no fixed-base
+//! shortcut to lose here). `BallotPayoutHonk.sol` checks it against its own
+//! constructor-pinned value before ever calling the verifier -- see that
+//! contract's docs for why that trade is worth it. `message` was already a
+//! public input even before this change: it's only ever added to a point
+//! here, never scalar-multiplied, so it was always cheap either way.
 
-use bignum::ED25519_Fr as Fr;
 use bignum::bignum::BigNum;
+use bignum::ED25519_Fr as Fr;
 use edwards_bignum::CurveTrait;
-use edwards_bignum::ScalarField;
 use edwards_bignum::ed25519::Ed25519;
+use edwards_bignum::ScalarField;
 use std::static_assert;
 
-use crate::constants::hardcoded_q;
 use crate::ristretto::ristretto_encode;
 
 /// Checks `v_b = message + [w]election_pubkey` and that `v_b`'s canonical
@@ -41,17 +45,21 @@ pub fn check_ristretto_relation<let BLOB_LEN: u32, let V_B_OFFSET: u32>(
     blob: [u8; BLOB_LEN],
     w: [u128; 3],
     message: Ed25519,
+    election_pubkey: Ed25519,
 ) -> (bool, Field) {
     // V_B_OFFSET is a `let` generic (resolved at compile time), so this
     // bound is enforced at compile time rather than being a runtime check
     // on prover-controlled data.
-    static_assert(V_B_OFFSET + 32 <= BLOB_LEN, "V_B_OFFSET + 32 must fit within the blob");
+    static_assert(
+        V_B_OFFSET + 32 <= BLOB_LEN,
+        "V_B_OFFSET + 32 must fit within the blob",
+    );
 
-    let election_pubkey = hardcoded_q();
     // election_pubkey must not be the identity, or v_b = message for every w
-    // and w would be entirely unconstrained. Both operands are hardcoded
-    // constants, so this constant-folds away -- it's here as an explicit,
-    // checkable assertion rather than a silent assumption.
+    // and w would be entirely unconstrained. `election_pubkey` is a real
+    // witness now (a `main.nr` public input, not a compile-time constant --
+    // see this file's module docs), so this is a genuine in-circuit check,
+    // not just an assertion about values already known at compile time.
     assert(!election_pubkey.is_zero());
 
     let w_fr = Fr::from_limbs(w);
@@ -63,7 +71,8 @@ pub fn check_ristretto_relation<let BLOB_LEN: u32, let V_B_OFFSET: u32>(
     // pattern noir-ed25519's own `reduce_wide` uses).
     let w_limbs = w_fr.get_limbs();
     let p120: Field = 0x1000000000000000000000000000000; // 2^120
-    let w_field = (w_limbs[0] as Field) + (w_limbs[1] as Field) * p120 + (w_limbs[2] as Field) * p120 * p120;
+    let w_field =
+        (w_limbs[0] as Field) + (w_limbs[1] as Field) * p120 + (w_limbs[2] as Field) * p120 * p120;
     let w_scalar = ScalarField::<64>::from(w_field);
 
     let v_b_point = message + election_pubkey.mul(w_scalar);

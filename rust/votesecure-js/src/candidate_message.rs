@@ -1,11 +1,18 @@
-//! Computes a candidate's Ristretto `message` point -- the one per-candidate
-//! value the `circuits/ballot_cast` Noir circuit takes as a public input
-//! (`message_x`/`message_y`, see `constants.nr`'s docs for why) -- entirely
-//! client-side, from the plain `Election` JSON the frontend already fetches
-//! from `services`' `GET /authority/election` for candidate display. No
-//! live ballot data is needed: `message` is a deterministic function of the
-//! election and the chosen candidate alone, via
-//! `Election::candidate_id_to_ballot` and `encode_ballot`.
+//! Computes a candidate's Ristretto `message` point -- one of the
+//! `circuits/ballot_cast` Noir circuit's public inputs (`message_x`/
+//! `message_y`) -- entirely client-side, from the plain `Election` JSON the
+//! frontend already fetches from `services`' `GET /authority/election` for
+//! candidate display. No live ballot data is needed: `message` is a
+//! deterministic function of the election and the chosen candidate alone,
+//! via `Election::candidate_id_to_ballot` and `encode_ballot`.
+//!
+//! Also exports `election_crypto_point_limbs`, computing the circuit's other
+//! two per-election public inputs (`dbb_pubkey_x`/`_y`,
+//! `election_pubkey_x`/`_y` -- see `main.nr`'s docs for why these are public
+//! inputs, not compile-time constants) from that same JSON, so a deployer
+//! never has to hardcode them: `Election` already carries the real
+//! `dbb_verifying_key`/`election_public_key` this deployment's `services`
+//! backend is actually using.
 
 use ark_ec::AdditiveGroup;
 use ark_ec::twisted_edwards::TECurveConfig;
@@ -15,7 +22,7 @@ use common::Election;
 use votesecure::cryptography::{VSerializable, encode_ballot};
 use wasm_bindgen::prelude::*;
 
-use crate::noir_bridge::fq_limbs;
+use crate::noir_bridge::{edwards_decode, fq_limbs};
 
 // ---- Ristretto255 native decode -----------------------------------------
 //
@@ -122,6 +129,66 @@ pub fn candidate_message_point(
     Ok(NoirMessagePoint {
         x: fq_limbs(x).to_vec(),
         y: fq_limbs(y).to_vec(),
+    })
+}
+
+/// The Noir circuit's `dbb_pubkey_x`/`_y` and `election_pubkey_x`/`_y`
+/// public inputs, as `noir-bignum`'s 3x120-bit limbs -- one pair of getters
+/// per point, `PointLimbs`-shaped (`x()`/`y()`), matching
+/// `demo_bindings.rs`'s `PointLimbs`.
+#[wasm_bindgen]
+pub struct ElectionCryptoLimbs {
+    dbb_pubkey_x: Vec<String>,
+    dbb_pubkey_y: Vec<String>,
+    election_pubkey_x: Vec<String>,
+    election_pubkey_y: Vec<String>,
+}
+
+#[wasm_bindgen]
+impl ElectionCryptoLimbs {
+    #[wasm_bindgen(getter)]
+    pub fn dbb_pubkey_x(&self) -> Vec<String> {
+        self.dbb_pubkey_x.clone()
+    }
+    #[wasm_bindgen(getter)]
+    pub fn dbb_pubkey_y(&self) -> Vec<String> {
+        self.dbb_pubkey_y.clone()
+    }
+    #[wasm_bindgen(getter)]
+    pub fn election_pubkey_x(&self) -> Vec<String> {
+        self.election_pubkey_x.clone()
+    }
+    #[wasm_bindgen(getter)]
+    pub fn election_pubkey_y(&self) -> Vec<String> {
+        self.election_pubkey_y.clone()
+    }
+}
+
+/// `election_json` is the raw JSON body of `GET /authority/election` (same
+/// input `candidate_message_point` takes). `dbb_verifying_key` is a real
+/// ed25519 point (Edwards decode); `election_public_key.pk_b` is a real
+/// Ristretto point -- see `demo_bindings.rs`'s `ElectionPublicKeyHandle` for
+/// why `pk_b` specifically is the half the circuit checks.
+#[wasm_bindgen]
+pub fn election_crypto_point_limbs(election_json: &str) -> Result<ElectionCryptoLimbs, JsError> {
+    let election: Election = serde_json::from_str(election_json)
+        .map_err(|e| JsError::new(&format!("parsing election: {e}")))?;
+
+    let (dbb_x, dbb_y) = edwards_decode(election.dbb_verifying_key.to_bytes());
+
+    let pk_b_bytes: [u8; 32] = election
+        .election_public_key
+        .pk_b
+        .ser()
+        .try_into()
+        .map_err(|v: Vec<u8>| JsError::new(&format!("election_pubkey length {} != 32", v.len())))?;
+    let (election_x, election_y) = ristretto_decode(pk_b_bytes);
+
+    Ok(ElectionCryptoLimbs {
+        dbb_pubkey_x: fq_limbs(dbb_x).to_vec(),
+        dbb_pubkey_y: fq_limbs(dbb_y).to_vec(),
+        election_pubkey_x: fq_limbs(election_x).to_vec(),
+        election_pubkey_y: fq_limbs(election_y).to_vec(),
     })
 }
 

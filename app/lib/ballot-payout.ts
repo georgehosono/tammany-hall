@@ -76,7 +76,8 @@ function uint256ToLimb(v: bigint): string {
 
 export type BallotPayoutView = {
 	payoutAmount: bigint;
-	dbbVerifyingKey: Hex;
+	dbbPubkey: NoirMessageLimbs;
+	electionPubkey: NoirMessageLimbs;
 	message: NoirMessageLimbs;
 	electionHash: Hex;
 };
@@ -97,40 +98,84 @@ export async function readBallotPayoutView(
 			functionName,
 		}) as Promise<T>;
 
-	const [payoutAmount, dbbVerifyingKey, electionHash, x0, x1, x2, y0, y1, y2] =
-		await Promise.all([
-			read<bigint>("payoutAmount"),
-			read<Hex>("dbbVerifyingKey"),
-			read<Hex>("electionHash"),
-			read<bigint>("messageX0"),
-			read<bigint>("messageX1"),
-			read<bigint>("messageX2"),
-			read<bigint>("messageY0"),
-			read<bigint>("messageY1"),
-			read<bigint>("messageY2"),
-		]);
+	const [
+		payoutAmount,
+		electionHash,
+		dbbX0,
+		dbbX1,
+		dbbX2,
+		dbbY0,
+		dbbY1,
+		dbbY2,
+		electionX0,
+		electionX1,
+		electionX2,
+		electionY0,
+		electionY1,
+		electionY2,
+		messageX0,
+		messageX1,
+		messageX2,
+		messageY0,
+		messageY1,
+		messageY2,
+	] = await Promise.all([
+		read<bigint>("payoutAmount"),
+		read<Hex>("electionHash"),
+		read<bigint>("dbbPubkeyX0"),
+		read<bigint>("dbbPubkeyX1"),
+		read<bigint>("dbbPubkeyX2"),
+		read<bigint>("dbbPubkeyY0"),
+		read<bigint>("dbbPubkeyY1"),
+		read<bigint>("dbbPubkeyY2"),
+		read<bigint>("electionPubkeyX0"),
+		read<bigint>("electionPubkeyX1"),
+		read<bigint>("electionPubkeyX2"),
+		read<bigint>("electionPubkeyY0"),
+		read<bigint>("electionPubkeyY1"),
+		read<bigint>("electionPubkeyY2"),
+		read<bigint>("messageX0"),
+		read<bigint>("messageX1"),
+		read<bigint>("messageX2"),
+		read<bigint>("messageY0"),
+		read<bigint>("messageY1"),
+		read<bigint>("messageY2"),
+	]);
 
 	return {
 		payoutAmount,
-		dbbVerifyingKey,
 		electionHash,
+		dbbPubkey: {
+			x: [uint256ToLimb(dbbX0), uint256ToLimb(dbbX1), uint256ToLimb(dbbX2)],
+			y: [uint256ToLimb(dbbY0), uint256ToLimb(dbbY1), uint256ToLimb(dbbY2)],
+		},
+		electionPubkey: {
+			x: [
+				uint256ToLimb(electionX0),
+				uint256ToLimb(electionX1),
+				uint256ToLimb(electionX2),
+			],
+			y: [
+				uint256ToLimb(electionY0),
+				uint256ToLimb(electionY1),
+				uint256ToLimb(electionY2),
+			],
+		},
 		message: {
-			x: [uint256ToLimb(x0), uint256ToLimb(x1), uint256ToLimb(x2)],
-			y: [uint256ToLimb(y0), uint256ToLimb(y1), uint256ToLimb(y2)],
+			x: [
+				uint256ToLimb(messageX0),
+				uint256ToLimb(messageX1),
+				uint256ToLimb(messageX2),
+			],
+			y: [
+				uint256ToLimb(messageY0),
+				uint256ToLimb(messageY1),
+				uint256ToLimb(messageY2),
+			],
 		},
 	};
 }
 
-// `election_pubkey`/`dbb_pubkey` are circuit *constants* (one compiled
-// circuit per election, not per candidate -- see
-// `circuits/ballot_cast/src/constants.nr`'s docs), still pinned to this
-// demo election's fixed values (`rust/services/config/election.json`,
-// via `noir-prover/src/bin/gen_witness.ts`, already validated in
-// `contracts/test/BallotPayoutHonk.t.sol`). `message` is *not* a constant
-// (see that same file) -- it's real, per-candidate, and computed on demand
-// by `votesecure-js`'s `candidate_message_point`, not exported here.
-export const NOIR_DBB_VERIFYING_KEY: Hex =
-	"0x2152f8d19b791d24453242e15f2eab6cb7cffa7b6a5ed30097960e069881db12";
 // `services`' real `election_hash` (`string_to_election_hash("general-2026")`)
 // is 64 bytes (SHA3-512), which doesn't fit a `bytes32` constructor arg --
 // these are its two 32-byte halves. `NOIR_ELECTION_HASH` is `keccak256` of
