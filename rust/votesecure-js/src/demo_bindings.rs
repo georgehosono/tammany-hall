@@ -18,7 +18,7 @@
 //! No live network/services dependency: like the code this replaces, this
 //! only ever constructs values in-process, it never talks to `rust/services`.
 
-use ark_ed25519::Fq as Ed25519Fq;
+use ark_ed25519::EdwardsAffine;
 use votesecure::bulletins::{BallotCastContents, BulletinData};
 use votesecure::cryptography::{
     BallotCheckKey, BallotCryptogram, Context, CryptographyContext, ElectionKey, ElectionKeyPair,
@@ -338,8 +338,8 @@ impl PointLimbs {
     }
 }
 
-fn point_limbs(point: (Ed25519Fq, Ed25519Fq)) -> PointLimbs {
-    let (x, y) = point;
+fn point_limbs(point: EdwardsAffine) -> PointLimbs {
+    let EdwardsAffine { x, y } = point;
     PointLimbs {
         x: fq_limbs(x).to_vec(),
         y: fq_limbs(y).to_vec(),

@@ -19,9 +19,8 @@
 //! from here (via `pub(crate)`) for the same decode over synthetic demo
 //! points, rather than carrying its own copy.
 
-use ark_ec::twisted_edwards::TECurveConfig;
-use ark_ed25519::{EdwardsConfig, Fq as Ed25519Fq};
-use ark_ff::{BigInteger, Field, PrimeField};
+use ark_ed25519::{EdwardsAffine, Fq as Ed25519Fq};
+use ark_ff::{BigInteger, PrimeField};
 use common::messages::BulletinResponse;
 use num_bigint::BigUint;
 use votesecure::bulletins::{BALLOT_CAST_BULLETIN, Bulletin};
@@ -30,25 +29,30 @@ use wasm_bindgen::prelude::*;
 
 /// RFC 8032 Edwards point decode. `pub(crate)`: also used by
 /// `demo_bindings.rs` to expose the same decode for synthetic demo points.
-pub(crate) fn edwards_decode(bytes: [u8; 32]) -> (Ed25519Fq, Ed25519Fq) {
+///
+/// The curve-equation solve (`x² = (1-y²)/(a-d·y²)`, plus the inverse/sqrt
+/// that requires) is `ark_ed25519::EdwardsAffine::get_xs_from_y_unchecked`,
+/// not hand-derived here -- but the *sign* selection has to stay ours:
+/// arkworks' own compressed (de)serialization for `Affine<P>` picks between
+/// the two roots by "is x the lexicographically smaller of `{x, -x}`"
+/// (`TEFlags::from_x_coordinate`), not RFC 8032's "is x odd" -- a different
+/// convention that silently decodes the wrong point for about half of all
+/// inputs, so `EdwardsAffine::deserialize_compressed` itself is not usable
+/// here. Taking both roots from `get_xs_from_y_unchecked` and testing parity
+/// ourselves sidesteps that mismatch entirely.
+pub(crate) fn edwards_decode(bytes: [u8; 32]) -> EdwardsAffine {
     let sign = (bytes[31] >> 7) == 1;
     let mut masked = bytes;
     masked[31] &= 0x7f;
     let y = Ed25519Fq::from_le_bytes_mod_order(&masked);
-    let y2 = y * y;
-    let num = y2 - Ed25519Fq::ONE;
-    let denom = Ed25519Fq::ONE + EdwardsConfig::COEFF_D * y2;
-    let x2 = num
-        * denom
-            .inverse()
-            .expect("denominator is 0 iff y is not a valid curve y-coordinate");
-    let mut x = x2
-        .sqrt()
+    let (x, neg_x) = EdwardsAffine::get_xs_from_y_unchecked(y)
         .expect("y is not the y-coordinate of any ed25519 point");
-    if x.into_bigint().is_odd() != sign {
-        x = -x;
-    }
-    (x, y)
+    let x = if x.into_bigint().is_odd() == sign {
+        x
+    } else {
+        neg_x
+    };
+    EdwardsAffine { x, y }
 }
 
 /// `noir-bignum`'s 3x120-bit little-endian limb layout. `pub(crate)`: also
@@ -126,7 +130,7 @@ pub fn decode_ballot_cast_noir_fields(b64: &str) -> Result<NoirPublicFields, JsE
         .map_err(|v: Vec<u8>| JsError::new(&format!("signature length {} != 64", v.len())))?;
     let r_bytes: [u8; 32] = dbb_signature_bytes[..32].try_into().unwrap();
     let s_bytes: [u8; 32] = dbb_signature_bytes[32..].try_into().unwrap();
-    let (x, y) = edwards_decode(r_bytes);
+    let EdwardsAffine { x, y } = edwards_decode(r_bytes);
 
     Ok(NoirPublicFields {
         sig_point_x: fq_limbs(x).to_vec(),

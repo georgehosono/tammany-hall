@@ -16,7 +16,7 @@
 
 use ark_ec::AdditiveGroup;
 use ark_ec::twisted_edwards::TECurveConfig;
-use ark_ed25519::{EdwardsConfig, Fq as Ed25519Fq};
+use ark_ed25519::{EdwardsAffine, EdwardsConfig, Fq as Ed25519Fq};
 use ark_ff::{BigInteger, Field, PrimeField, Zero};
 use common::Election;
 use votesecure::cryptography::{VSerializable, encode_ballot};
@@ -69,7 +69,7 @@ fn invsqrt(x: Ed25519Fq) -> Ed25519Fq {
 
 /// Ristretto255 point decode: canonical 32-byte encoding -> affine `(x, y)`.
 /// `pub(crate)`: also used by `demo_bindings.rs`.
-pub(crate) fn ristretto_decode(bytes: [u8; 32]) -> (Ed25519Fq, Ed25519Fq) {
+pub(crate) fn ristretto_decode(bytes: [u8; 32]) -> EdwardsAffine {
     let s = Ed25519Fq::from_le_bytes_mod_order(&bytes);
     let ss = s * s;
     let u1 = Ed25519Fq::ONE - ss;
@@ -82,7 +82,7 @@ pub(crate) fn ristretto_decode(bytes: [u8; 32]) -> (Ed25519Fq, Ed25519Fq) {
     let dy = inv * dx * v;
     let x = ct_abs((s + s) * dx);
     let y = u1 * dy;
-    (x, y)
+    EdwardsAffine { x, y }
 }
 
 /// The Noir circuit's `message_x`/`message_y` public inputs, as
@@ -125,7 +125,7 @@ pub fn candidate_message_point(
         .try_into()
         .map_err(|v: Vec<u8>| JsError::new(&format!("message length {} != 32", v.len())))?;
 
-    let (x, y) = ristretto_decode(message_bytes);
+    let EdwardsAffine { x, y } = ristretto_decode(message_bytes);
     Ok(NoirMessagePoint {
         x: fq_limbs(x).to_vec(),
         y: fq_limbs(y).to_vec(),
@@ -174,7 +174,8 @@ pub fn election_crypto_point_limbs(election_json: &str) -> Result<ElectionCrypto
     let election: Election = serde_json::from_str(election_json)
         .map_err(|e| JsError::new(&format!("parsing election: {e}")))?;
 
-    let (dbb_x, dbb_y) = edwards_decode(election.dbb_verifying_key.to_bytes());
+    let EdwardsAffine { x: dbb_x, y: dbb_y } =
+        edwards_decode(election.dbb_verifying_key.to_bytes());
 
     let pk_b_bytes: [u8; 32] = election
         .election_public_key
@@ -182,7 +183,10 @@ pub fn election_crypto_point_limbs(election_json: &str) -> Result<ElectionCrypto
         .ser()
         .try_into()
         .map_err(|v: Vec<u8>| JsError::new(&format!("election_pubkey length {} != 32", v.len())))?;
-    let (election_x, election_y) = ristretto_decode(pk_b_bytes);
+    let EdwardsAffine {
+        x: election_x,
+        y: election_y,
+    } = ristretto_decode(pk_b_bytes);
 
     Ok(ElectionCryptoLimbs {
         dbb_pubkey_x: fq_limbs(dbb_x).to_vec(),
@@ -196,7 +200,7 @@ pub fn election_crypto_point_limbs(election_json: &str) -> Result<ElectionCrypto
 mod tests {
     use super::{Ed25519Fq, ristretto_decode};
     use ark_ec::twisted_edwards::TECurveConfig;
-    use ark_ed25519::EdwardsConfig;
+    use ark_ed25519::{EdwardsAffine, EdwardsConfig};
     use ark_ff::Field;
     use curve25519_dalek::constants::RISTRETTO_BASEPOINT_POINT;
     use curve25519_dalek::scalar::Scalar;
@@ -218,7 +222,7 @@ mod tests {
         ];
         for point in points {
             let bytes = point.compress().to_bytes();
-            let (x, y) = ristretto_decode(bytes);
+            let EdwardsAffine { x, y } = ristretto_decode(bytes);
             let lhs = -(x * x) + y * y;
             let rhs = Ed25519Fq::ONE + EdwardsConfig::COEFF_D * x * x * y * y;
             assert_eq!(lhs, rhs, "decoded point isn't on the curve for {bytes:?}");
