@@ -1,5 +1,6 @@
 {
 	"name": "noir-prover",
+	"license": "GPL-3.0-or-later",
 	"private": true,
 	"type": "module",
 	"description": "Noir/UltraHonk proving backend for the ballot-cast relation: compiles+proves via bb.js/noir_js and generates contracts/src/HonkVerifier.sol from the circuit's verification key. gen_witness.ts derives the demo circuit constants/witness (constants.nr, Prover.toml) by driving rust/votesecure-js's real WASM bindings (demo_bindings.rs) directly from Node. Standalone (own package.json, own node_modules) because bb.js/noir_js are JS-only and can't live in the Rust workspace; not part of the root pnpm workspace since it's dev tooling, not part of the deployed app.",

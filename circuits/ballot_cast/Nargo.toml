@@ -2,6 +2,7 @@
 name = "ballot_cast"
 type = "bin"
 authors = [""]
+license = "GPL-3.0-or-later"
 
 [dependencies]
 ed25519 = { git = "https://github.com/willemolding/noir-ed25519", tag = "main" }
