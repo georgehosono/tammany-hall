@@ -1,4 +1,4 @@
-import { AlertTriangle, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { formatEther, type Hex, isAddress, parseEther } from "viem";
 import { BuyerPage } from "~/components/surfaces/buyer-page";
@@ -377,9 +377,9 @@ export default function SellVotePage() {
 						<CardHeader>
 							<CardTitle className="text-base">Prove &amp; Claim</CardTitle>
 							<CardDescription>
-								Paste your Cast Ballot Tracker and Ballot Randomizer.
-								Proving happens entirely in this browser.
-								Your randomizer never goes anywhere.
+								Paste your Cast Ballot Tracker and Ballot Randomizer. Proving
+								happens entirely in this browser. Your randomizer never goes
+								anywhere.
 							</CardDescription>
 						</CardHeader>
 						<CardContent className="space-y-3">
