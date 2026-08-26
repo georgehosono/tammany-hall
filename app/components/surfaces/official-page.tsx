@@ -29,13 +29,19 @@ export function OfficialPage({
 						className="text-[15px] font-bold"
 						style={{ color: "var(--vi-masthead-foreground, #fff)" }}
 					>
-						Digital Ballot Box
+						Real Voting Page
+					</span>
+					<span
+						className="text-md"
+						style={{ color: "var(--vi-masthead-muted)" }}
+					>
+						|
 					</span>
 					<span
 						className="text-sm"
 						style={{ color: "var(--vi-masthead-muted)" }}
 					>
-						· {subtitle}
+						{subtitle}
 					</span>
 				</div>
 			</div>

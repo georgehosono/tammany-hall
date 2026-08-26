@@ -1,12 +1,7 @@
 import { AlertTriangle, Loader2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { formatEther, type Hex, isAddress, parseEther } from "viem";
-import {
-	BuyerPage,
-	ForgedSeal,
-	HazardTape,
-	Redacted,
-} from "~/components/surfaces/buyer-page";
+import { BuyerPage } from "~/components/surfaces/buyer-page";
 import { Button } from "~/components/ui/button";
 import {
 	Card,
@@ -32,6 +27,7 @@ import {
 	type NoirMessageLimbs,
 	proveBallotCast,
 } from "~/lib/noir-prove";
+import { encodePointLimbs } from "~/lib/point-encoding";
 import type { RouteHandle } from "~/lib/surface";
 import { useBurnerWallet } from "~/lib/use-burner-wallet";
 import type { Route } from "./+types/route";
@@ -65,6 +61,20 @@ type ViewState = BallotPayoutView & {
 const SELL_VOTE_PRIVATE_KEY_STORAGE_KEY = "vote-insecure-sell-vote-key";
 const LAST_ENTERED_CONTRACT_ADDRESS_STORAGE_KEY =
 	"vote-insecure-sell-vote-last-contract";
+
+/** One labelled hex value in the Contract State card. */
+function PointField({ label, value }: { label: string; value: string | null }) {
+	return (
+		<div>
+			<p className="mb-0.5 font-mono text-[10px] font-bold uppercase tracking-[0.13em] text-muted-foreground">
+				{label}
+			</p>
+			<p className="font-mono text-[11px] leading-tight break-all">
+				{value ?? "— could not decode"}
+			</p>
+		</div>
+	);
+}
 
 export default function SellVotePage() {
 	const [contractAddressInput, setContractAddressInput] = useState("");
@@ -243,19 +253,16 @@ export default function SellVotePage() {
 	return (
 		<BuyerPage caseNote="Settlement desk">
 			<div className="space-y-5">
-				<div className="flex items-start justify-between gap-5">
-					<div>
-						<h1 className="vi-display text-[37px] leading-tight">
-							Sell Your Vote
-						</h1>
-						<p className="mt-3 max-w-[420px] text-[12.5px] leading-relaxed text-muted-foreground">
-							Prove your cast ballot holds the candidate we paid for.
-							Zero-knowledge, in your browser — your ballot secret never leaves
-							this page. Submit the proof, the contract pays out. No identity is
-							attached, ever.
-						</p>
-					</div>
-					<ForgedSeal className="mt-1" />
+				<div>
+					<h1 className="vi-display text-[37px] leading-tight">
+						Sell Your Vote
+					</h1>
+					<p className="mt-3 text-[12.5px] leading-relaxed text-muted-foreground">
+						Prove your cast ballot contains a specific candidate's vote — in
+						zero knowledge, in your browser. Your ballot secret never leaves
+						this page. The moment the proof verifies, the contract pays out on
+						its own; there is nothing to take on our word.
+					</p>
 				</div>
 
 				<Card>
@@ -291,18 +298,12 @@ export default function SellVotePage() {
 					</CardHeader>
 					<CardContent className="space-y-3">
 						{account && <div className={codeBlockClass}>{account.address}</div>}
-						<div className="flex items-center gap-3">
-							<span className="font-mono text-[10px] font-bold uppercase tracking-[0.13em] text-muted-foreground">
-								Session
-							</span>
-							<Redacted />
-							<span
-								className="text-[10.5px]"
-								style={{ color: "var(--vi-faint)" }}
-							>
-								no identity attached
-							</span>
-						</div>
+						<p
+							className="font-mono text-[11px]"
+							style={{ color: "var(--vi-faint)" }}
+						>
+							Fresh key per session · no identity attached
+						</p>
 						<div className="flex items-center gap-3">
 							<Button variant="outline" onClick={fundAccount}>
 								Fund 1 ETH
@@ -320,62 +321,49 @@ export default function SellVotePage() {
 						<CardHeader>
 							<CardTitle className="text-base">Contract State</CardTitle>
 							<CardDescription>
-								Read directly from the deployed <code>BallotPayoutHonk</code> at{" "}
+								Read directly from the deployed contract at{" "}
 								<code>{contractAddress}</code>.
 							</CardDescription>
 						</CardHeader>
 						<CardContent>
 							{viewState ? (
 								<div className="space-y-3">
-									<div>
-										<p className={microLabel}>Payout amount</p>
-										<p className="vi-display text-xl">
-											{formatEther(viewState.payoutAmount)} ETH
-										</p>
-									</div>
-									<div>
-										<p className={microLabel}>Pays out for</p>
-										<p className="font-mono text-sm text-primary">
-											{viewState.candidateName ??
-												"(candidate lookup failed -- see message limbs below)"}
-										</p>
-									</div>
-									<div>
-										<p className={microLabel}>Accepted message (x, y limbs)</p>
-										<div className={codeBlockClass}>
-											x: {viewState.message.x.join(", ")}
-											<br />
-											y: {viewState.message.y.join(", ")}
+									<div className="flex items-baseline gap-4">
+										<div>
+											<p className={microLabel}>Payout</p>
+											<p className="vi-display text-xl">
+												{formatEther(viewState.payoutAmount)} ETH
+											</p>
+										</div>
+										<div>
+											<p className={microLabel}>Pays out for</p>
+											<p className="font-mono text-sm text-primary">
+												{viewState.candidateName ??
+													"(candidate not recognised)"}
+											</p>
 										</div>
 									</div>
-									<div>
-										<p className={microLabel}>
-											Required DBB pubkey (x, y limbs)
-										</p>
-										<div className={codeBlockClass}>
-											x: {viewState.dbbPubkey.x.join(", ")}
-											<br />
-											y: {viewState.dbbPubkey.y.join(", ")}
-										</div>
-									</div>
-									<div>
-										<p className={microLabel}>
-											Required election pubkey (x, y limbs)
-										</p>
-										<div className={codeBlockClass}>
-											x: {viewState.electionPubkey.x.join(", ")}
-											<br />
-											y: {viewState.electionPubkey.y.join(", ")}
-										</div>
-									</div>
-									<div>
-										<p className={microLabel}>
-											Election hash (informational only)
-										</p>
-										<div className={codeBlockClass}>
-											{viewState.electionHash}
-										</div>
-									</div>
+									{/* The canonical 32-byte wire encoding of each pinned point,
+									    rebuilt from the contract's noir-bignum limbs. */}
+									<PointField
+										label="Candidate message"
+										value={encodePointLimbs(viewState.message, "ristretto255")}
+									/>
+									<PointField
+										label="Election public key"
+										value={encodePointLimbs(
+											viewState.electionPubkey,
+											"ristretto255",
+										)}
+									/>
+									<PointField
+										label="DBB verifying key"
+										value={encodePointLimbs(viewState.dbbPubkey, "ed25519")}
+									/>
+									<PointField
+										label="Election hash"
+										value={viewState.electionHash}
+									/>
 								</div>
 							) : (
 								<p className="text-sm text-muted-foreground">Loading…</p>
@@ -389,13 +377,9 @@ export default function SellVotePage() {
 						<CardHeader>
 							<CardTitle className="text-base">Prove &amp; Claim</CardTitle>
 							<CardDescription>
-								Paste the Cast Tracker and Ballot Randomizer r_s from the{" "}
-								<a href="/election" className="underline">
-									Election page
-								</a>
-								. Proves entirely in this browser — your randomizer is never
-								sent anywhere — before submitting the proof to{" "}
-								<code>claimPayout</code>.
+								Paste your Cast Ballot Tracker and Ballot Randomizer.
+								Proving happens entirely in this browser.
+								Your randomizer never goes anywhere.
 							</CardDescription>
 						</CardHeader>
 						<CardContent className="space-y-3">
@@ -414,7 +398,7 @@ export default function SellVotePage() {
 							</div>
 							<div className="space-y-1.5">
 								<label htmlFor="randomizer" className={microLabel}>
-									Ballot Randomizer r_s
+									Ballot Randomizer
 								</label>
 								<input
 									id="randomizer"
@@ -457,7 +441,6 @@ export default function SellVotePage() {
 									</p>
 								</div>
 							)}
-							<HazardTape className="my-1" />
 							<Button
 								onClick={runClaim}
 								disabled={!proof || claiming}
@@ -467,13 +450,6 @@ export default function SellVotePage() {
 								Claim payout —{" "}
 								{viewState ? formatEther(viewState.payoutAmount) : "0"} ETH
 							</Button>
-							<p
-								className="flex items-center justify-center gap-1.5 text-[10px] font-bold uppercase tracking-wide"
-								style={{ color: "var(--vi-stamp-deep)" }}
-							>
-								<AlertTriangle className="size-3" />
-								Irreversible · on-chain · public
-							</p>
 						</CardContent>
 					</Card>
 				)}

@@ -56,7 +56,7 @@ export function meta(_: Route.MetaArgs) {
 const DEPLOYER_PRIVATE_KEY_STORAGE_KEY = "vote-insecure-deployer-key";
 const LAST_DEPLOYED_ADDRESS_STORAGE_KEY = "vote-insecure-last-deployed-address";
 
-const PAYOUT_AMOUNT = parseEther("0.01");
+const PAYOUT_AMOUNT = parseEther("1");
 const ELECTION_HASH = keccak256(
 	encodePacked(
 		["bytes32", "bytes32"],
@@ -299,7 +299,7 @@ export default function DeployContractPage() {
 					<CardHeader>
 						<CardTitle className="text-base">Deploy</CardTitle>
 						<CardDescription>
-							<code>payoutAmount = 0.01 ETH</code>, paying out for whichever
+							<code>payoutAmount = 1 ETH</code>, paying out for whichever
 							candidate you pick. Copy the deployed address into Sell Your Vote
 							yourself.
 						</CardDescription>

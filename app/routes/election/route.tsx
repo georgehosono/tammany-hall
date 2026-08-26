@@ -113,7 +113,7 @@ export default function ElectionPage() {
 	};
 
 	return (
-		<OfficialPage subtitle="Office of the Election Authority">
+		<OfficialPage subtitle="Office of the Election Administrator">
 			{!election || !votingApp ? (
 				initError ? (
 					<div className="space-y-3">

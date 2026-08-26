@@ -24,6 +24,9 @@ importers:
       '@aztec/bb.js':
         specifier: ^5.1.0
         version: 5.1.0
+      '@noble/curves':
+        specifier: 1.9.7
+        version: 1.9.7
       '@noir-lang/noir_js':
         specifier: 1.0.0-beta.26
         version: 1.0.0-beta.26

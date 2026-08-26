@@ -13,6 +13,7 @@
 	"dependencies": {
 		"@anchor-lang/core": "^1.1.2",
 		"@aztec/bb.js": "^5.1.0",
+		"@noble/curves": "1.9.7",
 		"@noir-lang/noir_js": "1.0.0-beta.26",
 		"@react-router/node": "8.2.0",
 		"@react-router/serve": "8.2.0",

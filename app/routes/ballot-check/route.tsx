@@ -110,8 +110,7 @@ export default function BallotCheckPage() {
 				<div>
 					<h1 className="vi-display text-xl">Ballot Checking Application</h1>
 					<p className="mt-1.5 text-[13.5px] leading-snug text-muted-foreground">
-						Confirms your ballot was recorded honestly — without revealing how
-						you voted.
+						Decrypt your ballot on a second device.
 					</p>
 				</div>
 
