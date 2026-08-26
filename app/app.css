@@ -8,15 +8,22 @@
 	--font-sans:
 		"Inter", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji",
 		"Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+	--font-mono:
+		"JetBrains Mono", ui-monospace, "SF Mono", "SFMono-Regular", Menlo,
+		Consolas, monospace;
 }
 
 html,
 body {
-	@apply bg-white dark:bg-gray-950;
+	background: var(--background);
 
 	@media (prefers-color-scheme: dark) {
 		color-scheme: dark;
 	}
+}
+
+body {
+	font-family: var(--font-sans);
 }
 
 @theme inline {
@@ -60,73 +67,343 @@ body {
 	--color-sidebar-ring: var(--sidebar-ring);
 }
 
+/* ============================================================================
+   Surface system
+   ----------------------------------------------------------------------------
+   Every page belongs to a "surface" -- the visual identity of the party that
+   runs it. A route opts in with `export const handle = { surface: "..." }`;
+   `app/root.tsx` reads the deepest match's handle and sets `data-surface` on
+   the app wrapper, so the shell + all shadcn components below re-skin purely
+   from these custom-property blocks.
+
+   To add a new identity: add a `[data-surface="yourname"]` block here (plus a
+   `.dark [data-surface="yourname"]` block if it should follow the toggle),
+   optionally a scaffold in `app/components/surfaces/`, then set the handle.
+
+   Surfaces in this repo:
+     neutral   the research demo's own layer (Home). slate + blue.  :root
+     official  Election Authority (Election, Bulletins). Public Sans, navy.
+     verifier  Independent Ballot Checker (Ballot Check). Plex, amber, dark
+               "workbench" behind a light instrument.
+     buyer     the vote buyer (Sell Your Vote, Deploy Contract). Manila
+               dossier, JetBrains Mono, stamp red. Always light -- no `.dark`
+               block, so the toggle can't touch it.
+   ========================================================================= */
+
+/* ---- neutral (default) --------------------------------------------------- */
 :root {
 	--radius: 0.625rem;
-	--background: oklch(1 0 0);
-	--foreground: oklch(0.145 0 0);
-	--card: oklch(1 0 0);
-	--card-foreground: oklch(0.145 0 0);
-	--popover: oklch(1 0 0);
-	--popover-foreground: oklch(0.145 0 0);
-	--primary: oklch(0.205 0 0);
-	--primary-foreground: oklch(0.985 0 0);
-	--secondary: oklch(0.97 0 0);
-	--secondary-foreground: oklch(0.205 0 0);
-	--muted: oklch(0.97 0 0);
-	--muted-foreground: oklch(0.556 0 0);
-	--accent: oklch(0.97 0 0);
-	--accent-foreground: oklch(0.205 0 0);
-	--destructive: oklch(0.577 0.245 27.325);
-	--border: oklch(0.922 0 0);
-	--input: oklch(0.922 0 0);
-	--ring: oklch(0.708 0 0);
+
+	--background: #f8fafc;
+	--foreground: #0f172a;
+	--card: #ffffff;
+	--card-foreground: #0f172a;
+	--popover: #ffffff;
+	--popover-foreground: #0f172a;
+	--primary: #2563eb;
+	--primary-foreground: #ffffff;
+	--secondary: #f1f5f9;
+	--secondary-foreground: #0f172a;
+	--muted: #f1f5f9;
+	--muted-foreground: #64748b;
+	--accent: #f1f5f9;
+	--accent-foreground: #0f172a;
+	--destructive: #dc2626;
+	--border: #e2e8f0;
+	--input: #e2e8f0;
+	--ring: #2563eb;
+
 	--chart-1: oklch(0.646 0.222 41.116);
 	--chart-2: oklch(0.6 0.118 184.704);
 	--chart-3: oklch(0.398 0.07 227.392);
 	--chart-4: oklch(0.828 0.189 84.429);
 	--chart-5: oklch(0.769 0.188 70.08);
-	--sidebar: oklch(0.985 0 0);
-	--sidebar-foreground: oklch(0.145 0 0);
-	--sidebar-primary: oklch(0.205 0 0);
-	--sidebar-primary-foreground: oklch(0.985 0 0);
-	--sidebar-accent: oklch(0.97 0 0);
-	--sidebar-accent-foreground: oklch(0.205 0 0);
-	--sidebar-border: oklch(0.922 0 0);
-	--sidebar-ring: oklch(0.708 0 0);
+	--sidebar: #f8fafc;
+	--sidebar-foreground: #0f172a;
+	--sidebar-primary: #2563eb;
+	--sidebar-primary-foreground: #ffffff;
+	--sidebar-accent: #f1f5f9;
+	--sidebar-accent-foreground: #0f172a;
+	--sidebar-border: #e2e8f0;
+	--sidebar-ring: #2563eb;
+
+	--font-display: var(--font-sans);
+	--font-display-weight: 700;
+
+	--vi-shell-bg: #f8fafc;
+	--vi-shell-fg: #0f172a;
+	--vi-shell-border: #e2e8f0;
+	--vi-shell-muted: #64748b;
 }
 
 .dark {
-	--background: oklch(0.145 0 0);
-	--foreground: oklch(0.985 0 0);
-	--card: oklch(0.205 0 0);
-	--card-foreground: oklch(0.985 0 0);
-	--popover: oklch(0.205 0 0);
-	--popover-foreground: oklch(0.985 0 0);
-	--primary: oklch(0.922 0 0);
-	--primary-foreground: oklch(0.205 0 0);
-	--secondary: oklch(0.269 0 0);
-	--secondary-foreground: oklch(0.985 0 0);
-	--muted: oklch(0.269 0 0);
-	--muted-foreground: oklch(0.708 0 0);
-	--accent: oklch(0.269 0 0);
-	--accent-foreground: oklch(0.985 0 0);
-	--destructive: oklch(0.704 0.191 22.216);
-	--border: oklch(1 0 0 / 10%);
-	--input: oklch(1 0 0 / 15%);
-	--ring: oklch(0.556 0 0);
-	--chart-1: oklch(0.488 0.243 264.376);
-	--chart-2: oklch(0.696 0.17 162.48);
-	--chart-3: oklch(0.769 0.188 70.08);
-	--chart-4: oklch(0.627 0.265 303.9);
-	--chart-5: oklch(0.645 0.246 16.439);
-	--sidebar: oklch(0.205 0 0);
-	--sidebar-foreground: oklch(0.985 0 0);
-	--sidebar-primary: oklch(0.488 0.243 264.376);
-	--sidebar-primary-foreground: oklch(0.985 0 0);
-	--sidebar-accent: oklch(0.269 0 0);
-	--sidebar-accent-foreground: oklch(0.985 0 0);
-	--sidebar-border: oklch(1 0 0 / 10%);
-	--sidebar-ring: oklch(0.556 0 0);
+	--background: #020617;
+	--foreground: #f8fafc;
+	--card: #0f172a;
+	--card-foreground: #f8fafc;
+	--popover: #0f172a;
+	--popover-foreground: #f8fafc;
+	--primary: #3b82f6;
+	--primary-foreground: #0b1220;
+	--secondary: #1e293b;
+	--secondary-foreground: #f8fafc;
+	--muted: #1e293b;
+	--muted-foreground: #94a3b8;
+	--accent: #1e293b;
+	--accent-foreground: #f8fafc;
+	--destructive: #f87171;
+	--border: #1e293b;
+	--input: #334155;
+	--ring: #3b82f6;
+
+	--sidebar: #0f172a;
+	--sidebar-foreground: #f8fafc;
+	--sidebar-primary: #3b82f6;
+	--sidebar-primary-foreground: #f8fafc;
+	--sidebar-accent: #1e293b;
+	--sidebar-accent-foreground: #f8fafc;
+	--sidebar-border: #1e293b;
+	--sidebar-ring: #3b82f6;
+
+	--vi-shell-bg: #020617;
+	--vi-shell-fg: #f8fafc;
+	--vi-shell-border: #1e293b;
+	--vi-shell-muted: #94a3b8;
+}
+
+/* ---- official: Election Authority ------------------------------------------ */
+[data-surface="official"] {
+	--radius: 0.25rem;
+
+	--background: #f5f6f7;
+	--foreground: #1b1b1b;
+	--card: #ffffff;
+	--card-foreground: #1b1b1b;
+	--popover: #ffffff;
+	--popover-foreground: #1b1b1b;
+	--primary: #005ea2;
+	--primary-foreground: #ffffff;
+	--secondary: #eef1f4;
+	--secondary-foreground: #1b1b1b;
+	--muted: #eef1f4;
+	--muted-foreground: #565c65;
+	--accent: #e8f0f8;
+	--accent-foreground: #005ea2;
+	--destructive: #d83933;
+	--border: #dfe1e2;
+	--input: #a9aeb1;
+	--ring: #005ea2;
+
+	--font-sans: "Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+	--font-display: "Public Sans", system-ui, sans-serif;
+	--font-display-weight: 900;
+
+	--vi-rule: #a9aeb1;
+	--vi-masthead: #162e51;
+	--vi-masthead-foreground: #ffffff;
+	--vi-masthead-muted: #c3ccd9;
+	--vi-ok: #00801b;
+	--vi-select-bg: #e8f0f8;
+}
+
+.dark [data-surface="official"] {
+	--background: #0b1220;
+	--foreground: #e8edf4;
+	--card: #111c2e;
+	--card-foreground: #e8edf4;
+	--popover: #111c2e;
+	--popover-foreground: #e8edf4;
+	--primary: #4a9eda;
+	--primary-foreground: #05121f;
+	--secondary: #16283f;
+	--secondary-foreground: #e8edf4;
+	--muted: #16283f;
+	--muted-foreground: #9fb0c4;
+	--accent: #16283f;
+	--accent-foreground: #e8edf4;
+	--destructive: #ff6b63;
+	--border: #22344c;
+	--input: #33445e;
+	--ring: #4a9eda;
+
+	--vi-rule: #33445e;
+	--vi-masthead: #0d1f38;
+	--vi-masthead-muted: #9fb0c4;
+	--vi-ok: #4ade80;
+	--vi-select-bg: #16283f;
+}
+
+/* ---- verifier: Independent Ballot Checker -------------------------------- */
+[data-surface="verifier"] {
+	--radius: 0.375rem;
+
+	/* Content sits on the light instrument "screen" -- the dark workbench
+	   behind it is painted only by `VerifierPage`, via `--vi-desk`, so
+	   `bg-background` elements (e.g. outline buttons) stay on the screen. */
+	--background: #ffffff;
+	--foreground: #27272a;
+	--card: #ffffff;
+	--card-foreground: #27272a;
+	--popover: #ffffff;
+	--popover-foreground: #27272a;
+	--primary: #b45309;
+	--primary-foreground: #ffffff;
+	--secondary: #f4f4f5;
+	--secondary-foreground: #27272a;
+	--muted: #f4f4f5;
+	--muted-foreground: #71717a;
+	--accent: #fef3e2;
+	--accent-foreground: #b45309;
+	--destructive: #b91c1c;
+	--border: #d4d4d8;
+	--input: #d4d4d8;
+	--ring: #b45309;
+
+	--font-sans: "IBM Plex Sans", system-ui, sans-serif;
+	--font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+	--font-display: "IBM Plex Mono", ui-monospace, monospace;
+	--font-display-weight: 600;
+
+	--vi-frame: #f2f2f4;
+	--vi-bezel: #c9c9cf;
+	--vi-edge-strong: #a1a1aa;
+	--vi-faint: #a1a1aa;
+	--vi-work-soft: #fef3e2;
+	--vi-work-edge: #fcd9a8;
+	--vi-pass: #15803d;
+	--vi-desk: #2c2f36;
+	--vi-desk-note: #b9bec7;
+}
+
+.dark [data-surface="verifier"] {
+	--background: #1a1a1e;
+	--foreground: #e4e4e7;
+	--card: #1a1a1e;
+	--card-foreground: #e4e4e7;
+	--popover: #1a1a1e;
+	--popover-foreground: #e4e4e7;
+	--primary: #f59e0b;
+	--primary-foreground: #1a1204;
+	--secondary: #232329;
+	--secondary-foreground: #e4e4e7;
+	--muted: #232329;
+	--muted-foreground: #a1a1aa;
+	--accent: #2a1e08;
+	--accent-foreground: #f59e0b;
+	--destructive: #f87171;
+	--border: #2e2e33;
+	--input: #2e2e33;
+	--ring: #f59e0b;
+
+	--vi-frame: #17171a;
+	--vi-bezel: #2a2a2e;
+	--vi-edge-strong: #52525b;
+	--vi-faint: #71717a;
+	--vi-work-soft: #2a1e08;
+	--vi-work-edge: #5a3d0c;
+	--vi-pass: #4ade80;
+	--vi-desk: #0c0d0f;
+	--vi-desk-note: #8b8f97;
+}
+
+/* ---- buyer: the vote buyer -- always light ----------------------------------
+   No `.dark [data-surface="buyer"]` block: the theme toggle cannot reach it.
+   ------------------------------------------------------------------------- */
+[data-surface="buyer"] {
+	--radius: 0.125rem;
+
+	--background: #f2ede1;
+	--foreground: #1a1613;
+	--card: #fbf9f3;
+	--card-foreground: #1a1613;
+	--popover: #fbf9f3;
+	--popover-foreground: #1a1613;
+	--primary: #a3161b;
+	--primary-foreground: #f2ede1;
+	--secondary: #e9e3d4;
+	--secondary-foreground: #1a1613;
+	--muted: #e9e3d4;
+	--muted-foreground: #6b6456;
+	--accent: #e9e3d4;
+	--accent-foreground: #1a1613;
+	--destructive: #a3161b;
+	--border: #1a1613;
+	--input: #1a1613;
+	--ring: #a3161b;
+
+	--font-sans:
+		"JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+	--font-mono:
+		"JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+	--font-display: "JetBrains Mono", ui-monospace, monospace;
+	--font-display-weight: 800;
+
+	--vi-stamp: #a3161b;
+	--vi-stamp-deep: #7a1414;
+	--vi-bone: #f2ede1;
+	--vi-hazard: #c99a1e;
+	--vi-faint: #948b7a;
+	--vi-rule-soft: #d7cfbc;
+	--vi-inset: #e9e3d4;
+
+	/* the neutral shell is forced to its light form above a buyer page */
+	--vi-shell-bg: #f8fafc;
+	--vi-shell-fg: #0f172a;
+	--vi-shell-border: #e2e8f0;
+	--vi-shell-muted: #64748b;
+}
+
+/* ---- per-surface component skins --------------------------------------------
+   The shadcn components are never edited; each surface reshapes them here.
+   ------------------------------------------------------------------------- */
+@layer components {
+	.vi-display {
+		font-family: var(--font-display, var(--font-sans));
+		font-weight: var(--font-display-weight, 700);
+	}
+	[data-surface="official"] .vi-display,
+	[data-surface="buyer"] .vi-display {
+		letter-spacing: -0.01em;
+	}
+	[data-surface="buyer"] .vi-display,
+	[data-surface="verifier"] .vi-display {
+		text-transform: uppercase;
+	}
+	[data-surface="verifier"] .vi-display {
+		letter-spacing: 0.01em;
+	}
+
+	/* official -- flat, no shadow */
+	[data-surface="official"] [data-slot="card"] {
+		box-shadow: none;
+	}
+
+	/* verifier -- inspector cards get a heavier edge */
+	[data-surface="verifier"] [data-slot="card"] {
+		border-width: 1px;
+	}
+
+	/* buyer -- hard black form rules, stamped buttons, sharp corners */
+	[data-surface="buyer"] [data-slot="card"] {
+		border-width: 1.5px;
+		border-color: var(--foreground);
+		border-radius: 2px;
+		box-shadow: none;
+	}
+	[data-surface="buyer"] [data-slot="button"] {
+		border-radius: 0;
+		text-transform: uppercase;
+		letter-spacing: 0.06em;
+		font-weight: 700;
+	}
+	[data-surface="buyer"] [data-slot="button"][data-variant="default"] {
+		box-shadow: 3px 3px 0 var(--foreground);
+		margin-bottom: 3px;
+	}
+	[data-surface="buyer"] [data-slot="button"][data-variant="outline"] {
+		border-width: 1.5px;
+		border-color: var(--foreground);
+	}
 }
 
 @layer base {
@@ -135,5 +412,10 @@ body {
 	}
 	body {
 		@apply bg-background text-foreground;
+	}
+	[data-surface] {
+		background: var(--background);
+		color: var(--foreground);
+		font-family: var(--font-sans);
 	}
 }

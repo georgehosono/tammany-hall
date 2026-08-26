@@ -1,81 +1,64 @@
 import { NavLink } from "react-router";
+import { ThemeToggle } from "~/components/theme-toggle";
+
+/** The neutral frame around every page. It never takes on a party's identity
+ * -- it only reads `--vi-shell-*` (fixed slate, light/dark) so you always know
+ * you're still inside the research demo. The one concession to context is the
+ * active link, which uses the current surface's `--primary`. */
+
+const NAV_LINKS = [
+	{ to: "/", label: "Home", end: true },
+	{ to: "/election", label: "Election", end: false },
+	{ to: "/ballot-check", label: "Ballot Check", end: false },
+	{ to: "/bulletins", label: "Bulletins", end: false },
+	{ to: "/deploy-contract", label: "Deploy Contract", end: false },
+	{ to: "/sell-vote", label: "Sell Your Vote", end: false },
+] as const;
+
+function Wordmark() {
+	return (
+		<span className="flex items-center gap-2">
+			<span className="flex size-7 items-center justify-center rounded-md bg-[color:var(--vi-shell-fg)]">
+				<span className="font-mono text-[10px] font-bold text-[color:var(--vi-shell-bg)]">
+					VI
+				</span>
+			</span>
+			<span className="text-sm font-bold text-[color:var(--vi-shell-fg)]">
+				vote-insecure research
+			</span>
+		</span>
+	);
+}
 
 export function SiteNav() {
 	return (
-		<nav className="border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950">
-			<div className="container mx-auto px-6 h-16 flex items-center justify-between">
-				<NavLink to="/" className="flex items-center gap-2">
-					<div className="w-8 h-8 bg-slate-900 dark:bg-slate-50 rounded flex items-center justify-center">
-						<span className="text-white dark:text-slate-900 font-bold text-xs">
-							VI
-						</span>
-					</div>
-					<span className="font-bold text-slate-800 dark:text-slate-100">
-						vote-insecure research
-					</span>
+		<nav
+			className="border-b"
+			style={{
+				background: "var(--vi-shell-bg)",
+				borderColor: "var(--vi-shell-border)",
+			}}
+		>
+			<div className="container mx-auto flex h-16 items-center justify-between px-6">
+				<NavLink to="/">
+					<Wordmark />
 				</NavLink>
-				<div className="flex gap-6 text-sm">
-					<NavLink
-						to="/"
-						end
-						className={({ isActive }) =>
-							isActive
-								? "text-blue-600 font-medium"
-								: "text-slate-500 hover:text-blue-600 transition-colors"
-						}
-					>
-						Home
-					</NavLink>
-					<NavLink
-						to="/election"
-						className={({ isActive }) =>
-							isActive
-								? "text-blue-600 font-medium"
-								: "text-slate-500 hover:text-blue-600 transition-colors"
-						}
-					>
-						Election
-					</NavLink>
-					<NavLink
-						to="/ballot-check"
-						className={({ isActive }) =>
-							isActive
-								? "text-amber-600 font-medium"
-								: "text-slate-500 hover:text-amber-600 transition-colors"
-						}
-					>
-						Ballot Check
-					</NavLink>
-					<NavLink
-						to="/bulletins"
-						className={({ isActive }) =>
-							isActive
-								? "text-blue-600 font-medium"
-								: "text-slate-500 hover:text-blue-600 transition-colors"
-						}
-					>
-						Bulletins
-					</NavLink>
-					<NavLink
-						to="/deploy-contract"
-						className={({ isActive }) =>
-							isActive
-								? "text-blue-600 font-medium"
-								: "text-slate-500 hover:text-blue-600 transition-colors"
-						}
-					>
-						Deploy Contract
-					</NavLink>
-					<NavLink
-						to="/sell-vote"
-						className={({ isActive }) =>
-							isActive
-								? "text-blue-600 font-medium"
-								: "text-slate-500 hover:text-blue-600 transition-colors"
-						}
-					>
-						Sell Your Vote
-					</NavLink>
+				<div className="flex items-center gap-5 text-sm">
+					{NAV_LINKS.map((link) => (
+						<NavLink
+							key={link.to}
+							to={link.to}
+							end={link.end}
+							className={({ isActive }) =>
+								isActive
+									? "font-medium text-primary"
+									: "text-[color:var(--vi-shell-muted)] transition-colors hover:text-[color:var(--vi-shell-fg)]"
+							}
+						>
+							{link.label}
+						</NavLink>
+					))}
+					<ThemeToggle />
 				</div>
 			</div>
 		</nav>
@@ -84,21 +67,18 @@ export function SiteNav() {
 
 export function SiteFooter() {
 	return (
-		<footer className="py-12 border-t border-slate-200 dark:border-slate-800">
-			<div className="container mx-auto px-6 flex flex-col md:flex-row justify-between items-center gap-8">
-				<div className="flex items-center gap-2">
-					<div className="w-8 h-8 bg-slate-900 dark:bg-slate-50 rounded flex items-center justify-center">
-						<span className="text-white dark:text-slate-900 font-bold text-xs">
-							VI
-						</span>
-					</div>
-					<span className="font-bold text-slate-800 dark:text-slate-100">
-						vote-insecure research
-					</span>
-				</div>
-				<div className="text-slate-400 text-sm">
+		<footer
+			className="border-t py-10"
+			style={{
+				background: "var(--vi-shell-bg)",
+				borderColor: "var(--vi-shell-border)",
+			}}
+		>
+			<div className="container mx-auto flex flex-col items-center justify-between gap-6 px-6 md:flex-row">
+				<Wordmark />
+				<span className="text-sm text-[color:var(--vi-shell-muted)]">
 					© 2026 Vote Insecure Research Project.
-				</div>
+				</span>
 			</div>
 		</footer>
 	);

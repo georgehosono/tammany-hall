@@ -1,23 +1,14 @@
-import {
-	CheckCircle,
-	Loader2,
-	Search,
-	ShieldAlert,
-	XCircle,
-} from "lucide-react";
+import { CheckCircle, Loader2, Search, XCircle } from "lucide-react";
 import { useState } from "react";
 import type { BallotCheck } from "votesecure-js";
+import { VerifierPage } from "~/components/surfaces/verifier-page";
 import { Button } from "~/components/ui/button";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
-import { monoSerif, SERVICES_URL } from "~/lib/ballot-payout";
+import { SERVICES_URL } from "~/lib/ballot-payout";
+import type { RouteHandle } from "~/lib/surface";
 import { wasmReady } from "~/lib/votesecure-wasm";
 import type { Route } from "./+types/route";
+
+export const handle = { surface: "verifier" } satisfies RouteHandle;
 
 export function meta(_: Route.MetaArgs) {
 	return [
@@ -46,6 +37,31 @@ type CheckState =
 	| { phase: "complete"; passed: boolean }
 	| { phase: "error"; message: string };
 
+function Label({ children }: { children: React.ReactNode }) {
+	return (
+		<span className="font-mono text-[10px] font-semibold tracking-[0.09em] text-[color:var(--vi-faint)]">
+			{children}
+		</span>
+	);
+}
+
+function Inspect({
+	label,
+	children,
+}: {
+	label: string;
+	children: React.ReactNode;
+}) {
+	return (
+		<div className="rounded-md border-2 border-border p-3">
+			<Label>{label}</Label>
+			<div className="mt-1 font-mono text-[11.5px] break-all text-card-foreground">
+				{children}
+			</div>
+		</div>
+	);
+}
+
 export default function BallotCheckPage() {
 	const [tracker, setTracker] = useState("");
 	const [state, setState] = useState<CheckState>({ phase: "idle" });
@@ -63,7 +79,6 @@ export default function BallotCheckPage() {
 
 			await bca.start(tracker.trim());
 
-			// Read getters now, before wait_for_randomizers() takes a &mut self borrow.
 			const pseudonym = bca.pseudonym ?? "";
 			const publicKeyStr = bca.public_key_str ?? "";
 
@@ -77,11 +92,7 @@ export default function BallotCheckPage() {
 
 			await bca.wait_for_randomizers();
 
-			setState({
-				phase: "awaiting_confirmation",
-				bca,
-				step: "identity",
-			});
+			setState({ phase: "awaiting_confirmation", bca, step: "identity" });
 		} catch (err) {
 			setState({ phase: "error", message: String(err) });
 		}
@@ -94,289 +105,215 @@ export default function BallotCheckPage() {
 	};
 
 	return (
-		<main className="flex-1 bg-zinc-200 dark:bg-zinc-950 flex items-center justify-center px-6">
-			<div className="w-full max-w-2xl">
-				<header className="mb-8 text-center">
-					<div className="flex justify-center mb-4">
-						<div className="p-3 bg-amber-100 dark:bg-amber-900/30 rounded-full">
-							<ShieldAlert className="w-10 h-10 text-amber-600 dark:text-amber-400" />
-						</div>
-					</div>
-					<h1 className="text-4xl font-bold text-zinc-900 dark:text-zinc-50 mb-2">
-						Ballot Checking Application
-					</h1>
-					<p className="text-zinc-600 dark:text-zinc-400">
-						Paste your ballot tracker below to verify your vote was recorded
-						correctly — without revealing how you voted.
+		<VerifierPage note="Independent verification tool. Palette and layout echo the ballot box it works with, but it's built and run by a different party.">
+			<div className="space-y-5">
+				<div>
+					<h1 className="vi-display text-xl">Ballot Checking Application</h1>
+					<p className="mt-1.5 text-[13.5px] leading-snug text-muted-foreground">
+						Confirms your ballot was recorded honestly — without revealing how
+						you voted.
 					</p>
-				</header>
+				</div>
 
 				{state.phase === "idle" && (
-					<Card className="bg-white dark:bg-zinc-900 border-zinc-300 dark:border-zinc-700 shadow-md">
-						<CardHeader>
-							<CardTitle className="text-zinc-900 dark:text-zinc-100">
-								Enter Ballot Tracker
-							</CardTitle>
-							<CardDescription className="text-zinc-500 dark:text-zinc-400">
-								Your tracker was provided after submitting your ballot. It is a
-								unique identifier that lets you verify your vote on the public
-								bulletin board.
-							</CardDescription>
-						</CardHeader>
-						<CardContent>
-							<form id="check-form" onSubmit={onCheck}>
-								<label
-									htmlFor="tracker-input"
-									className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-2"
-								>
-									Ballot Tracker
-								</label>
-								<textarea
-									id="tracker-input"
-									rows={3}
-									value={tracker}
-									onChange={(e) => setTracker(e.target.value)}
-									placeholder="Paste your ballot tracker here…"
-									className="w-full font-mono text-sm px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-600 bg-zinc-50 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 dark:placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-transparent resize-none"
-								/>
-							</form>
-						</CardContent>
-						<div className="px-6 pb-6">
-							<Button
-								type="submit"
-								form="check-form"
-								disabled={tracker.trim().length === 0}
-								className="w-full h-12 text-base font-semibold bg-amber-600 hover:bg-amber-700 dark:bg-amber-500 dark:hover:bg-amber-600 text-white"
+					<form onSubmit={onCheck} className="space-y-3">
+						<div className="space-y-1.5">
+							<label
+								htmlFor="tracker-input"
+								className="block font-mono text-[10px] font-semibold tracking-[0.09em] text-[color:var(--vi-faint)]"
 							>
-								<Search className="w-4 h-4 mr-2" />
-								Check Ballot
-							</Button>
+								BALLOT TRACKER
+							</label>
+							<textarea
+								id="tracker-input"
+								rows={3}
+								value={tracker}
+								onChange={(e) => setTracker(e.target.value)}
+								placeholder="Paste your ballot tracker here…"
+								className="w-full resize-none rounded-md border-2 border-border bg-card px-3 py-2 font-mono text-sm text-card-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+							/>
 						</div>
-					</Card>
+						<Button
+							type="submit"
+							disabled={tracker.trim().length === 0}
+							className="h-11 w-full text-base"
+						>
+							<Search className="mr-2 size-4" />
+							Check Ballot
+						</Button>
+					</form>
 				)}
 
 				{state.phase === "loading" && (
-					<Card className="bg-white dark:bg-zinc-900 border-zinc-300 dark:border-zinc-700 shadow-md">
-						<CardContent className="flex flex-col items-center justify-center py-16 gap-4">
-							<Loader2 className="w-10 h-10 text-amber-500 animate-spin" />
-							<p className="text-zinc-600 dark:text-zinc-400 text-center">
-								{state.message}
-							</p>
-						</CardContent>
-					</Card>
+					<div className="flex flex-col items-center gap-4 py-12">
+						<Loader2 className="size-9 animate-spin text-primary" />
+						<p className="text-center text-muted-foreground">{state.message}</p>
+					</div>
 				)}
 
 				{state.phase === "waiting_approval" && (
-					<Card className="bg-white dark:bg-zinc-900 border-zinc-300 dark:border-zinc-700 shadow-md">
-						<CardContent className="flex flex-col items-center py-10 gap-5">
-							<Loader2 className="w-10 h-10 text-amber-500 animate-spin" />
-							<p className="text-zinc-600 dark:text-zinc-400 text-center">
+					<div className="space-y-4">
+						<div className="flex flex-col items-center gap-4 py-4">
+							<Loader2 className="size-9 animate-spin text-primary" />
+							<p className="text-center text-muted-foreground">
 								{state.message}
 							</p>
-							<div className="w-full space-y-4">
-								<p className="text-sm text-amber-700 dark:text-amber-400 text-center">
-									Before approving in the Voting Application, confirm that the
-									pseudonym and keys below match exactly what is displayed
-									there.
-								</p>
-								<div className="rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 p-4">
-									<p className="text-xs font-semibold uppercase tracking-widest text-zinc-500 dark:text-zinc-400 mb-2">
-										Voter Pseudonym
-									</p>
-									<p
-										className="text-sm text-zinc-900 dark:text-zinc-100 break-all"
-										style={monoSerif}
-									>
-										{state.pseudonym}
-									</p>
-								</div>
-								<div className="rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 p-4">
-									<p className="text-xs font-semibold uppercase tracking-widest text-zinc-500 dark:text-zinc-400 mb-2">
-										BCA Public Keys
-									</p>
-									<p
-										className="text-xs text-zinc-900 dark:text-zinc-100 break-all whitespace-pre-wrap"
-										style={monoSerif}
-									>
-										{state.publicKeyStr}
-									</p>
-								</div>
-							</div>
-						</CardContent>
-					</Card>
+						</div>
+						<p className="text-center text-sm text-primary">
+							Before approving in the Voting Application, confirm the pseudonym
+							and keys below match exactly what is displayed there.
+						</p>
+						<Inspect label="VOTER PSEUDONYM">{state.pseudonym}</Inspect>
+						<Inspect label="BCA PUBLIC KEYS">
+							<span className="whitespace-pre-wrap">{state.publicKeyStr}</span>
+						</Inspect>
+					</div>
 				)}
 
 				{state.phase === "awaiting_confirmation" && (
-					<Card className="bg-white dark:bg-zinc-900 border-zinc-300 dark:border-zinc-700 shadow-md">
-						<CardHeader>
-							<CardTitle className="text-zinc-900 dark:text-zinc-100">
-								Verify Your Ballot
-							</CardTitle>
-							<CardDescription className="text-zinc-500 dark:text-zinc-400">
-								The ballot associated with your tracker has been decrypted.
-								Answer both questions below to complete verification.
-							</CardDescription>
-						</CardHeader>
-						<CardContent className="space-y-6">
-							{/* Decrypted ballot — candidate list */}
-							<div>
-								<p className="text-xs font-semibold uppercase tracking-widest text-zinc-500 dark:text-zinc-400 mb-3">
-									Decrypted Ballot
-								</p>
-								<div className="space-y-2">
-									{state.bca.election.candidates.map((candidate) => {
-										const isChosen =
-											candidate.id === state.bca.chosen_candidate_id;
-										return (
-											<div
-												key={candidate.id}
-												className={`flex items-start gap-3 p-3 rounded-lg border transition-colors ${
-													isChosen
-														? "border-amber-400 dark:border-amber-500 bg-amber-50 dark:bg-amber-900/20"
-														: "border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 opacity-50"
-												}`}
+					<div className="space-y-5">
+						<div className="space-y-2">
+							<Label>DECRYPTED BALLOT</Label>
+							{state.bca.election.candidates.map((candidate) => {
+								const isChosen = candidate.id === state.bca.chosen_candidate_id;
+								return (
+									<div
+										key={candidate.id}
+										className={`flex items-start gap-3 rounded-md border p-3 transition-colors ${
+											isChosen
+												? "border-[color:var(--vi-work-edge)] bg-accent"
+												: "border-border opacity-50"
+										}`}
+									>
+										<span
+											className={`mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border-2 ${
+												isChosen
+													? "border-primary"
+													: "border-[color:var(--vi-faint)]"
+											}`}
+										>
+											{isChosen && (
+												<span className="size-2 rounded-full bg-primary" />
+											)}
+										</span>
+										<div className="min-w-0">
+											<p
+												className={`text-sm font-semibold ${isChosen ? "text-card-foreground" : "text-muted-foreground"}`}
 											>
-												<div
-													className={`mt-0.5 w-4 h-4 rounded-full border-2 flex-shrink-0 flex items-center justify-center ${
-														isChosen
-															? "border-amber-500 dark:border-amber-400"
-															: "border-zinc-300 dark:border-zinc-600"
-													}`}
-												>
-													{isChosen && (
-														<div className="w-2 h-2 rounded-full bg-amber-500 dark:bg-amber-400" />
-													)}
-												</div>
-												<div className="min-w-0">
-													<p
-														className={`text-sm font-semibold ${isChosen ? "text-zinc-900 dark:text-zinc-100" : "text-zinc-500 dark:text-zinc-500"}`}
-													>
-														{candidate.name}
-													</p>
-													<p
-														className={`text-xs mt-0.5 ${isChosen ? "text-zinc-600 dark:text-zinc-400" : "text-zinc-400 dark:text-zinc-600"}`}
-													>
-														{candidate.description}
-													</p>
-												</div>
-											</div>
-										);
-									})}
-								</div>
-							</div>
+												{candidate.name}
+											</p>
+											<p className="mt-0.5 text-xs text-muted-foreground">
+												{candidate.description}
+											</p>
+										</div>
+									</div>
+								);
+							})}
+						</div>
 
-							{/* Question 1: Identity check */}
-							<div className="space-y-3">
-								<p className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
-									1. Is this the ballot you meant to submit?
-								</p>
-								<div className="flex gap-3">
-									<Button
-										onClick={() => setState({ ...state, step: "action" })}
-										disabled={state.step === "action"}
-										variant={state.step === "action" ? "default" : "outline"}
-										className={`flex-1 ${state.step === "action" ? "bg-zinc-800 dark:bg-zinc-100 text-white dark:text-zinc-900" : "border-zinc-300 dark:border-zinc-600"}`}
-									>
-										Yes
-									</Button>
-									<Button
-										onClick={() =>
-											setState({ phase: "complete", passed: false })
-										}
-										disabled={state.step === "action"}
-										variant="outline"
-										className="flex-1 border-red-300 dark:border-red-700 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 disabled:opacity-40"
-									>
-										No, this is not my ballot
-									</Button>
-								</div>
+						<div className="space-y-2.5">
+							<div className="flex items-center gap-2">
+								<span className="rounded border border-[color:var(--vi-work-edge)] bg-accent px-2 py-0.5 font-mono text-[10px] font-semibold tracking-wide text-primary">
+									STEP 1 / 2
+								</span>
+								<span className="text-[13.5px] font-semibold text-card-foreground">
+									Is this the ballot you meant to submit?
+								</span>
 							</div>
-
-							{/* Question 2: Cast or Challenge — only enabled after q1 */}
-							<div className="space-y-3">
-								<p
-									className={`text-sm font-medium ${state.step === "action" ? "text-zinc-700 dark:text-zinc-300" : "text-zinc-400 dark:text-zinc-600"}`}
+							<div className="flex gap-3">
+								<Button
+									onClick={() => setState({ ...state, step: "action" })}
+									disabled={state.step === "action"}
+									variant={state.step === "action" ? "secondary" : "default"}
+									className="flex-1"
 								>
-									2. Did you mean to Cast or Challenge this ballot?
-								</p>
-								<div className="flex gap-3">
-									<Button
-										onClick={() => onConfirm(true)}
-										disabled={state.step !== "action"}
-										className="flex-1 h-12 text-base font-semibold bg-amber-600 hover:bg-amber-700 dark:bg-amber-500 dark:hover:bg-amber-600 text-white disabled:opacity-40"
-									>
-										Cast
-									</Button>
-									<Button
-										onClick={() => onConfirm(false)}
-										disabled={state.step !== "action"}
-										variant="outline"
-										className="flex-1 h-12 text-base font-semibold border-zinc-300 dark:border-zinc-600 disabled:opacity-40"
-									>
-										Challenge
-									</Button>
-								</div>
+									Yes
+								</Button>
+								<Button
+									onClick={() => setState({ phase: "complete", passed: false })}
+									disabled={state.step === "action"}
+									variant="outline"
+									className="flex-1 border-destructive text-destructive hover:bg-destructive/10"
+								>
+									No, not my ballot
+								</Button>
 							</div>
-						</CardContent>
-					</Card>
+						</div>
+
+						<div
+							className={`space-y-2.5 ${state.step === "action" ? "" : "opacity-40"}`}
+						>
+							<div className="flex items-center gap-2">
+								<span className="rounded border border-[color:var(--vi-work-edge)] bg-accent px-2 py-0.5 font-mono text-[10px] font-semibold tracking-wide text-primary">
+									STEP 2 / 2
+								</span>
+								<span className="text-[13.5px] font-semibold text-card-foreground">
+									Did you mean to Cast or Challenge this ballot?
+								</span>
+							</div>
+							<div className="flex gap-3">
+								<Button
+									onClick={() => onConfirm(true)}
+									disabled={state.step !== "action"}
+									className="h-11 flex-1 text-base"
+								>
+									Cast
+								</Button>
+								<Button
+									onClick={() => onConfirm(false)}
+									disabled={state.step !== "action"}
+									variant="outline"
+									className="h-11 flex-1 text-base"
+								>
+									Challenge
+								</Button>
+							</div>
+						</div>
+					</div>
 				)}
 
 				{state.phase === "complete" && (
-					<Card
-						className={`bg-white dark:bg-zinc-900 shadow-md border-2 ${
+					<div
+						className={`flex flex-col items-center gap-3 rounded-md border-2 py-12 text-center ${
 							state.passed
-								? "border-green-400 dark:border-green-600"
-								: "border-red-400 dark:border-red-600"
+								? "border-[color:var(--vi-pass)]"
+								: "border-destructive"
 						}`}
 					>
-						<CardContent className="flex flex-col items-center justify-center py-16 gap-4">
-							{state.passed ? (
-								<>
-									<CheckCircle className="w-16 h-16 text-green-500" />
-									<h2 className="text-2xl font-bold text-zinc-900 dark:text-zinc-50">
-										Ballot Check Passed
-									</h2>
-									<p className="text-zinc-600 dark:text-zinc-400 text-center max-w-sm">
-										The bulletin board is consistent with your claim. Your
-										ballot was recorded correctly.
-									</p>
-								</>
-							) : (
-								<>
-									<XCircle className="w-16 h-16 text-red-500" />
-									<h2 className="text-2xl font-bold text-zinc-900 dark:text-zinc-50">
-										Ballot Check Failed
-									</h2>
-									<p className="text-zinc-600 dark:text-zinc-400 text-center max-w-sm">
-										Ballot Check Failed.
-									</p>
-									<p className="text-zinc-600 dark:text-zinc-400 text-center max-w-sm">
-										What can you do now? Not much. There's no dispute resolution
-										for this protocol.
-									</p>
-								</>
-							)}
-						</CardContent>
-					</Card>
+						{state.passed ? (
+							<CheckCircle
+								className="size-14"
+								style={{ color: "var(--vi-pass)" }}
+							/>
+						) : (
+							<XCircle className="size-14 text-destructive" />
+						)}
+						<h2 className="text-xl font-bold text-card-foreground">
+							{state.passed ? "Ballot Check Passed" : "Ballot Check Failed"}
+						</h2>
+						<p className="max-w-sm text-sm text-muted-foreground">
+							{state.passed
+								? "The bulletin board is consistent with your claim. Your ballot was recorded correctly."
+								: "There's no dispute resolution for this protocol. What can you do now? Not much."}
+						</p>
+					</div>
 				)}
 
 				{state.phase === "error" && (
-					<Card className="bg-white dark:bg-zinc-900 border-red-300 dark:border-red-700 shadow-md">
-						<CardContent className="flex flex-col items-center justify-center py-16 gap-4">
-							<XCircle className="w-10 h-10 text-red-500" />
-							<p className="text-zinc-600 dark:text-zinc-400 text-center font-mono text-sm break-all">
-								{state.message}
-							</p>
-							<Button
-								variant="outline"
-								onClick={() => setState({ phase: "idle" })}
-							>
-								Try again
-							</Button>
-						</CardContent>
-					</Card>
+					<div className="flex flex-col items-center gap-4 rounded-md border-2 border-destructive py-12">
+						<XCircle className="size-9 text-destructive" />
+						<p className="break-all text-center font-mono text-sm text-muted-foreground">
+							{state.message}
+						</p>
+						<Button
+							variant="outline"
+							onClick={() => setState({ phase: "idle" })}
+						>
+							Try again
+						</Button>
+					</div>
 				)}
 			</div>
-		</main>
+		</VerifierPage>
 	);
 }

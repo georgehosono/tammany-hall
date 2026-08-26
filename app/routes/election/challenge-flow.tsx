@@ -1,13 +1,11 @@
 import { CheckCircle, Loader2, XCircle } from "lucide-react";
 import { Button } from "~/components/ui/button";
-import { monoSerif } from "~/lib/ballot-payout";
 import type { BallotStatus } from "./status";
 
 /** The three sub-states a "Challenge Ballot" click can be in: waiting for
  * the BCA (a separate device) to poll up a check request, showing that
  * request for approve/deny, or showing the voter's response. Rendered
- * inline in the Actions card only while `status.kind` starts with
- * `"challenge_"` -- `ElectionPage` doesn't render this at all otherwise. */
+ * inline in the Actions card on the `official` surface. */
 export function ChallengeFlow({
 	status,
 	onApproveCheck,
@@ -17,8 +15,8 @@ export function ChallengeFlow({
 }) {
 	if (status.kind === "challenge_waiting") {
 		return (
-			<div className="flex items-center gap-2 text-sm text-zinc-500 dark:text-zinc-400 py-1">
-				<Loader2 className="w-4 h-4 animate-spin shrink-0" />
+			<div className="flex items-center gap-2 py-1 text-sm text-muted-foreground">
+				<Loader2 className="size-4 shrink-0 animate-spin" />
 				Waiting for ballot check request...
 			</div>
 		);
@@ -27,23 +25,17 @@ export function ChallengeFlow({
 	if (status.kind === "challenge_prompt") {
 		return (
 			<div className="space-y-3">
-				<div className="p-4 rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800">
-					<p className="text-xs font-semibold uppercase tracking-widest text-amber-600 dark:text-amber-400 mb-2">
+				<div className="rounded-md border border-border bg-accent p-4">
+					<p className="mb-2 text-xs font-semibold uppercase tracking-widest text-accent-foreground">
 						Ballot Check Request
 					</p>
-					<p
-						className="text-sm text-zinc-700 dark:text-zinc-300 whitespace-pre-wrap break-all"
-						style={monoSerif}
-					>
+					<p className="break-all whitespace-pre-wrap font-mono text-sm text-foreground">
 						{status.prompt}
 					</p>
 				</div>
 				<div className="flex gap-3">
-					<Button
-						onClick={() => onApproveCheck(true)}
-						className="flex-1 bg-amber-600 hover:bg-amber-700 dark:bg-amber-500 dark:hover:bg-amber-600 text-white"
-					>
-						<CheckCircle className="w-4 h-4 mr-2" />
+					<Button onClick={() => onApproveCheck(true)} className="flex-1">
+						<CheckCircle className="mr-2 size-4" />
 						Approve
 					</Button>
 					<Button
@@ -51,7 +43,7 @@ export function ChallengeFlow({
 						variant="outline"
 						className="flex-1"
 					>
-						<XCircle className="w-4 h-4 mr-2" />
+						<XCircle className="mr-2 size-4" />
 						Deny
 					</Button>
 				</div>
@@ -61,7 +53,7 @@ export function ChallengeFlow({
 
 	// status.kind === "challenge_responded"
 	return (
-		<p className="text-sm text-zinc-500 dark:text-zinc-400">
+		<p className="text-sm text-muted-foreground">
 			{status.approved
 				? "✓ Check request approved. The ballot checker can now verify your ballot."
 				: "✗ Check request denied."}

@@ -22,14 +22,10 @@ export function CopyButton({
 			type="button"
 			onClick={onClick}
 			title={title}
-			className="ml-1 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition-colors"
+			className="ml-1 text-muted-foreground transition-colors hover:text-foreground"
 		>
-			<ClipboardCopy className="w-3.5 h-3.5 inline" />
-			{copied && (
-				<span className="ml-1 text-xs text-green-600 dark:text-green-400">
-					copied
-				</span>
-			)}
+			<ClipboardCopy className="inline h-3.5 w-3.5" />
+			{copied && <span className="ml-1 text-xs text-primary">copied</span>}
 		</button>
 	);
 }

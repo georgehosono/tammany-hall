@@ -232,11 +232,8 @@ export function describeError(e: unknown): string {
 	return String(e);
 }
 
+/** A block for a verbatim value (address, hash, ciphertext). Token-driven, so
+ * it takes on the surrounding surface: `bg-muted` + `--radius` + the surface's
+ * `--font-mono` (JetBrains Mono everywhere except the verifier's Plex Mono). */
 export const codeBlockClass =
-	"p-3 bg-slate-100 dark:bg-slate-800 rounded-lg font-mono text-xs break-all";
-
-/** Inline style for the occasional block that wants a monospace-serif feel
- * (tracker/key displays) rather than `codeBlockClass`'s sans-serif mono. */
-export const monoSerif: React.CSSProperties = {
-	fontFamily: '"Courier New", Courier, monospace',
-};
+	"rounded-md bg-muted p-3 font-mono text-xs break-all text-foreground";

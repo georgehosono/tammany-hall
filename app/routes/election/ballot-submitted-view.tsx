@@ -1,6 +1,5 @@
 import { CheckCircle } from "lucide-react";
 import { CopyButton } from "~/components/copy-button";
-import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import {
 	Card,
@@ -13,9 +12,8 @@ import { ChallengeFlow } from "./challenge-flow";
 import type { BallotStatus } from "./status";
 
 /** Everything shown once a ballot has been submitted (`ballotTracker`
- * exists): the tracker, the "Sell Your Vote" card (once cast), and the
- * cast/challenge/start-over actions. Replaces `CandidatePicker` once a
- * ballot's been submitted. */
+ * exists): the tracker, the "Sell Your Vote" hand-off, and the
+ * cast/challenge/start-over actions. Rendered on the `official` surface. */
 export function BallotSubmittedView({
 	voterPseudonym,
 	ballotTracker,
@@ -38,96 +36,81 @@ export function BallotSubmittedView({
 	startNewBallot: () => void;
 }) {
 	return (
-		<div className="w-full max-w-2xl space-y-4">
-			<header className="text-center">
+		<div className="max-w-2xl space-y-5">
+			<div>
 				{status.kind === "cast" ? (
 					<>
-						<h1 className="text-4xl font-bold text-slate-900 dark:text-slate-50 mb-2">
-							Ballot Cast
-						</h1>
-						<p className="text-slate-600 dark:text-slate-400">
+						<h1 className="vi-display mb-2 text-4xl">Ballot Cast</h1>
+						<p className="text-[17px] text-muted-foreground">
 							Your ballot has been recorded. Use the tracker below to verify it
 							in the Ballot Check app.
 						</p>
 					</>
 				) : (
 					<>
-						<h1 className="text-4xl font-bold text-slate-900 dark:text-slate-50 mb-2">
-							Ballot Submitted
-						</h1>
-						<p className="text-slate-600 dark:text-slate-400">
+						<h1 className="vi-display mb-2 text-4xl">Ballot Submitted</h1>
+						<p className="text-[17px] text-muted-foreground">
 							Your ballot has been submitted but{" "}
-							<strong className="text-slate-800 dark:text-slate-200">
-								has not been cast yet
-							</strong>
+							<strong className="text-foreground">has not been cast yet</strong>
 							. Cast it now, or challenge it first.
 						</p>
 					</>
 				)}
 				{voterPseudonym && (
-					<div className="flex justify-center pt-3">
-						<Badge variant="secondary" className="font-mono">
-							Voter Pseudonym: {voterPseudonym}
-						</Badge>
+					<div className="mt-4 flex items-center gap-2 rounded-sm border border-border bg-card px-4 py-2.5">
+						<span className="text-sm text-muted-foreground">Voter</span>
+						<span className="font-mono text-[13px] font-medium">
+							{voterPseudonym}
+						</span>
 					</div>
 				)}
-			</header>
+			</div>
 
-			{/* Tracker */}
-			<Card className="border-amber-300 dark:border-amber-700">
-				<CardHeader className="border-b border-amber-100 dark:border-amber-900/50 pb-3">
-					<CardTitle className="text-base">Your Ballot Tracker</CardTitle>
+			<Card>
+				<CardHeader className="border-b pb-3">
+					<CardTitle className="text-base">Your ballot tracker</CardTitle>
 					<CardDescription>
 						Save this to verify your ballot in the Ballot Check app.
 					</CardDescription>
 				</CardHeader>
 				<CardContent className="pt-4">
-					<div className="flex items-center gap-2 p-3 bg-slate-100 dark:bg-slate-800 rounded-lg font-mono text-sm break-all">
-						<span className="flex-1 text-slate-900 dark:text-slate-100">
-							{ballotTracker}
-						</span>
+					<div className="flex items-center gap-2 rounded-md bg-muted p-3 font-mono text-sm break-all">
+						<span className="flex-1">{ballotTracker}</span>
 						<CopyButton value={ballotTracker} title="Copy tracker" />
 					</div>
 				</CardContent>
 			</Card>
 
-			{/* Sell Your Vote: needs BOTH the cast tracker (identifies
-			    *which* real, DBB-signed ballot to prove against) and
-			    the randomizer (the secret that proves what it
-			    decrypts to) -- only complete once the ballot has
-			    actually been cast, not just submitted. */}
+			{/* The hand-off to the vote buyer -- a red edge marks that this data
+			    leaves the official system entirely once it's pasted elsewhere. */}
 			{ballotRandomizer && (
-				<Card className="border-violet-300 dark:border-violet-700">
-					<CardHeader className="border-b border-violet-100 dark:border-violet-900/50 pb-3">
-						<CardTitle className="text-base">Sell Your Vote</CardTitle>
+				<Card className="border-l-4 border-l-destructive">
+					<CardHeader className="border-b pb-3">
+						<CardTitle className="text-base">Sell your vote</CardTitle>
 						<CardDescription>
 							{castTracker
-								? "Paste both of these into the Sell Vote page to prove and claim a payout for this specific ballot."
+								? "Paste both of these into the Sell Your Vote page to prove and claim a payout for this ballot. That page is run by the vote buyer, not the election authority."
 								: "The randomizer is ready; cast your ballot to also get the cast tracker needed to sell it."}
 						</CardDescription>
 					</CardHeader>
-					<CardContent className="pt-4 space-y-3">
+					<CardContent className="space-y-3 pt-4">
 						{castTracker && (
 							<div>
-								<p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
+								<p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
 									Cast Tracker
 								</p>
-								<div className="flex items-center gap-2 p-3 bg-slate-100 dark:bg-slate-800 rounded-lg font-mono text-xs break-all">
-									<span className="flex-1 text-slate-900 dark:text-slate-100">
-										{castTracker}
-									</span>
+								<div className="flex items-center gap-2 rounded-md bg-muted p-3 font-mono text-xs break-all">
+									<span className="flex-1">{castTracker}</span>
 									<CopyButton value={castTracker} title="Copy cast tracker" />
 								</div>
 							</div>
 						)}
 						<div>
-							<p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
+							<p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
 								Ballot Randomizer r_s
 							</p>
-							<div className="flex items-center gap-2 p-3 bg-slate-100 dark:bg-slate-800 rounded-lg font-mono text-xs break-all">
-								<span className="flex-1 text-slate-900 dark:text-slate-100">
-									{ballotRandomizer}
-								</span>
+							<div className="flex items-center gap-2 rounded-md bg-muted p-3 font-mono text-xs break-all">
+								<span className="flex-1">{ballotRandomizer}</span>
 								<CopyButton value={ballotRandomizer} title="Copy randomizer" />
 							</div>
 						</div>
@@ -135,26 +118,20 @@ export function BallotSubmittedView({
 				</Card>
 			)}
 
-			{/* Actions */}
 			<Card>
-				<CardContent className="pt-6 space-y-3">
-					{/* Cast status / button */}
+				<CardContent className="space-y-3 pt-6">
 					{status.kind === "cast" ? (
-						<p className="text-sm text-green-600 dark:text-green-400 flex items-center gap-2">
-							<CheckCircle className="w-4 h-4 shrink-0" />
+						<p className="flex items-center gap-2 text-sm text-[color:var(--vi-ok)]">
+							<CheckCircle className="size-4 shrink-0" />
 							Your ballot has been cast and confirmed.
 						</p>
 					) : (
-						<Button
-							onClick={onCastBallot}
-							className="w-full bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 text-white"
-						>
-							<CheckCircle className="w-4 h-4 mr-2" />
+						<Button onClick={onCastBallot} className="w-full">
+							<CheckCircle className="mr-2 size-4" />
 							Cast My Ballot
 						</Button>
 					)}
 
-					{/* Challenge section */}
 					{status.kind === "pending" && (
 						<Button
 							onClick={onChallengeBallot}
@@ -169,7 +146,6 @@ export function BallotSubmittedView({
 						<ChallengeFlow status={status} onApproveCheck={onApproveCheck} />
 					)}
 
-					{/* Always available */}
 					<Button variant="outline" onClick={startNewBallot} className="w-full">
 						Start New Ballot
 					</Button>

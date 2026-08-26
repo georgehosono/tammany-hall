@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import type { Election, VotingApplication } from "votesecure-js";
-import { monoSerif, SERVICES_URL } from "~/lib/ballot-payout";
+import { OfficialPage } from "~/components/surfaces/official-page";
+import { SERVICES_URL } from "~/lib/ballot-payout";
+import type { RouteHandle } from "~/lib/surface";
 import { wasmReady } from "~/lib/votesecure-wasm";
 import type { Route } from "./+types/route";
 import { BallotSubmittedView } from "./ballot-submitted-view";
 import { CandidatePicker } from "./candidate-picker";
 import type { BallotStatus } from "./status";
+
+export const handle = { surface: "official" } satisfies RouteHandle;
 
 export function meta(_: Route.MetaArgs) {
 	return [
@@ -109,46 +113,39 @@ export default function ElectionPage() {
 	};
 
 	return (
-		<main className="flex-1 bg-slate-50 dark:bg-slate-950 flex flex-col px-6">
-			<div className="flex-1 flex items-center justify-center">
-				{!election || !votingApp ? (
-					initError ? (
-						<div className="w-full max-w-md text-center space-y-3">
-							<p className="text-red-600 dark:text-red-400 font-semibold">
-								Failed to connect to the election server.
-							</p>
-							<p
-								className="text-sm text-zinc-600 dark:text-zinc-400 break-all"
-								style={monoSerif}
-							>
-								{initError}
-							</p>
-						</div>
-					) : (
-						<p className="text-slate-500 dark:text-slate-400">
-							Loading election…
+		<OfficialPage subtitle="Office of the Election Authority">
+			{!election || !votingApp ? (
+				initError ? (
+					<div className="space-y-3">
+						<p className="font-semibold text-destructive">
+							Failed to connect to the election server.
 						</p>
-					)
-				) : ballotTracker ? (
-					<BallotSubmittedView
-						voterPseudonym={voterPseudonym}
-						ballotTracker={ballotTracker}
-						ballotRandomizer={ballotRandomizer}
-						castTracker={castTracker}
-						status={status}
-						onCastBallot={onCastBallot}
-						onChallengeBallot={onChallengeBallot}
-						onApproveCheck={onApproveCheck}
-						startNewBallot={startNewBallot}
-					/>
+						<p className="break-all font-mono text-sm text-muted-foreground">
+							{initError}
+						</p>
+					</div>
 				) : (
-					<CandidatePicker
-						election={election}
-						voterPseudonym={voterPseudonym}
-						onSubmit={onSubmit}
-					/>
-				)}
-			</div>
-		</main>
+					<p className="text-muted-foreground">Loading election…</p>
+				)
+			) : ballotTracker ? (
+				<BallotSubmittedView
+					voterPseudonym={voterPseudonym}
+					ballotTracker={ballotTracker}
+					ballotRandomizer={ballotRandomizer}
+					castTracker={castTracker}
+					status={status}
+					onCastBallot={onCastBallot}
+					onChallengeBallot={onChallengeBallot}
+					onApproveCheck={onApproveCheck}
+					startNewBallot={startNewBallot}
+				/>
+			) : (
+				<CandidatePicker
+					election={election}
+					voterPseudonym={voterPseudonym}
+					onSubmit={onSubmit}
+				/>
+			)}
+		</OfficialPage>
 	);
 }

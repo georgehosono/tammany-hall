@@ -1,17 +1,13 @@
-import { Loader2, ScrollText, XCircle } from "lucide-react";
+import { Loader2, XCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
-import { Badge } from "~/components/ui/badge";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
+import { OfficialPage } from "~/components/surfaces/official-page";
 import { SERVICES_URL } from "~/lib/ballot-payout";
+import type { RouteHandle } from "~/lib/surface";
 import { wasmReady } from "~/lib/votesecure-wasm";
 import type { Route } from "./+types/route";
+
+export const handle = { surface: "official" } satisfies RouteHandle;
 
 export function meta(_: Route.MetaArgs) {
 	return [
@@ -35,12 +31,20 @@ type PageState =
 	| { phase: "loaded"; rows: BulletinRow[] }
 	| { phase: "error"; message: string };
 
-function badgeClassForKind(kind: string) {
+function pill(kind: string): { label: string; className: string } {
 	if (kind === "BallotSubmission")
-		return "bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-300 border-transparent";
+		return {
+			label: "SUBMITTED",
+			className:
+				"bg-[#dfeaf5] text-[#0b4778] dark:bg-[#16334f] dark:text-[#9fc6e8]",
+		};
 	if (kind === "BallotCast")
-		return "bg-green-100 text-green-800 dark:bg-green-900/50 dark:text-green-300 border-transparent";
-	return "bg-zinc-100 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-300 border-transparent";
+		return {
+			label: "RECORDED",
+			className:
+				"bg-[#e7f6e8] text-[#14601f] dark:bg-[#173a1f] dark:text-[#8fd89b]",
+		};
+	return { label: "UNKNOWN", className: "bg-muted text-muted-foreground" };
 }
 
 export default function BulletinsPage() {
@@ -96,139 +100,122 @@ export default function BulletinsPage() {
 	}, []);
 
 	return (
-		<main className="flex-1 bg-zinc-200 dark:bg-zinc-950 px-6 py-12">
-			<div className="w-full max-w-5xl mx-auto">
-				<header className="mb-8 text-center">
-					<div className="flex justify-center mb-4">
-						<div className="p-3 bg-blue-100 dark:bg-blue-900/30 rounded-full">
-							<ScrollText className="w-10 h-10 text-blue-600 dark:text-blue-400" />
-						</div>
-					</div>
-					<h1 className="text-4xl font-bold text-zinc-900 dark:text-zinc-50 mb-2">
-						Public Bulletin Board
-					</h1>
-					<p className="text-zinc-600 dark:text-zinc-400">
-						All election bulletins posted to the Digital Ballot Box.
+		<OfficialPage subtitle="Public Bulletin Board" contentClassName="max-w-5xl">
+			<h1 className="vi-display mb-2 text-4xl">Public Bulletin Board</h1>
+			<p className="max-w-2xl text-base leading-relaxed text-muted-foreground">
+				Every bulletin the Digital Ballot Box has posted. This is the public
+				record a real deployment would publish.
+			</p>
+
+			{state.phase === "loading" && (
+				<div className="mt-8 flex flex-col items-center gap-4 rounded-sm border border-border bg-card py-16">
+					<Loader2 className="size-9 animate-spin text-primary" />
+					<p className="text-muted-foreground">Loading bulletins…</p>
+				</div>
+			)}
+
+			{state.phase === "error" && (
+				<div className="mt-8 flex flex-col items-center gap-4 rounded-sm border border-destructive/40 bg-card py-16">
+					<XCircle className="size-9 text-destructive" />
+					<p className="break-all text-center font-mono text-sm text-muted-foreground">
+						{state.message}
 					</p>
-				</header>
+				</div>
+			)}
 
-				{state.phase === "loading" && (
-					<Card className="bg-white dark:bg-zinc-900 border-zinc-300 dark:border-zinc-700 shadow-md">
-						<CardContent className="flex flex-col items-center justify-center py-16 gap-4">
-							<Loader2 className="w-10 h-10 text-blue-500 animate-spin" />
-							<p className="text-zinc-600 dark:text-zinc-400">
-								Loading bulletins…
-							</p>
-						</CardContent>
-					</Card>
-				)}
-
-				{state.phase === "error" && (
-					<Card className="bg-white dark:bg-zinc-900 border-red-300 dark:border-red-700 shadow-md">
-						<CardContent className="flex flex-col items-center justify-center py-16 gap-4">
-							<XCircle className="w-10 h-10 text-red-500" />
-							<p className="text-zinc-600 dark:text-zinc-400 text-center font-mono text-sm break-all">
-								{state.message}
-							</p>
-						</CardContent>
-					</Card>
-				)}
-
-				{state.phase === "loaded" && state.rows.length === 0 && (
-					<Card className="bg-white dark:bg-zinc-900 border-zinc-300 dark:border-zinc-700 shadow-md">
-						<CardContent className="flex flex-col items-center justify-center py-16 gap-4">
-							<ScrollText className="w-10 h-10 text-zinc-400" />
-							<p className="text-zinc-500 dark:text-zinc-400">
-								No bulletins posted yet.
-							</p>
-						</CardContent>
-					</Card>
-				)}
-
-				{state.phase === "loaded" && state.rows.length > 0 && (
-					<Card className="bg-white dark:bg-zinc-900 border-zinc-300 dark:border-zinc-700 shadow-md">
-						<CardHeader>
-							<CardTitle className="text-zinc-900 dark:text-zinc-100">
-								Bulletins
-							</CardTitle>
-							<CardDescription className="text-zinc-500 dark:text-zinc-400">
-								{state.rows.length} bulletin
-								{state.rows.length !== 1 ? "s" : ""} recorded.
-							</CardDescription>
-						</CardHeader>
-						<CardContent className="p-0">
+			{state.phase === "loaded" && (
+				<>
+					<p className="mt-2 mb-6 font-mono text-xs text-muted-foreground">
+						{state.rows.length} record{state.rows.length !== 1 ? "s" : ""} ·
+						General Election 2026
+					</p>
+					{state.rows.length === 0 ? (
+						<div className="rounded-sm border border-border bg-card py-16 text-center text-muted-foreground">
+							No bulletins posted yet.
+						</div>
+					) : (
+						<div className="overflow-hidden rounded-sm border border-border bg-card">
 							<div className="overflow-x-auto">
 								<table className="w-full text-sm">
 									<thead>
-										<tr className="border-b border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/60">
-											<th className="text-left px-4 py-3 font-semibold text-zinc-500 dark:text-zinc-400 w-12">
+										<tr
+											className="bg-muted"
+											style={{ borderBottom: "2px solid var(--vi-rule)" }}
+										>
+											<th className="w-12 px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
 												#
 											</th>
-											<th className="text-left px-4 py-3 font-semibold text-zinc-500 dark:text-zinc-400">
+											<th className="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
 												Type
 											</th>
-											<th className="text-left px-4 py-3 font-semibold text-zinc-500 dark:text-zinc-400">
+											<th className="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
 												Tracker
 											</th>
-											<th className="text-left px-4 py-3 font-semibold text-zinc-500 dark:text-zinc-400">
-												Voter Pseudonym
+											<th className="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+												Voter pseudonym
 											</th>
-											<th className="text-left px-4 py-3 font-semibold text-zinc-500 dark:text-zinc-400">
+											<th className="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
 												Ciphertext
 											</th>
 										</tr>
 									</thead>
 									<tbody>
-										{state.rows.map((row, i) => (
-											<tr
-												// biome-ignore lint/suspicious/noArrayIndexKey: bulletin index is the natural key here
-												key={i}
-												className="border-b border-zinc-100 dark:border-zinc-800 last:border-0 hover:bg-zinc-50 dark:hover:bg-zinc-800/40 transition-colors"
-											>
-												<td className="px-4 py-3 text-zinc-400 dark:text-zinc-500 tabular-nums">
-													{i + 1}
-												</td>
-												<td className="px-4 py-3">
-													<Badge
-														variant="outline"
-														className={badgeClassForKind(row.kind)}
-													>
-														{row.kind}
-													</Badge>
-												</td>
-												<td className="px-4 py-3 font-mono text-xs text-zinc-700 dark:text-zinc-300 break-all max-w-xs">
-													<span className="flex items-center gap-1">
-														<span>{row.tracker}</span>
-														<CopyButton value={row.tracker} />
-													</span>
-												</td>
-												<td className="px-4 py-3 font-mono text-xs text-zinc-700 dark:text-zinc-300 break-all max-w-xs">
-													<span className="flex items-center gap-1">
-														<span>{row.voter_pseudonym}</span>
-														<CopyButton value={row.voter_pseudonym} />
-													</span>
-												</td>
-												<td className="px-4 py-3 font-mono text-xs text-zinc-700 dark:text-zinc-300">
-													{row.ciphertext_b64 ? (
-														<span className="flex items-center gap-1">
-															<span className="truncate max-w-[160px] inline-block align-bottom">
-																{row.ciphertext_b64.slice(0, 20)}…
-															</span>
-															<CopyButton value={row.ciphertext_b64} />
+										{state.rows.map((row, i) => {
+											const p = pill(row.kind);
+											return (
+												<tr
+													// biome-ignore lint/suspicious/noArrayIndexKey: bulletin index is the natural key here
+													key={i}
+													className="border-b border-border last:border-0"
+												>
+													<td className="px-4 py-3 font-mono text-muted-foreground tabular-nums">
+														{i + 1}
+													</td>
+													<td className="px-4 py-3">
+														<span
+															className={`inline-flex items-center rounded-[2px] px-2 py-0.5 text-[11px] font-bold tracking-wide ${p.className}`}
+														>
+															{p.label}
 														</span>
-													) : (
-														<span className="text-zinc-400">—</span>
-													)}
-												</td>
-											</tr>
-										))}
+													</td>
+													<td className="max-w-xs px-4 py-3 font-mono text-xs break-all">
+														<span className="flex items-center gap-1">
+															<span>{row.tracker}</span>
+															<CopyButton value={row.tracker} />
+														</span>
+													</td>
+													<td className="max-w-xs px-4 py-3 font-mono text-xs break-all">
+														{row.voter_pseudonym ? (
+															<span className="flex items-center gap-1">
+																<span>{row.voter_pseudonym}</span>
+																<CopyButton value={row.voter_pseudonym} />
+															</span>
+														) : (
+															<span className="text-muted-foreground">—</span>
+														)}
+													</td>
+													<td className="px-4 py-3 font-mono text-xs text-muted-foreground">
+														{row.ciphertext_b64 ? (
+															<span className="flex items-center gap-1">
+																<span className="inline-block max-w-[160px] truncate align-bottom">
+																	{row.ciphertext_b64.slice(0, 20)}…
+																</span>
+																<CopyButton value={row.ciphertext_b64} />
+															</span>
+														) : (
+															<span>—</span>
+														)}
+													</td>
+												</tr>
+											);
+										})}
 									</tbody>
 								</table>
 							</div>
-						</CardContent>
-					</Card>
-				)}
-			</div>
-		</main>
+						</div>
+					)}
+				</>
+			)}
+		</OfficialPage>
 	);
 }

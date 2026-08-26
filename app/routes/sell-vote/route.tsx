@@ -1,6 +1,12 @@
-import { Loader2 } from "lucide-react";
+import { AlertTriangle, Loader2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { formatEther, type Hex, isAddress, parseEther } from "viem";
+import {
+	BuyerPage,
+	ForgedSeal,
+	HazardTape,
+	Redacted,
+} from "~/components/surfaces/buyer-page";
 import { Button } from "~/components/ui/button";
 import {
 	Card,
@@ -26,8 +32,11 @@ import {
 	type NoirMessageLimbs,
 	proveBallotCast,
 } from "~/lib/noir-prove";
+import type { RouteHandle } from "~/lib/surface";
 import { useBurnerWallet } from "~/lib/use-burner-wallet";
 import type { Route } from "./+types/route";
+
+export const handle = { surface: "buyer" } satisfies RouteHandle;
 
 export function meta(_: Route.MetaArgs) {
 	return [
@@ -226,30 +235,35 @@ export default function SellVotePage() {
 		}
 	};
 
+	const fieldClass =
+		"w-full rounded-[2px] border border-foreground bg-white p-3 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-ring";
+	const microLabel =
+		"mb-1 font-mono text-[10px] font-bold uppercase tracking-[0.13em] text-muted-foreground";
+
 	return (
-		<main className="flex-1 bg-slate-50 dark:bg-slate-950 flex flex-col px-6 py-10">
-			<div className="w-full max-w-2xl mx-auto space-y-6">
-				<header className="text-center">
-					<h1 className="text-4xl font-bold text-slate-900 dark:text-slate-50 mb-2">
-						Sell Your Vote
-					</h1>
-					<p className="text-slate-600 dark:text-slate-400">
-						Prove a real ballot-cast bulletin entirely in your browser with a
-						Noir/UltraHonk circuit -- your randomizer never leaves this page --
-						then claim a payout from <code>BallotPayoutHonk</code> using the
-						resulting proof and nullifier. Works for any deployed
-						<code> BallotPayoutHonk</code> address -- you don't need to have
-						deployed it yourself.
-					</p>
-				</header>
+		<BuyerPage caseNote="Settlement desk">
+			<div className="space-y-5">
+				<div className="flex items-start justify-between gap-5">
+					<div>
+						<h1 className="vi-display text-[37px] leading-tight">
+							Sell Your Vote
+						</h1>
+						<p className="mt-3 max-w-[420px] text-[12.5px] leading-relaxed text-muted-foreground">
+							Prove your cast ballot holds the candidate we paid for.
+							Zero-knowledge, in your browser — your ballot secret never leaves
+							this page. Submit the proof, the contract pays out. No identity is
+							attached, ever.
+						</p>
+					</div>
+					<ForgedSeal className="mt-1" />
+				</div>
 
 				<Card>
 					<CardHeader>
-						<CardTitle>Contract Address</CardTitle>
+						<CardTitle className="text-base">Contract Address</CardTitle>
 						<CardDescription>
-							Paste the <code>BallotPayoutHonk</code> address you were given
-							(e.g. from whoever ran Deploy Contract). Its state below is read
-							directly from chain.
+							Paste the <code>BallotPayoutHonk</code> address you were given.
+							Its state below is read directly from chain.
 						</CardDescription>
 					</CardHeader>
 					<CardContent className="space-y-3">
@@ -258,33 +272,42 @@ export default function SellVotePage() {
 							value={contractAddressInput}
 							onChange={(e) => onContractAddressChange(e.target.value)}
 							placeholder="0x…"
-							className="w-full p-3 bg-slate-100 dark:bg-slate-800 rounded-lg font-mono text-xs border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
+							className={fieldClass}
 						/>
 						{contractAddressInput && !contractAddress && (
-							<p className="text-sm text-red-600 dark:text-red-400">
-								Not a valid address.
-							</p>
+							<p className="text-sm text-destructive">Not a valid address.</p>
 						)}
 					</CardContent>
 				</Card>
 
 				<Card>
 					<CardHeader>
-						<CardTitle>Local Signer</CardTitle>
+						<CardTitle className="text-base">Burner signer</CardTitle>
 						<CardDescription>
-							A private key generated and stored in this browser - not a real
-							wallet, and separate from any signer used on other pages. Fund it
-							against a local anvil node before claiming (gas only; the payout
-							itself comes from the contract's own balance).
+							A private key generated and stored in this browser — separate from
+							any signer used on other pages. Fund it for gas before claiming;
+							the payout itself comes from the contract's balance.
 						</CardDescription>
 					</CardHeader>
 					<CardContent className="space-y-3">
 						{account && <div className={codeBlockClass}>{account.address}</div>}
 						<div className="flex items-center gap-3">
+							<span className="font-mono text-[10px] font-bold uppercase tracking-[0.13em] text-muted-foreground">
+								Session
+							</span>
+							<Redacted />
+							<span
+								className="text-[10.5px]"
+								style={{ color: "var(--vi-faint)" }}
+							>
+								no identity attached
+							</span>
+						</div>
+						<div className="flex items-center gap-3">
 							<Button variant="outline" onClick={fundAccount}>
-								Fund 1 ETH (anvil_setBalance)
+								Fund 1 ETH
 							</Button>
-							<span className="text-sm text-slate-500 dark:text-slate-400">
+							<span className="text-sm text-muted-foreground">
 								Balance:{" "}
 								{balanceWei === null ? "…" : `${formatEther(balanceWei)} ETH`}
 							</span>
@@ -295,36 +318,30 @@ export default function SellVotePage() {
 				{contractAddress && (
 					<Card>
 						<CardHeader>
-							<CardTitle>Contract State</CardTitle>
+							<CardTitle className="text-base">Contract State</CardTitle>
 							<CardDescription>
 								Read directly from the deployed <code>BallotPayoutHonk</code> at{" "}
 								<code>{contractAddress}</code>.
 							</CardDescription>
 						</CardHeader>
-						<CardContent className="space-y-3">
+						<CardContent>
 							{viewState ? (
-								<div className="space-y-2">
+								<div className="space-y-3">
 									<div>
-										<p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
-											Payout amount
-										</p>
-										<div className={codeBlockClass}>
+										<p className={microLabel}>Payout amount</p>
+										<p className="vi-display text-xl">
 											{formatEther(viewState.payoutAmount)} ETH
-										</div>
+										</p>
 									</div>
 									<div>
-										<p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
-											Pays out for
-										</p>
-										<div className={codeBlockClass}>
+										<p className={microLabel}>Pays out for</p>
+										<p className="font-mono text-sm text-primary">
 											{viewState.candidateName ??
 												"(candidate lookup failed -- see message limbs below)"}
-										</div>
+										</p>
 									</div>
 									<div>
-										<p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
-											Accepted message (x, y limbs)
-										</p>
+										<p className={microLabel}>Accepted message (x, y limbs)</p>
 										<div className={codeBlockClass}>
 											x: {viewState.message.x.join(", ")}
 											<br />
@@ -332,7 +349,7 @@ export default function SellVotePage() {
 										</div>
 									</div>
 									<div>
-										<p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
+										<p className={microLabel}>
 											Required DBB pubkey (x, y limbs)
 										</p>
 										<div className={codeBlockClass}>
@@ -342,7 +359,7 @@ export default function SellVotePage() {
 										</div>
 									</div>
 									<div>
-										<p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
+										<p className={microLabel}>
 											Required election pubkey (x, y limbs)
 										</p>
 										<div className={codeBlockClass}>
@@ -352,7 +369,7 @@ export default function SellVotePage() {
 										</div>
 									</div>
 									<div>
-										<p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
+										<p className={microLabel}>
 											Election hash (informational only)
 										</p>
 										<div className={codeBlockClass}>
@@ -361,9 +378,7 @@ export default function SellVotePage() {
 									</div>
 								</div>
 							) : (
-								<p className="text-sm text-slate-500 dark:text-slate-400">
-									Loading…
-								</p>
+								<p className="text-sm text-muted-foreground">Loading…</p>
 							)}
 						</CardContent>
 					</Card>
@@ -372,24 +387,20 @@ export default function SellVotePage() {
 				{contractAddress && (
 					<Card>
 						<CardHeader>
-							<CardTitle>Prove &amp; Claim</CardTitle>
+							<CardTitle className="text-base">Prove &amp; Claim</CardTitle>
 							<CardDescription>
 								Paste the Cast Tracker and Ballot Randomizer r_s from the{" "}
 								<a href="/election" className="underline">
 									Election page
 								</a>
-								's "Sell Your Vote" card (shown after casting a real ballot).
-								Fetches that ballot's public fields, then proves entirely in
-								this browser -- your randomizer is never sent anywhere -- before
-								submitting the proof to <code>claimPayout</code>.
+								. Proves entirely in this browser — your randomizer is never
+								sent anywhere — before submitting the proof to{" "}
+								<code>claimPayout</code>.
 							</CardDescription>
 						</CardHeader>
 						<CardContent className="space-y-3">
-							<div className="space-y-1">
-								<label
-									htmlFor="cast-tracker"
-									className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400"
-								>
+							<div className="space-y-1.5">
+								<label htmlFor="cast-tracker" className={microLabel}>
 									Cast Tracker
 								</label>
 								<input
@@ -398,14 +409,11 @@ export default function SellVotePage() {
 									value={castTracker}
 									onChange={(e) => setCastTracker(e.target.value)}
 									placeholder="Paste the cast tracker…"
-									className="w-full p-3 bg-slate-100 dark:bg-slate-800 rounded-lg font-mono text-xs border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
+									className={fieldClass}
 								/>
 							</div>
-							<div className="space-y-1">
-								<label
-									htmlFor="randomizer"
-									className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400"
-								>
+							<div className="space-y-1.5">
+								<label htmlFor="randomizer" className={microLabel}>
 									Ballot Randomizer r_s
 								</label>
 								<input
@@ -414,7 +422,7 @@ export default function SellVotePage() {
 									value={randomizerB64}
 									onChange={(e) => setRandomizerB64(e.target.value)}
 									placeholder="Paste the ballot randomizer…"
-									className="w-full p-3 bg-slate-100 dark:bg-slate-800 rounded-lg font-mono text-xs border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
+									className={fieldClass}
 								/>
 							</div>
 							<Button
@@ -429,45 +437,53 @@ export default function SellVotePage() {
 								}
 								className="w-full"
 							>
-								{proving && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-								Prove
+								{proving && <Loader2 className="mr-2 size-4 animate-spin" />}
+								Prove in browser
 							</Button>
 							{proof && (
-								<div className="space-y-2">
-									<div>
-										<p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
-											Nullifier
-										</p>
-										<div className={codeBlockClass}>{proof.nullifier}</div>
-									</div>
-									<div>
-										<p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
-											Proof
-										</p>
-										<div className={codeBlockClass}>
+								<div
+									className="space-y-1.5 p-3"
+									style={{ background: "var(--vi-inset)" }}
+								>
+									<p className="font-mono text-[11px] text-muted-foreground">
+										nullifier{" "}
+										<span className="text-primary">{proof.nullifier}</span>
+									</p>
+									<p className="font-mono text-[11px] text-muted-foreground">
+										proof{" "}
+										<span style={{ color: "var(--vi-faint)" }}>
 											{proof.proof.length} hex chars
-										</div>
-									</div>
+										</span>
+									</p>
 								</div>
 							)}
+							<HazardTape className="my-1" />
 							<Button
 								onClick={runClaim}
 								disabled={!proof || claiming}
 								className="w-full"
 							>
-								{claiming && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-								Claim payout
+								{claiming && <Loader2 className="mr-2 size-4 animate-spin" />}
+								Claim payout —{" "}
+								{viewState ? formatEther(viewState.payoutAmount) : "0"} ETH
 							</Button>
+							<p
+								className="flex items-center justify-center gap-1.5 text-[10px] font-bold uppercase tracking-wide"
+								style={{ color: "var(--vi-stamp-deep)" }}
+							>
+								<AlertTriangle className="size-3" />
+								Irreversible · on-chain · public
+							</p>
 						</CardContent>
 					</Card>
 				)}
 
 				{statusMessage && (
-					<p className="text-sm text-center text-slate-600 dark:text-slate-400 break-all">
+					<p className="break-all text-center font-mono text-xs text-muted-foreground">
 						{statusMessage}
 					</p>
 				)}
 			</div>
-		</main>
+		</BuyerPage>
 	);
 }

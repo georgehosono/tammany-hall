@@ -1,15 +1,6 @@
-import { Send } from "lucide-react";
 import { Controller, useForm } from "react-hook-form";
 import type { Election } from "votesecure-js";
-import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
 import {
 	FieldError,
 	FieldGroup,
@@ -21,7 +12,7 @@ type BallotForm = { candidateId: string };
 
 /** The pre-submission view: pick a candidate and submit the ballot. Shown
  * until `votingApp.ballot_tracker` exists, at which point the page switches
- * to `BallotSubmittedView`. */
+ * to `BallotSubmittedView`. Rendered on the `official` surface. */
 export function CandidatePicker({
 	election,
 	voterPseudonym,
@@ -40,95 +31,97 @@ export function CandidatePicker({
 	const selectedId = watch("candidateId");
 
 	return (
-		<div className="w-full max-w-2xl">
-			<header className="mb-8 text-center">
-				<h1 className="text-4xl font-bold text-slate-900 dark:text-slate-50 mb-2">
-					{election.title}
-				</h1>
-				<p className="text-slate-600 dark:text-slate-400">
-					{election.description}
-				</p>
-				{voterPseudonym && (
-					<div className="flex justify-center pt-3">
-						<Badge variant="secondary" className="font-mono">
-							Voter: {voterPseudonym}
-						</Badge>
-					</div>
-				)}
-			</header>
-
-			<Card>
-				<CardHeader>
-					<CardTitle>Cast Your Ballot</CardTitle>
-					<CardDescription>
-						Select a candidate to record your vote.
-					</CardDescription>
-				</CardHeader>
-				<CardContent>
-					<form
-						id="ballot-form"
-						onSubmit={handleSubmit((data) => onSubmit(data.candidateId))}
-					>
-						<FieldSet>
-							<FieldLegend className="sr-only">Candidate</FieldLegend>
-							<Controller
-								name="candidateId"
-								control={control}
-								rules={{ required: "Please select a candidate" }}
-								render={({ field }) => (
-									<FieldGroup>
-										{election.candidates.map((candidate) => {
-											const isSelected = candidate.id === field.value;
-											return (
-												<label
-													key={candidate.id}
-													className="group block cursor-pointer"
-												>
-													<input
-														type="radio"
-														className="sr-only"
-														value={candidate.id}
-														checked={isSelected}
-														onChange={() => field.onChange(candidate.id)}
-														onBlur={field.onBlur}
-													/>
-													<div
-														className={`w-full flex items-center justify-between h-16 px-4 rounded-lg border text-lg font-medium transition-colors group-has-[:focus-visible]:ring-2 group-has-[:focus-visible]:ring-blue-500 group-has-[:focus-visible]:ring-offset-2 ${
-															isSelected
-																? "bg-blue-600 border-blue-600 text-white"
-																: "border-slate-200 bg-white text-slate-900 hover:bg-blue-50 hover:border-blue-200 hover:text-blue-700 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-100 dark:hover:bg-blue-900/20 dark:hover:border-blue-800 dark:hover:text-blue-400"
-														}`}
-													>
-														{candidate.name}
-														<div
-															className={`p-2 rounded-lg ${isSelected ? "bg-blue-500" : "bg-slate-100 dark:bg-slate-800"}`}
-														>
-															<Send className="w-5 h-5" />
-														</div>
-													</div>
-												</label>
-											);
-										})}
-									</FieldGroup>
-								)}
-							/>
-							{errors.candidateId && (
-								<FieldError>{errors.candidateId.message}</FieldError>
-							)}
-						</FieldSet>
-					</form>
-				</CardContent>
-				<div className="px-6 pb-6">
-					<Button
-						type="submit"
-						form="ballot-form"
-						disabled={!selectedId}
-						className="w-full h-12 text-base font-semibold"
-					>
-						Submit Ballot
-					</Button>
+		<div className="max-w-2xl">
+			<h1 className="vi-display mb-2 text-4xl">{election.title}</h1>
+			<p className="text-[17px] leading-relaxed text-muted-foreground">
+				{election.description}
+			</p>
+			{voterPseudonym && (
+				<div className="mt-6 flex items-center gap-2 rounded-sm border border-border bg-card px-4 py-3">
+					<span className="text-sm text-muted-foreground">
+						Signed in as voter
+					</span>
+					<span className="font-mono text-[13px] font-medium">
+						{voterPseudonym}
+					</span>
 				</div>
-			</Card>
+			)}
+
+			<div className="my-7 h-px" style={{ background: "var(--vi-rule)" }} />
+
+			<h2 className="vi-display mb-1.5 text-[22px] font-bold">
+				Cast your ballot
+			</h2>
+			<p className="mb-5 text-[15px] text-muted-foreground">
+				Select one candidate, then submit to record your vote.
+			</p>
+
+			<form
+				id="ballot-form"
+				onSubmit={handleSubmit((data) => onSubmit(data.candidateId))}
+			>
+				<FieldSet>
+					<FieldLegend className="sr-only">Candidate</FieldLegend>
+					<Controller
+						name="candidateId"
+						control={control}
+						rules={{ required: "Please select a candidate" }}
+						render={({ field }) => (
+							<FieldGroup className="gap-3">
+								{election.candidates.map((candidate) => {
+									const isSelected = candidate.id === field.value;
+									return (
+										<label
+											key={candidate.id}
+											className="flex cursor-pointer gap-3.5 rounded-sm border border-l-4 border-border bg-card p-4 transition-colors has-[:checked]:border-l-primary has-[:checked]:bg-[color:var(--vi-select-bg)] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring"
+										>
+											<input
+												type="radio"
+												className="sr-only"
+												value={candidate.id}
+												checked={isSelected}
+												onChange={() => field.onChange(candidate.id)}
+												onBlur={field.onBlur}
+											/>
+											<span
+												className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border-2 ${
+													isSelected
+														? "border-primary"
+														: "border-muted-foreground"
+												}`}
+											>
+												{isSelected && (
+													<span className="size-2.5 rounded-full bg-primary" />
+												)}
+											</span>
+											<span className="flex flex-col gap-0.5">
+												<span className="text-base font-bold">
+													{candidate.name}
+												</span>
+												<span className="text-sm leading-snug text-muted-foreground">
+													{candidate.description}
+												</span>
+											</span>
+										</label>
+									);
+								})}
+							</FieldGroup>
+						)}
+					/>
+					{errors.candidateId && (
+						<FieldError>{errors.candidateId.message}</FieldError>
+					)}
+				</FieldSet>
+			</form>
+
+			<Button
+				type="submit"
+				form="ballot-form"
+				disabled={!selectedId}
+				className="mt-7 h-12 px-7 text-base"
+			>
+				Submit Ballot
+			</Button>
 		</div>
 	);
 }

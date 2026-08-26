@@ -7,6 +7,7 @@ import {
 	keccak256,
 	parseEther,
 } from "viem";
+import { BuyerPage } from "~/components/surfaces/buyer-page";
 import { Button } from "~/components/ui/button";
 import {
 	Card,
@@ -33,8 +34,11 @@ import {
 	zkTranscriptLibAbi,
 	zkTranscriptLibBytecode,
 } from "~/lib/ballot-payout";
+import type { RouteHandle } from "~/lib/surface";
 import { useBurnerWallet } from "~/lib/use-burner-wallet";
 import type { Route } from "./+types/route";
+
+export const handle = { surface: "buyer" } satisfies RouteHandle;
 
 export function meta(_: Route.MetaArgs) {
 	return [
@@ -259,32 +263,32 @@ export default function DeployContractPage() {
 	};
 
 	return (
-		<main className="flex-1 bg-slate-50 dark:bg-slate-950 flex flex-col px-6 py-10">
-			<div className="w-full max-w-2xl mx-auto space-y-6">
-				<header className="text-center">
-					<h1 className="text-4xl font-bold text-slate-900 dark:text-slate-50 mb-2">
-						Deploy Contract
-					</h1>
-					<p className="text-slate-600 dark:text-slate-400">
-						Deploys a fresh <code>HonkVerifier</code> (Noir/UltraHonk) and a{" "}
-						<code>BallotPayoutHonk</code> contract referencing it, to a local
-						anvil node. Proving happens entirely in your browser -- see the Sell
-						Vote page.
+		<BuyerPage caseNote="Contract shop">
+			<div className="space-y-5">
+				<div>
+					<h1 className="vi-display text-4xl leading-tight">Deploy Contract</h1>
+					<p className="mt-3 text-[13px] leading-relaxed text-muted-foreground">
+						One payout address per candidate. Deploys a fresh{" "}
+						<code>HonkVerifier</code> and a <code>BallotPayoutHonk</code> pinned
+						to the candidate you pick, on a local anvil node. Fund it, hand the
+						address to your sellers.
 					</p>
-				</header>
+				</div>
 
 				<Card>
 					<CardHeader>
-						<CardTitle>Local Signer</CardTitle>
+						<CardTitle className="text-base">
+							Burner signer — auto-funded
+						</CardTitle>
 						<CardDescription>
-							A private key generated and stored in this browser - not a real
-							wallet. Automatically funded via <code>anvil_setBalance</code> on
-							a local anvil node, no action needed.
+							A private key generated and stored in this browser — not a real
+							wallet. Funded via <code>anvil_setBalance</code>, no action
+							needed.
 						</CardDescription>
 					</CardHeader>
 					<CardContent className="space-y-3">
 						{account && <div className={codeBlockClass}>{account.address}</div>}
-						<span className="text-sm text-slate-500 dark:text-slate-400">
+						<span className="text-sm text-muted-foreground">
 							Balance:{" "}
 							{balanceWei === null ? "…" : `${formatEther(balanceWei)} ETH`}
 						</span>
@@ -293,21 +297,18 @@ export default function DeployContractPage() {
 
 				<Card>
 					<CardHeader>
-						<CardTitle>Deploy</CardTitle>
+						<CardTitle className="text-base">Deploy</CardTitle>
 						<CardDescription>
-							Deploys with <code>payoutAmount = 0.01 ETH</code>, paying out for
-							whichever real candidate you pick below -- their{" "}
-							<code>message</code> point is computed client-side and checked by
-							the contract against every claim. Copy the deployed address below
-							into the Sell Vote page yourself -- that page doesn't read
-							anything from this one.
+							<code>payoutAmount = 0.01 ETH</code>, paying out for whichever
+							candidate you pick. Copy the deployed address into Sell Your Vote
+							yourself.
 						</CardDescription>
 					</CardHeader>
 					<CardContent className="space-y-3">
-						<div className="space-y-1">
+						<div className="space-y-1.5">
 							<label
 								htmlFor="candidate"
-								className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400"
+								className="font-mono text-[10px] font-bold uppercase tracking-[0.13em] text-muted-foreground"
 							>
 								Candidate
 							</label>
@@ -316,7 +317,7 @@ export default function DeployContractPage() {
 								value={selectedCandidateId}
 								onChange={(e) => setSelectedCandidateId(e.target.value)}
 								disabled={candidates.length === 0}
-								className="w-full p-3 bg-slate-100 dark:bg-slate-800 rounded-lg text-sm border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
+								className="w-full rounded-[2px] border border-foreground bg-white p-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
 							>
 								{candidates.length === 0 && <option>Loading…</option>}
 								{candidates.map((c) => (
@@ -331,45 +332,52 @@ export default function DeployContractPage() {
 							disabled={deploying || !electionJson || !selectedCandidateId}
 							className="w-full"
 						>
-							{deploying && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+							{deploying && <Loader2 className="mr-2 size-4 animate-spin" />}
 							Deploy BallotPayoutHonk
 						</Button>
 						{deployedAddress && (
-							<div className="space-y-2">
+							<div
+								className="space-y-2 p-3"
+								style={{ background: "var(--vi-inset)" }}
+							>
 								{deployedCandidateName && (
 									<div>
-										<p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
+										<p className="mb-1 font-mono text-[10px] font-bold uppercase tracking-[0.13em] text-muted-foreground">
 											Pays out for
 										</p>
-										<div className={codeBlockClass}>
+										<p className="font-mono text-xs text-primary">
 											{deployedCandidateName}
-										</div>
+										</p>
 									</div>
 								)}
 								<div>
-									<p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
+									<p className="mb-1 font-mono text-[10px] font-bold uppercase tracking-[0.13em] text-muted-foreground">
 										Deployed address
 									</p>
-									<div className={codeBlockClass}>{deployedAddress}</div>
+									<p className="font-mono text-[11px] break-all text-muted-foreground">
+										{deployedAddress}
+									</p>
 								</div>
-								<Button
-									variant="outline"
-									onClick={addFundsToContract}
-									className="w-full"
-								>
-									Add 1 ETH to contract
-								</Button>
 							</div>
+						)}
+						{deployedAddress && (
+							<Button
+								variant="outline"
+								onClick={addFundsToContract}
+								className="w-full"
+							>
+								Add 1 ETH to contract
+							</Button>
 						)}
 					</CardContent>
 				</Card>
 
 				{statusMessage && (
-					<p className="text-sm text-center text-slate-600 dark:text-slate-400 break-all">
+					<p className="break-all text-center font-mono text-xs text-muted-foreground">
 						{statusMessage}
 					</p>
 				)}
 			</div>
-		</main>
+		</BuyerPage>
 	);
 }
