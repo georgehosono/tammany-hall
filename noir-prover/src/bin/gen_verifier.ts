@@ -1,9 +1,8 @@
 // Generates `contracts/src/HonkVerifier.sol` from the ballot_cast circuit's
-// real verification key. Unlike a Groth16 setup, there's no expensive
-// per-circuit trusted setup to run first: UltraHonk's verification key is
-// deterministic given the compiled circuit alone (transparent setup), so
-// this just loads the circuit and asks bb.js for its VK and matching
-// Solidity source.
+// real verification key. There's no per-circuit trusted setup to run first:
+// UltraHonk's verification key is deterministic given the compiled circuit
+// alone (transparent setup), so this just loads the circuit and asks bb.js
+// for its VK and matching Solidity source.
 //
 // Run with: pnpm gen-verifier
 

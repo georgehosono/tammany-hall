@@ -3,14 +3,10 @@ src = "src"
 out = "out"
 libs = ["lib"]
 solc = "0.8.36"
-# Optimizer on, Yul optimizer off. This combination was settled on while an
-# earlier halo2-based verifier contract (since removed, see `git log`) hit
-# a hard "Stack too deep" error under full Yul optimization -- the legacy
-# codegen backend's inherent inability to fit that contract's shape into
-# the EVM's 16 usable stack slots, not something optimizer/memory settings
-# could fix. Kept for the current contracts too: still produces a correct,
-# minimal build (verified via `forge test`'s real-proof calldata), and
-# there's no cost to leaving a working setting alone.
+# Optimizer on, Yul optimizer off -- a conservative combination that keeps
+# the generated `HonkVerifier.sol` (see `gen_verifier.ts`) building well
+# within the EVM's stack limits. Verified correct via `forge test`'s
+# real-proof calldata.
 optimizer = true
 optimizer_runs = 1
 bytecode_hash = "none"

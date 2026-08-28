@@ -14,16 +14,12 @@ export default defineConfig({
 	build: {
 		target: "esnext",
 	},
-	resolve: {
-		tsconfigPaths: true,
-	},
 	server: {
 		watch: {
-			// solana-test-validator writes continuously to rust/test-ledger, and
-			// rust/target holds build artifacts - neither is source. Without this,
-			// Vite treats validator/build churn as source changes and force-reloads
-			// the whole SSR module graph mid-request.
-			ignored: ["**/test-ledger/**", "**/rust/target/**"],
+			// rust/target holds build artifacts, not source. Without this, Vite
+			// treats cargo build churn as source changes and force-reloads the
+			// whole SSR module graph mid-request.
+			ignored: ["**/rust/target/**"],
 		},
 	},
 });

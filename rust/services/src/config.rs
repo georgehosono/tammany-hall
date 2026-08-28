@@ -1,13 +1,10 @@
 //! Loads this deployment's election parameters -- including private signing
 //! and encryption keys -- from a JSON config file, rather than generating
-//! them randomly at startup or (as before) reaching into `sell-vote`'s
-//! `demo_witness` module. `demo_witness` exists to fabricate a
-//! self-contained fake ballot bundle for `sell-vote`'s own tests/CLI, not to
-//! be a real election authority's source of truth; a real deployment
-//! configures its own keys independently. This deployment's *public* keys
-//! are exposed over HTTP via `GET /authority/election` (see
-//! `election_authority.rs`), derived here from the private ones -- nothing
-//! reads this file back out directly.
+//! them randomly at startup. A real deployment configures its own keys
+//! independently; this file is the demo's stand-in for that. This
+//! deployment's *public* keys are exposed over HTTP via
+//! `GET /authority/election` (see `election_authority.rs`), derived here
+//! from the private ones -- nothing reads this file back out directly.
 
 use std::path::Path;
 
@@ -32,14 +29,13 @@ struct ConfigFile {
     /// same as everywhere else in this protocol that builds one.
     ///
     /// Free to change: `election_pubkey` is a `main.nr` public input, not a
-    /// circuit constant (see `relation.nr`'s docs), so there's no compiled
-    /// circuit/verifying key pinned to any particular value here anymore.
+    /// circuit constant (see `relation.nr`'s docs), so no compiled
+    /// circuit/verifying key is pinned to any particular value here.
     /// `BallotPayoutHonk`'s deployer picks up whatever `election_pubkey`
     /// this file has at deploy time (via `election_crypto_point_limbs`) and
     /// pins *that* on-chain -- this value only has to be internally
     /// consistent with itself, not match anything baked in elsewhere. (It's
-    /// fixed at `3` for this demo purely for reproducibility, a holdover
-    /// from when it did have to match a compile-time constant exactly.)
+    /// fixed at `3` for this demo purely for reproducibility.)
     election_secret_scalar_hex: String,
 }
 

@@ -6,13 +6,10 @@ import relationsLibArtifact from "../../contracts/out/HonkVerifier.sol/Relations
 import zkTranscriptLibArtifact from "../../contracts/out/HonkVerifier.sol/ZKTranscriptLib.json";
 import type { NoirMessageLimbs } from "./noir-prove";
 
-// Noir/UltraHonk path (circuits/ballot_cast) -- the sole proving system in
-// this repo (an earlier halo2-based path and an arkworks/Groth16 path both
-// proved the same relation and were removed once this one covered the
-// same ground, see `git log`). Exported as plain ABI/bytecode constants,
-// not bundled with any shared "where does the deployed address live"
-// state -- each page that deploys or claims against a contract owns that
-// decision itself (see `loadOrCreatePrivateKey`/`loadAddress`'s docs).
+// Noir/UltraHonk path (circuits/ballot_cast). Exported as plain ABI/bytecode
+// constants, not bundled with any shared "where does the deployed address
+// live" state -- each page that deploys or claims against a contract owns
+// that decision itself (see `loadOrCreatePrivateKey`/`loadAddress`'s docs).
 //
 // `HonkVerifier` calls into two external libraries (`RelationsLib`,
 // `ZKTranscriptLib`, deployed separately per `forge build --sizes` -- this

@@ -1,12 +1,13 @@
 //! Election Administration Service (EAS).
 //!
-//! Handles voter authentication across three HTTP endpoints:
-//!   GET  /election       – returns election metadata (keys, candidates, etc.)
-//!   POST /auth/request   – VA sends AuthReqMsg; EAS talks to AS, returns AuthServiceToken
-//!   POST /auth/finish    – VA sends AuthFinishMsg; EAS talks to AS, returns
-//!                          ConfirmAuthorization (carrying a VoterAuthorization
-//!                          token the VA retains itself -- the EAS doesn't talk
-//!                          to the DBB at all, see `digital_ballot_box.rs`'s docs)
+//! Handles voter authentication across three HTTP endpoints (mounted under
+//! `/authority` by `main.rs`):
+//!   GET  /authority/election       – returns election metadata (keys, candidates, etc.)
+//!   POST /authority/auth/request   – VA sends AuthReqMsg; EAS talks to AS, returns AuthServiceToken
+//!   POST /authority/auth/finish    – VA sends AuthFinishMsg; EAS talks to AS, returns
+//!                                    ConfirmAuthorization (carrying a VoterAuthorization
+//!                                    token the VA retains itself -- the EAS doesn't talk
+//!                                    to the DBB at all, see `digital_ballot_box.rs`'s docs)
 //!
 //! The EASActor is a synchronous state machine. Between its steps we make
 //! in-memory calls to the AS (held as cloned Arc state), releasing the EAS

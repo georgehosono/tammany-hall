@@ -89,9 +89,9 @@ fn demo_message() -> Ed25519 {
     Ed25519::one().mul(ScalarField::<64>::from(2))
 }
 
-// `[3]B` -- the placeholder `election_pubkey` these tests check against
-// (formerly `constants.nr`'s `hardcoded_q`, before `election_pubkey` became
-// a `main.nr` public input; see `relation.nr`'s module docs).
+// `[3]B` -- the placeholder `election_pubkey` these tests check against.
+// `election_pubkey` is a `main.nr` public input, not a circuit constant;
+// see `relation.nr`'s module docs.
 fn demo_election_pubkey() -> Ed25519 {
     Ed25519::one().mul(ScalarField::<64>::from(3))
 }

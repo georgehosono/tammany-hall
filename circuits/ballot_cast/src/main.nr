@@ -1,9 +1,7 @@
 //! Real ballot-cast circuit: proves, via Noir/UltraHonk, that a real
 //! ballot-cast bulletin was validly signed by the DBB and encrypts a given
-//! candidate's `message` under the election's public key. An earlier
-//! halo2-based circuit and an arkworks/Groth16 one both proved the same
-//! relation and were removed once this one covered the same ground (see
-//! `git log`) -- this is now the sole proving system in this repo.
+//! candidate's `message` under the election's public key. This is the sole
+//! proving system in the repo.
 //!
 //! 1. `Ed25519.Verify(dbb_pubkey, blob, sig)` -- the DBB's signature validly
 //!    signs the real `BulletinData::ser()` blob (VoteSecure v1.4's unified

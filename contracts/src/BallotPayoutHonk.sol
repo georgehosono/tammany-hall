@@ -7,9 +7,7 @@ import {HonkVerifier} from "./HonkVerifier.sol";
 /// payout: anyone who submits a valid proof with a nullifier this contract
 /// hasn't seen before gets paid once, and can never claim again with the
 /// same nullifier. Proves the relation in `circuits/ballot_cast/src/main.nr`
-/// via Noir/UltraHonk (the sole proving system this repo uses -- an earlier
-/// halo2-based path and an arkworks/Groth16 path were both removed once
-/// this one covered the same ground, see `git log`).
+/// via Noir/UltraHonk (the sole proving system this repo uses).
 ///
 /// @dev `HonkVerifier.verify` takes a flat `(bytes proof, bytes32[]
 /// publicInputs)`; holds it by composition, not inheritance, so a plain
@@ -209,9 +207,8 @@ contract BallotPayoutHonk {
 
         if (seenNullifiers[nullifier]) revert AlreadyClaimed(nullifier);
         if (address(this).balance < payoutAmount) revert InsufficientBalance();
-        // `try/catch` rather than a plain call: unlike a Groth16 verifier's
-        // pairing check (which can just return `false`), UltraHonk's
-        // sumcheck protocol reverts outright on a structurally-inconsistent
+        // `try/catch` rather than a plain call: UltraHonk's sumcheck
+        // protocol reverts outright on a structurally-inconsistent
         // proof/public-input pair (e.g. a tampered nullifier) instead of
         // returning `false`. Catching that keeps this contract's error
         // surface uniform -- callers only ever see `InvalidProof()` for any

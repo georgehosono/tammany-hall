@@ -11,12 +11,10 @@
 //! live value rather than bytes. Which values to use and what order to call
 //! these in is a test-fixture decision, not a library one -- that decision
 //! lives in `noir-prover/src/bin/gen_witness.ts`, the TypeScript caller of
-//! this module (formerly `rust/noir-witness-dump`, a native Rust binary
-//! duplicating this same `votesecure` dependency in its own crate; see
-//! `git log` on this repo for that crate's removal).
+//! this module.
 //!
-//! No live network/services dependency: like the code this replaces, this
-//! only ever constructs values in-process, it never talks to `rust/services`.
+//! No live network/services dependency: this only ever constructs values
+//! in-process, it never talks to `rust/services`.
 
 use ark_ed25519::EdwardsAffine;
 use votesecure::bulletins::{BallotCastContents, BulletinData};
