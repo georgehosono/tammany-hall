@@ -1,0 +1,22 @@
+{
+	"name": "circuit-toolchain",
+	"license": "GPL-3.0-or-later",
+	"private": true,
+	"type": "module",
+	"description": "Dev-time toolchain for the ballot-circuit Noir/UltraHonk circuit: compiles+proves via bb.js/noir_js, generates payout-contracts/src/HonkVerifier.sol from the circuit's verification key, and derives the demo witness (ballot-circuit/Prover.toml) by driving rust/votesecure-js's real WASM bindings (demo_bindings.rs) directly from Node. Standalone (own package.json, own node_modules) because bb.js/noir_js are JS-only and can't live in the Rust workspace; not part of the root pnpm workspace since it's dev tooling, not part of the deployed app.",
+	"scripts": {
+		"gen-witness": "tsx src/bin/gen_witness.ts",
+		"prove-cli": "tsx src/bin/prove_cli.ts",
+		"gen-verifier": "tsx src/bin/gen_verifier.ts"
+	},
+	"dependencies": {
+		"@aztec/bb.js": "^5.1.0",
+		"@noir-lang/noir_js": "^1.0.0-beta.26",
+		"smol-toml": "^1.7.1"
+	},
+	"devDependencies": {
+		"@types/node": "^22.10.2",
+		"tsx": "^4.19.2",
+		"typescript": "^5.7.2"
+	}
+}

@@ -10,7 +10,7 @@
 //! `.ser()`), returned as an opaque handle where the next step needs the
 //! live value rather than bytes. Which values to use and what order to call
 //! these in is a test-fixture decision, not a library one -- that decision
-//! lives in `noir-prover/src/bin/gen_witness.ts`, the TypeScript caller of
+//! lives in `circuit-toolchain/src/bin/gen_witness.ts`, the TypeScript caller of
 //! this module.
 //!
 //! No live network/services dependency: this only ever constructs values

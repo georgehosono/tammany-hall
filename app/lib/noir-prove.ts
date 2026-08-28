@@ -1,5 +1,5 @@
 // Client-side Noir/UltraHonk proving -- this is the entire point of the
-// Noir/Barretenberg backend (see circuits/ballot_cast's design notes): the
+// Noir/Barretenberg backend (see ballot-circuit/'s design notes): the
 // browser generates the proof itself, so the one real secret in this
 // relation (the ballot randomizer `w`) never leaves it. `@aztec/bb.js`'s
 // browser build bundles its own WASM inline (no CDN fetch) and falls back
@@ -96,12 +96,10 @@ function limbs120(bytesLe: Uint8Array): [string, string, string] {
 }
 
 /** Path Vite resolves and code-splits at build time -- `nargo compile` must
- * have been run at least once (see circuits/ballot_cast/README-equivalent
- * docs); this is a gitignored build artifact, not source. */
+ * have been run at least once in `ballot-circuit/` (see the repo README);
+ * this is a gitignored build artifact, not source. */
 async function loadCircuit() {
-	const mod = await import(
-		"../../circuits/ballot_cast/target/ballot_cast.json"
-	);
+	const mod = await import("../../ballot-circuit/target/ballot_cast.json");
 	return mod.default as { bytecode: string; abi: unknown };
 }
 

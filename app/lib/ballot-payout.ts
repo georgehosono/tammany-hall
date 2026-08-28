@@ -1,12 +1,12 @@
 import type { Address, Hex, PublicClient } from "viem";
 import { generatePrivateKey } from "viem/accounts";
-import ballotPayoutHonkArtifact from "../../contracts/out/BallotPayoutHonk.sol/BallotPayoutHonk.json";
-import honkVerifierArtifact from "../../contracts/out/HonkVerifier.sol/HonkVerifier.json";
-import relationsLibArtifact from "../../contracts/out/HonkVerifier.sol/RelationsLib.json";
-import zkTranscriptLibArtifact from "../../contracts/out/HonkVerifier.sol/ZKTranscriptLib.json";
+import ballotPayoutHonkArtifact from "../../payout-contracts/out/BallotPayoutHonk.sol/BallotPayoutHonk.json";
+import honkVerifierArtifact from "../../payout-contracts/out/HonkVerifier.sol/HonkVerifier.json";
+import relationsLibArtifact from "../../payout-contracts/out/HonkVerifier.sol/RelationsLib.json";
+import zkTranscriptLibArtifact from "../../payout-contracts/out/HonkVerifier.sol/ZKTranscriptLib.json";
 import type { NoirMessageLimbs } from "./noir-prove";
 
-// Noir/UltraHonk path (circuits/ballot_cast). Exported as plain ABI/bytecode
+// Noir/UltraHonk path (ballot-circuit/). Exported as plain ABI/bytecode
 // constants, not bundled with any shared "where does the deployed address
 // live" state -- each page that deploys or claims against a contract owns
 // that decision itself (see `loadOrCreatePrivateKey`/`loadAddress`'s docs).

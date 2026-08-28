@@ -57,7 +57,7 @@ use relation::check_ristretto_relation;
 /// a type-name prefix plus a `BallotCastContents` wrapping the ballot and
 /// cast intent, each of which now carries a `VoterAuthorization` token
 /// rather than flat voter fields) with production-format fields, measured
-/// against `noir-prover/src/bin/gen_witness.ts`'s demo bundle (see that
+/// against `circuit-toolchain/src/bin/gen_witness.ts`'s demo bundle (see that
 /// file's fixed field lengths, which this constant depends on).
 global BLOB_LEN: u32 = 1320;
 

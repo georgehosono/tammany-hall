@@ -1,5 +1,5 @@
-// Generates `contracts/src/HonkVerifier.sol` from the ballot_cast circuit's
-// real verification key. There's no per-circuit trusted setup to run first:
+// Generates `payout-contracts/src/HonkVerifier.sol` from the ballot_cast
+// circuit's real verification key. There's no per-circuit trusted setup to run first:
 // UltraHonk's verification key is deterministic given the compiled circuit
 // alone (transparent setup), so this just loads the circuit and asks bb.js
 // for its VK and matching Solidity source.
@@ -15,8 +15,9 @@ import {
 } from "../prove.js";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
-const CIRCUIT_PATH = `${HERE}../../../circuits/ballot_cast/target/ballot_cast.json`;
-const SOL_PATH = `${HERE}../../../contracts/src/HonkVerifier.sol`;
+const REPO_ROOT = `${HERE}../../../`;
+const CIRCUIT_PATH = `${REPO_ROOT}ballot-circuit/target/ballot_cast.json`;
+const SOL_PATH = `${REPO_ROOT}payout-contracts/src/HonkVerifier.sol`;
 
 async function main() {
 	const circuit = loadCircuit(CIRCUIT_PATH);

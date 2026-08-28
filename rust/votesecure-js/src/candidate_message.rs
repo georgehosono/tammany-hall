@@ -1,5 +1,5 @@
 //! Computes a candidate's Ristretto `message` point -- one of the
-//! `circuits/ballot_cast` Noir circuit's public inputs (`message_x`/
+//! `ballot-circuit` Noir circuit's public inputs (`message_x`/
 //! `message_y`) -- entirely client-side, from the plain `Election` JSON the
 //! frontend already fetches from `services`' `GET /authority/election` for
 //! candidate display. No live ballot data is needed: `message` is a

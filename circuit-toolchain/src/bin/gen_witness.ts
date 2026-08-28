@@ -1,10 +1,8 @@
 // Derives a real demo ballot-cast bundle (real ed25519 signature, real
-// Ristretto ElGamal ciphertext) and writes `circuits/ballot_cast/Prover.toml`
+// Ristretto ElGamal ciphertext) and writes `ballot-circuit/Prover.toml`
 // (witness), derived from that bundle.
 //
-// Formerly `rust/noir-witness-dump`, a native Rust binary that duplicated
-// its own copy of the `votesecure`/`vs-cryptography` dependency to do this;
-// now this script drives the real library functions directly, exported from
+// This script drives the real library functions directly, exported from
 // `rust/votesecure-js`'s `demo_bindings.rs` (the same crate that shapes
 // Noir inputs for real cast ballots in the browser). Every actual
 // cryptographic/protocol-serialization operation happens in that Rust/WASM
@@ -40,14 +38,14 @@ import { initSync } from "../../../rust/votesecure-js/pkg/votesecure_js.js";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 const REPO_ROOT = `${HERE}../../../`;
-const CIRCUIT_DIR = `${REPO_ROOT}circuits/ballot_cast`;
+const CIRCUIT_DIR = `${REPO_ROOT}ballot-circuit`;
 const ELECTION_CONFIG_PATH = `${REPO_ROOT}rust/services/config/election.json`;
 const WASM_PATH = `${REPO_ROOT}rust/votesecure-js/pkg/votesecure_js_bg.wasm`;
 
 // Fixed demo claimer address for `main.nr`'s `claimer_address` public
 // input -- not election-specific, so unlike the DBB/EAS/election keys
 // there's nothing to load, just a constant. Must match
-// `contracts/test/BallotPayoutHonk.t.sol`'s `address(0xC1A1D)` exactly, so
+// `payout-contracts/test/BallotPayoutHonk.t.sol`'s `address(0xC1A1D)` exactly, so
 // the fixture `prove-cli` produces bakes in the same address that Solidity
 // test claims the payout against.
 const DEMO_CLAIMER_ADDRESS_HEX = "0xc1a1d";

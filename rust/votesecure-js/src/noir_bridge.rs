@@ -1,5 +1,5 @@
 //! Decodes a real cast ballot's *public* fields (blob bytes, DBB signature)
-//! into the `circuits/ballot_cast` Noir circuit's exact input shape
+//! into the `ballot-circuit` Noir circuit's exact input shape
 //! (`noir-bignum`'s 3x120-bit limbs, `0x`-hex `Field` literals) -- entirely
 //! client-side, in the browser. The frontend fetches the raw bulletin from
 //! `services`' existing generic `GET /ballotbox/bulletin/{tracker}` (a
@@ -79,7 +79,7 @@ pub(crate) fn scalar_hex(bytes_le: &[u8; 32]) -> String {
     format!("0x{:x}", BigUint::from_bytes_le(bytes_le))
 }
 
-/// The `circuits/ballot_cast` Noir circuit's public witness fields.
+/// The `ballot-circuit` Noir circuit's public witness fields.
 #[wasm_bindgen]
 pub struct NoirPublicFields {
     sig_point_x: Vec<String>,
@@ -119,7 +119,7 @@ pub fn decode_ballot_cast_noir_fields(b64: &str) -> Result<NoirPublicFields, JsE
 
     // The exact bytes the DBB signed -- the whole `BulletinData` (type-name
     // prefix included), not just the ballot-cast-specific contents. The
-    // circuit's `BLOB_LEN`/`V_B_OFFSET` (see `circuits/ballot_cast/src/main.nr`)
+    // circuit's `BLOB_LEN`/`V_B_OFFSET` (see `ballot-circuit/src/main.nr`)
     // are measured against this exact serialization.
     let blob = bulletin.data.ser();
 

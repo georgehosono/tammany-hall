@@ -6,7 +6,7 @@ import {HonkVerifier} from "./HonkVerifier.sol";
 /// @notice Wraps a `HonkVerifier` with a nullifier registry and a fixed
 /// payout: anyone who submits a valid proof with a nullifier this contract
 /// hasn't seen before gets paid once, and can never claim again with the
-/// same nullifier. Proves the relation in `circuits/ballot_cast/src/main.nr`
+/// same nullifier. Proves the relation in `ballot-circuit/src/main.nr`
 /// via Noir/UltraHonk (the sole proving system this repo uses).
 ///
 /// @dev `HonkVerifier.verify` takes a flat `(bytes proof, bytes32[]
@@ -32,7 +32,7 @@ import {HonkVerifier} from "./HonkVerifier.sol";
 /// `message_y[0..3]`, `claimer_address`, `dbb_pubkey_x[0..3]`,
 /// `dbb_pubkey_y[0..3]`, `election_pubkey_x[0..3]`, `election_pubkey_y[0..3]`
 /// -- then the return value (the nullifier) appended last, at index 19. See
-/// `noir-prover/src/prove.ts`.
+/// `circuit-toolchain/src/prove.ts`.
 ///
 /// The payout goes to `claimer_address` (decoded from the proof's public
 /// inputs), not `msg.sender`: proofs/nullifiers are public once submitted
@@ -151,7 +151,7 @@ contract BallotPayoutHonk {
 
     receive() external payable {}
 
-    /// @param proof Raw UltraHonk proof bytes, from `noir-prover`'s
+    /// @param proof Raw UltraHonk proof bytes, from `circuit-toolchain`'s
     /// `prove()` (or `bin/prove_cli.ts`).
     /// @param publicInputs The circuit's 20 public inputs: `message_x[0..3]`,
     /// `message_y[0..3]`, `claimer_address`, `dbb_pubkey_x[0..3]`,

@@ -12,7 +12,8 @@ import { parse as parseToml } from "smol-toml";
 import { loadCircuit, prove, verify } from "../prove.js";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
-const CIRCUIT_DIR = `${HERE}../../../circuits/ballot_cast`;
+const REPO_ROOT = `${HERE}../../../`;
+const CIRCUIT_DIR = `${REPO_ROOT}ballot-circuit`;
 
 function toInputMap(toml: Record<string, unknown>): InputMap {
 	// noirc_abi wants byte-array fields as decimal strings, everything else
@@ -51,7 +52,7 @@ async function main() {
 
 	const outputPath =
 		process.argv[2] ??
-		`${CIRCUIT_DIR}/../../contracts/test/fixtures/noir_calldata.json`;
+		`${REPO_ROOT}payout-contracts/test/fixtures/noir_calldata.json`;
 	writeFileSync(outputPath, JSON.stringify(output, null, 2));
 	console.log(`Wrote ${outputPath}`);
 }
