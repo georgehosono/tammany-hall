@@ -10,6 +10,15 @@ and our modified version.
 You can run `git apply path/to/changes.patch` in the original VoteSecure repo
 to apply these changes.
 
+We have also deleted `src/trustee_protocols/` (key generation, mixnet, and
+threshold decryption — the tallying half of the protocol) and the
+`integration_tests*.rs` files from `src/participants/` and
+`src/trustee_protocols/`. This demo only exercises the Internet-facing
+participants (VA, EAS, DBB, BCA) up to a cast ballot; it never tallies. The
+deletion also drops the `ascent`, `strum`, `enum_dispatch`, `rand`,
+`generic-array`, and `stateright` dependencies, which nothing else in the
+crate used.
+
 # Platform dependent behavior in ballot_check_context.
 
 The `ballot_check_context` function in `src/cryptography.rs` creates a shared

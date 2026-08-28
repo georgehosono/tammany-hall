@@ -32,12 +32,10 @@ pub mod bulletins;
 pub mod cryptography;
 /// Contains election data structures and ballot representations.
 pub mod elections;
-/// Contains all non-trustee message structures.
+/// Contains all message structures.
 pub mod messages;
 /// Contains the protocol participant actor implementations.
 pub mod participants;
-/// Contains all trustee-related implementation, including actors and message structures.
-pub mod trustee_protocols;
 
 // --- Public API Exports ---
 // Re-export important types for convenient access by the library user.
