@@ -25,6 +25,16 @@ body {
 	font-family: var(--font-sans);
 }
 
+/* Indeterminate progress bar (Sell Your Vote's proof step). */
+@keyframes vi-indeterminate {
+	0% {
+		transform: translateX(-120%);
+	}
+	100% {
+		transform: translateX(420%);
+	}
+}
+
 @theme inline {
 	--radius-sm: calc(var(--radius) - 4px);
 	--radius-md: calc(var(--radius) - 2px);

@@ -1,5 +1,5 @@
 import { Loader2 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { formatEther, type Hex, isAddress, parseEther } from "viem";
 import { BuyerPage } from "~/components/surfaces/buyer-page";
 import { Button } from "~/components/ui/button";
@@ -87,7 +87,13 @@ export default function SellVotePage() {
 	const [viewState, setViewState] = useState<ViewState | null>(null);
 	const [proof, setProof] = useState<NoirClaimData | null>(null);
 	const [proving, setProving] = useState(false);
+	const [proveElapsed, setProveElapsed] = useState(0);
 	const [claiming, setClaiming] = useState(false);
+	/** ETH amount, once a payout has been claimed -- drives the success stamp. */
+	const [soldFor, setSoldFor] = useState<string | null>(null);
+	// The "Claim payout" button sits at the bottom of a long page; scroll the
+	// success stamp into view so the seller actually sees it.
+	const soldRef = useRef<HTMLDivElement>(null);
 	// Pasted from the voting-app page: the cast tracker picks which DBB-signed
 	// ballot to prove against; the randomizer is its secret r_s (used only here).
 	const [castTracker, setCastTracker] = useState("");
@@ -172,10 +178,29 @@ export default function SellVotePage() {
 			);
 	}, [account, testClient, refreshBalance]);
 
+	// A visible clock while the proof runs -- it can take minutes.
+	useEffect(() => {
+		if (!proving) return;
+		const started = Date.now();
+		setProveElapsed(0);
+		const id = setInterval(
+			() => setProveElapsed(Math.floor((Date.now() - started) / 1000)),
+			1000,
+		);
+		return () => clearInterval(id);
+	}, [proving]);
+
+	// Bring the "Vote Sold" stamp into view -- the Claim button is far down page.
+	useEffect(() => {
+		if (soldFor) {
+			soldRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+		}
+	}, [soldFor]);
+
 	const runProve = async () => {
 		if (!castTracker || !randomizerB64 || !viewState || !account) return;
 		setProving(true);
-		setStatusMessage("Fetching the cast ballot's public fields…");
+		setStatusMessage(null);
 		setProof(null);
 		try {
 			const publicFields = await fetchAndDecodePublicFields(
@@ -183,7 +208,6 @@ export default function SellVotePage() {
 				castTracker,
 			);
 
-			setStatusMessage("Proving in your browser (nothing is sent anywhere)…");
 			// message / dbbPubkey / electionPubkey come from the contract's own
 			// state, so they're exactly what this deployment checks against.
 			// `account.address` binds the payout to this page's signer.
@@ -218,7 +242,8 @@ export default function SellVotePage() {
 			});
 			const hash = await walletClient.writeContract(request);
 			await publicClient.waitForTransactionReceipt({ hash });
-			setStatusMessage("Claim succeeded - payout sent.");
+			setSoldFor(viewState ? formatEther(viewState.payoutAmount) : "?");
+			setStatusMessage(null);
 			setProof(null);
 			await Promise.all([refreshBalance(), refreshViewState()]);
 		} catch (e) {
@@ -228,10 +253,21 @@ export default function SellVotePage() {
 		}
 	};
 
+	const resetSale = () => {
+		setSoldFor(null);
+		setProof(null);
+		setCastTracker("");
+		setRandomizerB64("");
+		setStatusMessage(null);
+		refreshViewState();
+	};
+
 	const fieldClass =
 		"w-full rounded-[2px] border border-foreground bg-white p-3 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-ring";
 	const microLabel =
 		"mb-1 font-mono text-[10px] font-bold uppercase tracking-[0.13em] text-muted-foreground";
+	const mmss = (s: number) =>
+		`${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
 	return (
 		<BuyerPage caseNote="Settlement desk">
@@ -353,7 +389,7 @@ export default function SellVotePage() {
 					</Card>
 				)}
 
-				{contractAddress && (
+				{contractAddress && !soldFor && (
 					<Card>
 						<CardHeader>
 							<CardTitle className="text-base">Prove &amp; Claim</CardTitle>
@@ -364,47 +400,67 @@ export default function SellVotePage() {
 							</CardDescription>
 						</CardHeader>
 						<CardContent className="space-y-3">
-							<div className="space-y-1.5">
-								<label htmlFor="cast-tracker" className={microLabel}>
-									Cast Tracker
-								</label>
-								<input
-									id="cast-tracker"
-									type="text"
-									value={castTracker}
-									onChange={(e) => setCastTracker(e.target.value)}
-									placeholder="Paste the cast tracker…"
-									className={fieldClass}
-								/>
-							</div>
-							<div className="space-y-1.5">
-								<label htmlFor="randomizer" className={microLabel}>
-									Ballot Randomizer
-								</label>
-								<input
-									id="randomizer"
-									type="text"
-									value={randomizerB64}
-									onChange={(e) => setRandomizerB64(e.target.value)}
-									placeholder="Paste the ballot randomizer…"
-									className={fieldClass}
-								/>
-							</div>
-							<Button
-								variant="outline"
-								onClick={runProve}
-								disabled={
-									proving ||
-									!castTracker ||
-									!randomizerB64 ||
-									!viewState ||
-									!account
-								}
-								className="w-full"
-							>
-								{proving && <Loader2 className="mr-2 size-4 animate-spin" />}
-								Prove in browser
-							</Button>
+							{proving ? (
+								<div className="flex flex-col items-center gap-4 border-2 border-foreground bg-[color:var(--vi-inset)] px-6 py-9 text-center">
+									<Loader2 className="size-11 animate-spin text-[color:var(--vi-stamp)]" />
+									<div>
+										<p className="vi-display text-lg uppercase tracking-wide">
+											Generating your proof
+										</p>
+										<p className="mt-1 font-mono text-3xl tabular-nums text-[color:var(--vi-stamp)]">
+											{mmss(proveElapsed)}
+										</p>
+									</div>
+									<div className="h-1.5 w-full max-w-[240px] overflow-hidden rounded-full bg-[color:var(--vi-rule-soft)]">
+										<div className="h-full w-1/3 animate-[vi-indeterminate_1.4s_ease-in-out_infinite] bg-[color:var(--vi-stamp)]" />
+									</div>
+									<p className="max-w-xs text-[12.5px] leading-relaxed text-muted-foreground">
+										The zero-knowledge proof runs entirely in this browser. It
+										can take{" "}
+										<strong className="text-foreground">up to 5 minutes</strong>
+										. Keep this tab open and your computer awake.
+									</p>
+								</div>
+							) : (
+								<>
+									<div className="space-y-1.5">
+										<label htmlFor="cast-tracker" className={microLabel}>
+											Cast Tracker
+										</label>
+										<input
+											id="cast-tracker"
+											type="text"
+											value={castTracker}
+											onChange={(e) => setCastTracker(e.target.value)}
+											placeholder="Paste the cast tracker…"
+											className={fieldClass}
+										/>
+									</div>
+									<div className="space-y-1.5">
+										<label htmlFor="randomizer" className={microLabel}>
+											Ballot Randomizer
+										</label>
+										<input
+											id="randomizer"
+											type="text"
+											value={randomizerB64}
+											onChange={(e) => setRandomizerB64(e.target.value)}
+											placeholder="Paste the ballot randomizer…"
+											className={fieldClass}
+										/>
+									</div>
+									<Button
+										variant="outline"
+										onClick={runProve}
+										disabled={
+											!castTracker || !randomizerB64 || !viewState || !account
+										}
+										className="w-full"
+									>
+										Prove in browser
+									</Button>
+								</>
+							)}
 							{proof && (
 								<div
 									className="space-y-1.5 p-3"
@@ -433,6 +489,38 @@ export default function SellVotePage() {
 							</Button>
 						</CardContent>
 					</Card>
+				)}
+
+				{soldFor && (
+					<div
+						ref={soldRef}
+						className="animate-in fade-in zoom-in-95 space-y-5 border-[3px] border-double border-[color:var(--vi-stamp)] bg-[color:var(--vi-inset)] px-6 py-10 duration-500"
+					>
+						<div className="flex justify-center">
+							<div className="-rotate-3 animate-in spin-in-6 zoom-in-50 border-[5px] border-double border-[color:var(--vi-stamp)] px-8 py-4 duration-700">
+								<p className="vi-display text-4xl uppercase tracking-[0.18em] text-[color:var(--vi-stamp)]">
+									Vote Sold
+								</p>
+							</div>
+						</div>
+						<div className="text-center">
+							<p className="text-[15px]">
+								You received{" "}
+								<strong className="text-[color:var(--vi-stamp)]">
+									{soldFor} ETH
+								</strong>{" "}
+								for your vote.
+							</p>
+							<p className="mt-1 text-[12px] text-muted-foreground">
+								Burner balance:{" "}
+								{balanceWei === null ? "…" : `${formatEther(balanceWei)} ETH`} ·
+								nothing on-chain links this payout to your identity.
+							</p>
+						</div>
+						<Button variant="outline" onClick={resetSale} className="w-full">
+							Sell another vote
+						</Button>
+					</div>
 				)}
 
 				{statusMessage && (

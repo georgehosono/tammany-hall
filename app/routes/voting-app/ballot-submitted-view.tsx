@@ -8,12 +8,24 @@ import {
 	CardHeader,
 	CardTitle,
 } from "~/components/ui/card";
-import { ChallengeFlow } from "./challenge-flow";
+import { CheckFlow } from "./check-flow";
 import type { BallotStatus } from "./status";
 
-/** Everything shown once a ballot has been submitted (`ballotTracker`
- * exists): the tracker, the "Sell Your Vote" hand-off, and the
- * cast/challenge/start-over actions. Rendered on the `official` surface. */
+/** One mono value box with a copy button. */
+function ValueBox({ value, title }: { value: string; title: string }) {
+	return (
+		<div className="flex items-center gap-2 rounded-md bg-muted p-3 font-mono text-xs break-all">
+			<span className="flex-1">{value}</span>
+			<CopyButton value={value} title={title} />
+		</div>
+	);
+}
+
+/** Everything shown once a ballot has been submitted. Before it's cast: the
+ * submission tracker (for the Ballot Check app) and the cast/check
+ * actions. After it's cast: only the cast tracker (the submission tracker is
+ * no longer relevant), plus the sell-your-vote hand-off. Rendered on the
+ * `official` surface. */
 export function BallotSubmittedView({
 	voterPseudonym,
 	ballotTracker,
@@ -21,7 +33,7 @@ export function BallotSubmittedView({
 	castTracker,
 	status,
 	onCastBallot,
-	onChallengeBallot,
+	onCheckBallot,
 	onApproveCheck,
 	startNewBallot,
 }: {
@@ -31,19 +43,21 @@ export function BallotSubmittedView({
 	castTracker: string | null;
 	status: BallotStatus;
 	onCastBallot: () => void | Promise<void>;
-	onChallengeBallot: () => void;
+	onCheckBallot: () => void;
 	onApproveCheck: (approved: boolean) => void | Promise<void>;
 	startNewBallot: () => void;
 }) {
+	const isCast = status.kind === "cast";
+
 	return (
 		<div className="max-w-2xl space-y-5">
 			<div>
-				{status.kind === "cast" ? (
+				{isCast ? (
 					<>
 						<h1 className="vi-display mb-2 text-4xl">Ballot Cast</h1>
 						<p className="text-[17px] text-muted-foreground">
-							Your ballot has been recorded. Use the tracker below to verify it
-							in the Ballot Check app.
+							Your vote has been recorded. Only cast ballots are counted in the
+							final tally.
 						</p>
 					</>
 				) : (
@@ -52,7 +66,7 @@ export function BallotSubmittedView({
 						<p className="text-[17px] text-muted-foreground">
 							Your ballot has been submitted but{" "}
 							<strong className="text-foreground">has not been cast yet</strong>
-							. Cast it now, or challenge it first.
+							. Cast it now, or check it first.
 						</p>
 					</>
 				)}
@@ -66,20 +80,40 @@ export function BallotSubmittedView({
 				)}
 			</div>
 
-			<Card>
-				<CardHeader className="border-b pb-3">
-					<CardTitle className="text-base">Your ballot tracker</CardTitle>
-					<CardDescription>
-						Save this to verify your ballot in the Ballot Check app.
-					</CardDescription>
-				</CardHeader>
-				<CardContent className="pt-4">
-					<div className="flex items-center gap-2 rounded-md bg-muted p-3 font-mono text-sm break-all">
-						<span className="flex-1">{ballotTracker}</span>
-						<CopyButton value={ballotTracker} title="Copy tracker" />
-					</div>
-				</CardContent>
-			</Card>
+			{isCast ? (
+				<Card>
+					<CardHeader className="border-b pb-3">
+						<CardTitle className="text-base">
+							Your cast ballot tracker
+						</CardTitle>
+						<CardDescription>
+							This identifies your cast ballot. The submission tracker you saw
+							earlier is no longer needed.
+						</CardDescription>
+					</CardHeader>
+					<CardContent className="pt-4">
+						{castTracker ? (
+							<ValueBox value={castTracker} title="Copy cast tracker" />
+						) : (
+							<p className="text-sm text-muted-foreground">
+								Cast tracker unavailable.
+							</p>
+						)}
+					</CardContent>
+				</Card>
+			) : (
+				<Card>
+					<CardHeader className="border-b pb-3">
+						<CardTitle className="text-base">Your ballot tracker</CardTitle>
+						<CardDescription>
+							Save this to verify your ballot in the Ballot Check app.
+						</CardDescription>
+					</CardHeader>
+					<CardContent className="pt-4">
+						<ValueBox value={ballotTracker} title="Copy tracker" />
+					</CardContent>
+				</Card>
+			)}
 
 			{/* The hand-off to the vote buyer -- a red edge marks that this data
 			    leaves the official system entirely once it's pasted elsewhere. */}
@@ -88,31 +122,17 @@ export function BallotSubmittedView({
 					<CardHeader className="border-b pb-3">
 						<CardTitle className="text-base">Sell your vote</CardTitle>
 						<CardDescription>
-							{castTracker
-								? "Paste both of these into the Sell Your Vote page to prove and claim a payout for this ballot. That page is run by the vote buyer, not the election authority."
+							{isCast
+								? "With your cast tracker above, paste both into the Sell Your Vote page to prove and claim a payout. That page is run by the vote buyer, not the election authority."
 								: "The randomizer is ready; cast your ballot to also get the cast tracker needed to sell it."}
 						</CardDescription>
 					</CardHeader>
 					<CardContent className="space-y-3 pt-4">
-						{castTracker && (
-							<div>
-								<p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-									Cast Tracker
-								</p>
-								<div className="flex items-center gap-2 rounded-md bg-muted p-3 font-mono text-xs break-all">
-									<span className="flex-1">{castTracker}</span>
-									<CopyButton value={castTracker} title="Copy cast tracker" />
-								</div>
-							</div>
-						)}
 						<div>
 							<p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
 								Ballot Randomizer r_s
 							</p>
-							<div className="flex items-center gap-2 rounded-md bg-muted p-3 font-mono text-xs break-all">
-								<span className="flex-1">{ballotRandomizer}</span>
-								<CopyButton value={ballotRandomizer} title="Copy randomizer" />
-							</div>
+							<ValueBox value={ballotRandomizer} title="Copy randomizer" />
 						</div>
 					</CardContent>
 				</Card>
@@ -120,7 +140,7 @@ export function BallotSubmittedView({
 
 			<Card>
 				<CardContent className="space-y-3 pt-6">
-					{status.kind === "cast" ? (
+					{isCast ? (
 						<p className="flex items-center gap-2 text-sm text-[color:var(--vi-ok)]">
 							<CheckCircle className="size-4 shrink-0" />
 							Your ballot has been cast and confirmed.
@@ -134,16 +154,16 @@ export function BallotSubmittedView({
 
 					{status.kind === "pending" && (
 						<Button
-							onClick={onChallengeBallot}
+							onClick={onCheckBallot}
 							variant="outline"
 							className="w-full"
 						>
-							Challenge Ballot
+							Check Ballot
 						</Button>
 					)}
 
 					{status.kind !== "pending" && status.kind !== "cast" && (
-						<ChallengeFlow status={status} onApproveCheck={onApproveCheck} />
+						<CheckFlow status={status} onApproveCheck={onApproveCheck} />
 					)}
 
 					<Button variant="outline" onClick={startNewBallot} className="w-full">

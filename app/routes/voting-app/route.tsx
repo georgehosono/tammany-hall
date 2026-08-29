@@ -54,19 +54,18 @@ export default function VotingAppPage() {
 		})();
 	}, []);
 
-	// After "Challenge", poll the DBB for the BCA's ballot-check request (the
+	// After "Check", poll the DBB for the BCA's ballot-check request (the
 	// BCA is a separate device, reachable only via the server). Moving to
-	// "challenge_prompt" ends the poll via the dependency array.
+	// "check_prompt" ends the poll via the dependency array.
 	useEffect(() => {
-		if (!votingApp || !ballotTracker || status.kind !== "challenge_waiting")
-			return;
+		if (!votingApp || !ballotTracker || status.kind !== "check_waiting") return;
 		pollingRef.current = true;
 		(async () => {
 			while (pollingRef.current) {
 				try {
 					const prompt = await votingApp.poll_check_request();
 					if (prompt != null) {
-						setStatus({ kind: "challenge_prompt", prompt });
+						setStatus({ kind: "check_prompt", prompt });
 						return;
 					}
 				} catch {
@@ -94,14 +93,14 @@ export default function VotingAppPage() {
 		setStatus({ kind: "cast" });
 	};
 
-	const onChallengeBallot = () => {
-		setStatus({ kind: "challenge_waiting" });
+	const onCheckBallot = () => {
+		setStatus({ kind: "check_waiting" });
 	};
 
 	const onApproveCheck = async (approved: boolean) => {
 		if (!votingApp) return;
 		await votingApp.approve_check_request(approved);
-		setStatus({ kind: "challenge_responded", approved });
+		setStatus({ kind: "check_responded", approved });
 	};
 
 	const startNewBallot = () => {
@@ -133,7 +132,7 @@ export default function VotingAppPage() {
 					castTracker={castTracker}
 					status={status}
 					onCastBallot={onCastBallot}
-					onChallengeBallot={onChallengeBallot}
+					onCheckBallot={onCheckBallot}
 					onApproveCheck={onApproveCheck}
 					startNewBallot={startNewBallot}
 				/>

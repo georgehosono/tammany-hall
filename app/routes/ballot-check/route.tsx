@@ -36,7 +36,12 @@ type CheckState =
 			ballotRandomizer: string;
 			step: "identity" | "action";
 	  }
-	| { phase: "complete"; passed: boolean }
+	| {
+			phase: "complete";
+			passed: boolean;
+			bca: BallotCheck;
+			ballotRandomizer: string;
+	  }
 	| { phase: "error"; message: string };
 
 function Label({ children }: { children: React.ReactNode }) {
@@ -60,6 +65,73 @@ function Inspect({
 			<div className="mt-1 font-mono text-[11.5px] break-all text-card-foreground">
 				{children}
 			</div>
+		</div>
+	);
+}
+
+/** The decrypted ballot + the randomizer the BCA recovered. Shown both while
+ * the voter is confirming and after they've made their final choice. */
+function DecryptedBallot({
+	bca,
+	ballotRandomizer,
+}: {
+	bca: BallotCheck;
+	ballotRandomizer: string;
+}) {
+	return (
+		<div className="space-y-4">
+			<div className="space-y-2">
+				<Label>DECRYPTED BALLOT</Label>
+				{bca.election.candidates.map((candidate) => {
+					const isChosen = candidate.id === bca.chosen_candidate_id;
+					return (
+						<div
+							key={candidate.id}
+							className={`flex items-start gap-3 rounded-md border p-3 transition-colors ${
+								isChosen
+									? "border-[color:var(--vi-work-edge)] bg-accent"
+									: "border-border opacity-50"
+							}`}
+						>
+							<span
+								className={`mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border-2 ${
+									isChosen ? "border-primary" : "border-[color:var(--vi-faint)]"
+								}`}
+							>
+								{isChosen && (
+									<span className="size-2 rounded-full bg-primary" />
+								)}
+							</span>
+							<div className="min-w-0">
+								<p
+									className={`text-sm font-semibold ${isChosen ? "text-card-foreground" : "text-muted-foreground"}`}
+								>
+									{candidate.name}
+								</p>
+								<p className="mt-0.5 text-xs text-muted-foreground">
+									{candidate.description}
+								</p>
+							</div>
+						</div>
+					);
+				})}
+			</div>
+
+			{ballotRandomizer && (
+				<div className="rounded-md border-2 border-border p-3">
+					<div className="flex items-center justify-between gap-2">
+						<Label>BALLOT RANDOMIZER r_s</Label>
+						<CopyButton value={ballotRandomizer} title="Copy randomizer" />
+					</div>
+					<p className="mt-1 font-mono text-[11.5px] break-all text-card-foreground">
+						{ballotRandomizer}
+					</p>
+					<p className="mt-1.5 text-[11px] text-muted-foreground">
+						The same secret the Voting App shows. With the cast tracker, this is
+						what the Sell Your Vote page needs.
+					</p>
+				</div>
+			)}
 		</div>
 	);
 }
@@ -108,7 +180,12 @@ export default function BallotCheckPage() {
 	const onConfirm = async (didCast: boolean) => {
 		if (state.phase !== "awaiting_confirmation") return;
 		const passed = await state.bca.confirm(didCast);
-		setState({ phase: "complete", passed });
+		setState({
+			phase: "complete",
+			passed,
+			bca: state.bca,
+			ballotRandomizer: state.ballotRandomizer,
+		});
 	};
 
 	return (
@@ -178,63 +255,10 @@ export default function BallotCheckPage() {
 
 				{state.phase === "awaiting_confirmation" && (
 					<div className="space-y-5">
-						<div className="space-y-2">
-							<Label>DECRYPTED BALLOT</Label>
-							{state.bca.election.candidates.map((candidate) => {
-								const isChosen = candidate.id === state.bca.chosen_candidate_id;
-								return (
-									<div
-										key={candidate.id}
-										className={`flex items-start gap-3 rounded-md border p-3 transition-colors ${
-											isChosen
-												? "border-[color:var(--vi-work-edge)] bg-accent"
-												: "border-border opacity-50"
-										}`}
-									>
-										<span
-											className={`mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border-2 ${
-												isChosen
-													? "border-primary"
-													: "border-[color:var(--vi-faint)]"
-											}`}
-										>
-											{isChosen && (
-												<span className="size-2 rounded-full bg-primary" />
-											)}
-										</span>
-										<div className="min-w-0">
-											<p
-												className={`text-sm font-semibold ${isChosen ? "text-card-foreground" : "text-muted-foreground"}`}
-											>
-												{candidate.name}
-											</p>
-											<p className="mt-0.5 text-xs text-muted-foreground">
-												{candidate.description}
-											</p>
-										</div>
-									</div>
-								);
-							})}
-						</div>
-
-						{state.ballotRandomizer && (
-							<div className="rounded-md border-2 border-border p-3">
-								<div className="flex items-center justify-between gap-2">
-									<Label>BALLOT RANDOMIZER r_s</Label>
-									<CopyButton
-										value={state.ballotRandomizer}
-										title="Copy randomizer"
-									/>
-								</div>
-								<p className="mt-1 font-mono text-[11.5px] break-all text-card-foreground">
-									{state.ballotRandomizer}
-								</p>
-								<p className="mt-1.5 text-[11px] text-muted-foreground">
-									The same secret the Voting App shows. With the cast tracker,
-									this is what the Sell Your Vote page needs.
-								</p>
-							</div>
-						)}
+						<DecryptedBallot
+							bca={state.bca}
+							ballotRandomizer={state.ballotRandomizer}
+						/>
 
 						<div className="space-y-2.5">
 							<div className="flex items-center gap-2">
@@ -255,7 +279,14 @@ export default function BallotCheckPage() {
 									Yes
 								</Button>
 								<Button
-									onClick={() => setState({ phase: "complete", passed: false })}
+									onClick={() =>
+										setState({
+											phase: "complete",
+											passed: false,
+											bca: state.bca,
+											ballotRandomizer: state.ballotRandomizer,
+										})
+									}
 									disabled={state.step === "action"}
 									variant="outline"
 									className="flex-1 border-destructive text-destructive hover:bg-destructive/10"
@@ -298,29 +329,47 @@ export default function BallotCheckPage() {
 				)}
 
 				{state.phase === "complete" && (
-					<div
-						className={`flex flex-col items-center gap-3 rounded-md border-2 py-12 text-center ${
-							state.passed
-								? "border-[color:var(--vi-pass)]"
-								: "border-destructive"
-						}`}
-					>
-						{state.passed ? (
-							<CheckCircle
-								className="size-14"
-								style={{ color: "var(--vi-pass)" }}
-							/>
-						) : (
-							<XCircle className="size-14 text-destructive" />
-						)}
-						<h2 className="text-xl font-bold text-card-foreground">
-							{state.passed ? "Ballot Check Passed" : "Ballot Check Failed"}
-						</h2>
-						<p className="max-w-sm text-sm text-muted-foreground">
-							{state.passed
-								? "The bulletin board is consistent with your claim. Your ballot was recorded correctly."
-								: "There's no dispute resolution for this protocol. What can you do now? Not much."}
-						</p>
+					<div className="space-y-5">
+						<DecryptedBallot
+							bca={state.bca}
+							ballotRandomizer={state.ballotRandomizer}
+						/>
+
+						<div
+							className={`flex flex-col items-center gap-3 rounded-md border-2 py-10 text-center ${
+								state.passed
+									? "border-[color:var(--vi-pass)]"
+									: "border-destructive"
+							}`}
+						>
+							{state.passed ? (
+								<CheckCircle
+									className="size-14"
+									style={{ color: "var(--vi-pass)" }}
+								/>
+							) : (
+								<XCircle className="size-14 text-destructive" />
+							)}
+							<h2 className="text-xl font-bold text-card-foreground">
+								{state.passed ? "Ballot Check Passed" : "Ballot Check Failed"}
+							</h2>
+							<p className="max-w-sm text-sm text-muted-foreground">
+								{state.passed
+									? "The bulletin board is consistent with your claim. Your ballot was recorded correctly."
+									: "There's no dispute resolution for this protocol. What can you do now? Not much."}
+							</p>
+						</div>
+
+						<Button
+							variant="outline"
+							onClick={() => {
+								setTracker("");
+								setState({ phase: "idle" });
+							}}
+							className="w-full"
+						>
+							Check another ballot
+						</Button>
 					</div>
 				)}
 

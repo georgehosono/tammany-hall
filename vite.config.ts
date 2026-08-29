@@ -23,7 +23,32 @@ export default defineConfig({
 		// calls throws "resolveDispatcher() is null".
 		dedupe: ["react", "react-dom"],
 	},
+	optimizeDeps: {
+		// Pre-bundle these at dev-server startup instead of discovering them on
+		// first page load. They're reached only through nested dynamic imports
+		// (route -> app/lib/* -> import(...)), so Vite's initial scan misses
+		// them; without this, the first visit triggers a re-optimize + full
+		// reload that briefly flashes a hydration error before recovering.
+		include: [
+			"react",
+			"react-dom",
+			"react-dom/client",
+			"react-router",
+			"@noir-lang/noir_js",
+			"@aztec/bb.js",
+			"viem",
+			"viem/accounts",
+			"viem/chains",
+			"@noble/curves/ed25519",
+			"lucide-react",
+		],
+	},
 	server: {
+		// Transform the client entry + route modules at startup so the first
+		// request is served with a settled dependency graph.
+		warmup: {
+			clientFiles: ["./app/root.tsx", "./app/routes/**/*.tsx"],
+		},
 		watch: {
 			// rust/target holds build artifacts, not source. Without this, Vite
 			// treats cargo build churn as source changes and force-reloads the
