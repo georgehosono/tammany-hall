@@ -313,9 +313,7 @@ pub fn build_ballot_cast_blob(
 //
 // Thin exports of the same decode/limb helpers `noir_bridge.rs` and
 // `candidate_message.rs` already use for real cast ballots -- reused here
-// rather than duplicated (`rust/noir-witness-dump/src/decode.rs`, deleted
-// alongside that crate, used to carry a second, ark-based copy of exactly
-// this Edwards/Ristretto decode math).
+// rather than duplicated.
 
 /// The Noir circuit's 3x120-bit `noir-bignum` limb pair for one curve point.
 #[wasm_bindgen]

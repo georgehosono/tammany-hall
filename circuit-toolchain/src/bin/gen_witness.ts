@@ -57,8 +57,7 @@ const DEMO_CLAIMER_ADDRESS_HEX = "0xc1a1d";
 // `VoterAuthorization` copy, in both the ballot and the cast intent) into
 // `blob`, whose total length and internal ciphertext offset are pinned as
 // `main.nr`'s compile-time `BLOB_LEN`/`V_B_OFFSET` globals. `session_<uuid>`
-// matches the old `noir-witness-dump` demo's own pseudonym scheme
-// (8 + 36 = 44 chars) exactly, so those globals don't need to change.
+// is 8 + 36 = 44 chars; keep that length or those globals must change.
 const DEMO_VOTER_PSEUDONYM = `session_${crypto.randomUUID()}`;
 const DEMO_BALLOT_STYLE = 1;
 const DEMO_BALLOT_SEED = 1n;
