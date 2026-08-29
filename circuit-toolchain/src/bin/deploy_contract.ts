@@ -13,6 +13,8 @@
 //   --private-key <hex>  deployer key     (default anvil account #0)
 //   --payout <eth>       payout amount    (default 1)
 //   --fund <eth>         also send this much to the contract after deploy
+//   --wait               poll until anvil + services are up before deploying
+//                        (used by `pnpm dev`)
 //
 // `services` must be running (`pnpm dev`) so the election's real keys and
 // candidates can be fetched from `GET /authority/election`.
@@ -46,6 +48,7 @@ const ANVIL_KEY_0 =
 type Args = {
 	candidate?: string;
 	list: boolean;
+	wait: boolean;
 	rpc: string;
 	services: string;
 	privateKey: Hex;
@@ -56,6 +59,7 @@ type Args = {
 function parseArgs(argv: string[]): Args {
 	const args: Args = {
 		list: false,
+		wait: false,
 		rpc: "http://127.0.0.1:8545",
 		services: "http://localhost:3001",
 		privateKey: ANVIL_KEY_0,
@@ -70,6 +74,7 @@ function parseArgs(argv: string[]): Args {
 		};
 		if (a === "--help" || a === "-h") printHelpAndExit();
 		else if (a === "--list") args.list = true;
+		else if (a === "--wait") args.wait = true;
 		else if (a === "--candidate") args.candidate = next();
 		else if (a === "--rpc") args.rpc = next();
 		else if (a === "--services") args.services = next();
@@ -97,6 +102,40 @@ function printHelpAndExit(): never {
 function fail(msg: string): never {
 	console.error(`error: ${msg}`);
 	process.exit(1);
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Poll anvil + services until both respond, or give up after ~3 min. */
+async function waitForReady(rpc: string, services: string) {
+	const rpcUp = async () => {
+		try {
+			const r = await fetch(rpc, {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: '{"jsonrpc":"2.0","method":"eth_blockNumber","params":[],"id":1}',
+			});
+			return r.ok;
+		} catch {
+			return false;
+		}
+	};
+	const servicesUp = async () => {
+		try {
+			return (await fetch(`${services}/authority/election`)).ok;
+		} catch {
+			return false;
+		}
+	};
+	process.stdout.write("waiting for anvil + services… ");
+	for (let i = 0; i < 180; i++) {
+		if ((await rpcUp()) && (await servicesUp())) {
+			console.log("ready");
+			return;
+		}
+		await sleep(1000);
+	}
+	fail("anvil/services did not come up within 3 min");
 }
 
 function artifact(path: string): {
@@ -157,6 +196,8 @@ type Election = {
 
 async function main() {
 	const args = parseArgs(process.argv.slice(2));
+
+	if (args.wait) await waitForReady(args.rpc, args.services);
 
 	const res = await fetch(`${args.services}/authority/election`);
 	if (!res.ok)

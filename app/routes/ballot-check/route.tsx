@@ -105,7 +105,7 @@ export default function BallotCheckPage() {
 	};
 
 	return (
-		<VerifierPage note="Independent verification tool. Palette and layout echo the ballot box it works with, but it's built and run by a different party.">
+		<VerifierPage note="Decrypt your vote on a second device.">
 			<div className="space-y-5">
 				<div>
 					<h1 className="vi-display text-xl">Ballot Checking Application</h1>
