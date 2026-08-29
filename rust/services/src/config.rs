@@ -72,7 +72,7 @@ mod test {
             election_public_key: (p1, p2),
         };
 
-        let writer = std::fs::File::create(&path()).unwrap();
+        let writer = std::fs::File::create(path()).unwrap();
         serde_json::to_writer_pretty(writer, &conf).unwrap();
     }
 

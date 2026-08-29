@@ -1,7 +1,6 @@
 import { useState } from "react";
 import type { Election } from "votesecure-js";
 import { Button } from "~/components/ui/button";
-import { FieldGroup, FieldLegend, FieldSet } from "~/components/ui/field";
 
 /** The pre-submission view: pick a candidate and submit the ballot. Shown
  * until `votingApp.ballot_tracker` exists, at which point the page switches
@@ -50,9 +49,9 @@ export function CandidatePicker({
 					if (selectedId) onSubmit(selectedId);
 				}}
 			>
-				<FieldSet>
-					<FieldLegend className="sr-only">Candidate</FieldLegend>
-					<FieldGroup className="gap-3">
+				<fieldset className="min-w-0">
+					<legend className="sr-only">Candidate</legend>
+					<div className="flex flex-col gap-3">
 						{election.candidates.map((candidate) => {
 							const isSelected = candidate.id === selectedId;
 							return (
@@ -88,8 +87,8 @@ export function CandidatePicker({
 								</label>
 							);
 						})}
-					</FieldGroup>
-				</FieldSet>
+					</div>
+				</fieldset>
 			</form>
 
 			<Button
