@@ -44,11 +44,13 @@ async fn main() {
         .with(tracing_subscriber::fmt::layer())
         .init();
 
-    // Election params come from config/election.json (not random) so a
-    // restart doesn't invalidate ballots already cast or contracts deployed.
-    let config_path = std::env::var("ELECTION_CONFIG_PATH")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|_| Path::new(env!("CARGO_MANIFEST_DIR")).join("config/election.json"));
+    // Election params come from config/election.json
+    let config_path = std::env::var("ELECTION_CONFIG_PATH").unwrap_or_else(|_| {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("config/election.json")
+            .into_string()
+            .unwrap()
+    });
     let cfg = config::load(&config_path);
 
     let port: u16 = std::env::var("PORT")

@@ -32,9 +32,9 @@ base64.workspace = true
 # Ristretto points and splitting field elements into the 3x120-bit limbs
 # noir-bignum expects. Bare field/curve arithmetic crates -- no R1CS/
 # circuit-building machinery needed for plain decoding.
-ark-ed25519 = "0.6.0"
-ark-ff = "0.6.0"
-ark-ec = "0.6.0"
+ark-ed25519 = { workspace = true }
+ark-ff = { workspace = true }
+ark-ec = { workspace = true }
 num-bigint.workspace = true
 hex.workspace = true
 

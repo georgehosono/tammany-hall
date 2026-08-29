@@ -415,6 +415,7 @@ dependencies = [
  "group",
  "rand_core 0.6.4",
  "rustc_version",
+ "serde",
  "subtle",
  "zeroize",
 ]
@@ -1326,6 +1327,8 @@ dependencies = [
  "base64",
  "common",
  "cryptography",
+ "curve25519-dalek",
+ "ed25519-dalek",
  "hex",
  "serde",
  "serde_json",

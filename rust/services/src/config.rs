@@ -2,28 +2,21 @@
 //! config file. The public keys are derived from these and served at
 //! `GET /authority/election`.
 
-use std::path::Path;
-
-use serde::Deserialize;
-use votesecure::cryptography::{
-    BallotCheckKey, Context, CryptographyContext, ElectionKey, ElectionKeyPair, SigningKey,
-    VDeserializable, pk_context,
+use curve25519_dalek::RistrettoPoint;
+use ed25519_dalek as ed;
+use serde::{Deserialize, Serialize};
+use votesecure::{
+    cryptography::{ElectionKey, SigningKey},
+    elections::{ElectionHash, string_to_election_hash},
 };
-use votesecure::elections::{ElectionHash, string_to_election_hash};
-use vs_cryptography::traits::groups::CryptographicGroup;
+use vs_cryptography::groups::ristretto255::RistrettoElement;
 
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 struct ConfigFile {
     election_id: String,
-    /// 32-byte ed25519 seed, hex-encoded.
-    dbb_signing_key_hex: String,
-    /// 32-byte ed25519 seed, hex-encoded.
-    eas_signing_key_hex: String,
-    /// The Naor-Yung secret scalar `sk_b` (`pk_b = g^sk_b`), hex-encoded.
-    /// `pk_a` is re-derived from `election_id`. Free to change -- nothing is
-    /// pinned to it; `BallotPayout`'s deployer reads whatever's here. Fixed
-    /// at `3` for the demo, for reproducibility.
-    election_secret_scalar_hex: String,
+    dbb_signing_key: ed::SigningKey,
+    eas_signing_key: ed::SigningKey,
+    election_public_key: (RistrettoPoint, RistrettoPoint),
 }
 
 #[derive(Debug, Clone)]
@@ -35,44 +28,57 @@ pub struct ElectionConfig {
     pub election_public_key: ElectionKey,
 }
 
-fn decode_seed(field: &str, hex_str: &str) -> [u8; 32] {
-    let bytes = hex::decode(hex_str).unwrap_or_else(|e| panic!("{field}: invalid hex: {e}"));
-    bytes
-        .try_into()
-        .unwrap_or_else(|v: Vec<u8>| panic!("{field}: expected 32 bytes, got {}", v.len()))
-}
-
-pub fn load(path: &Path) -> ElectionConfig {
-    let raw = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-    let file: ConfigFile = serde_json::from_str(&raw)
-        .unwrap_or_else(|e| panic!("{}: invalid election config: {e}", path.display()));
-
-    let dbb_signing_key = SigningKey::from_bytes(&decode_seed(
-        "dbb_signing_key_hex",
-        &file.dbb_signing_key_hex,
-    ));
-    let eas_signing_key = SigningKey::from_bytes(&decode_seed(
-        "eas_signing_key_hex",
-        &file.eas_signing_key_hex,
-    ));
-
-    let scalar_bytes = hex::decode(&file.election_secret_scalar_hex)
-        .unwrap_or_else(|e| panic!("election_secret_scalar_hex: invalid hex: {e}"));
-    let sk_b = <CryptographyContext as Context>::Scalar::deser(&scalar_bytes)
-        .unwrap_or_else(|e| panic!("election_secret_scalar_hex: {e:?}"));
-    let pk_b = <CryptographyContext as Context>::G::g_exp(&sk_b);
-    let eg_keypair = BallotCheckKey::new(sk_b, pk_b);
-
-    let election_hash = string_to_election_hash(&file.election_id);
-    let election_public_key = ElectionKeyPair::augment(&eg_keypair, &pk_context(&election_hash))
-        .unwrap_or_else(|e| panic!("deriving election pk_a: {e:?}"))
-        .pkey;
+pub fn load(path: &str) -> ElectionConfig {
+    let raw = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path));
+    let conf: ConfigFile = serde_json::from_str(&raw)
+        .unwrap_or_else(|e| panic!("{}: invalid election config: {e}", path));
+    let election_hash = string_to_election_hash(&conf.election_id);
 
     ElectionConfig {
-        election_id: file.election_id,
+        election_id: conf.election_id,
         election_hash,
-        dbb_signing_key,
-        eas_signing_key,
-        election_public_key,
+        dbb_signing_key: conf.dbb_signing_key,
+        eas_signing_key: conf.eas_signing_key,
+        election_public_key: ElectionKey {
+            pk_a: RistrettoElement(conf.election_public_key.0),
+            pk_b: RistrettoElement(conf.election_public_key.1),
+        },
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use ed25519_dalek::SigningKey;
+    use vs_cryptography::utils::rng::OsRng;
+
+    use super::*;
+    use std::path::Path;
+
+    fn path() -> String {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("config/election.json")
+            .into_string()
+            .unwrap()
+    }
+
+    #[test]
+    fn test_store() {
+        let p1 = RistrettoPoint::random(&mut OsRng);
+        let p2 = RistrettoPoint::random(&mut OsRng);
+        let conf = ConfigFile {
+            election_id: "general-2026".into(),
+            dbb_signing_key: SigningKey::generate(&mut OsRng),
+            eas_signing_key: SigningKey::generate(&mut OsRng),
+            election_public_key: (p1, p2),
+        };
+
+        let writer = std::fs::File::create(&path()).unwrap();
+        serde_json::to_writer_pretty(writer, &conf).unwrap();
+    }
+
+    #[test]
+    fn test_load() {
+        let config = load(&path());
+        dbg!(config);
     }
 }

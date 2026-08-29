@@ -9,7 +9,7 @@ axum = { workspace = true }
 tokio = { workspace = true, features = ["full"] }
 tower-http = { workspace = true, features = ["cors", "trace"] }
 serde = { workspace = true, features = ["derive"] }
-serde_json = { workspace = true }
+serde_json.workspace = true
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true, features = ["env-filter"] }
 votesecure = { workspace = true }
@@ -21,3 +21,5 @@ base64 = { workspace = true }
 uuid = { workspace = true }
 sha3 = { workspace = true }
 hex = { workspace = true }
+ed25519-dalek = { workspace = true, features = ["serde"] }
+curve25519-dalek = { workspace = true, features = ["serde"] }
