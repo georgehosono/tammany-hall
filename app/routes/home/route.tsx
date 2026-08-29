@@ -58,7 +58,7 @@ const STEPS = [
 		tag: "Vote buyer",
 		party: "buyer",
 		description:
-			"Deploy a per-candidate BallotPayoutHonk contract to a local anvil chain -- the vote-buyer's side of the attack.",
+			"Deploy a per-candidate BallotPayout contract to a local anvil chain -- the vote-buyer's side of the attack.",
 		href: "/deploy-contract",
 	},
 	{

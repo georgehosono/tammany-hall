@@ -17,8 +17,8 @@ import {
 	CardTitle,
 } from "~/components/ui/card";
 import {
-	ballotPayoutHonkAbi,
-	ballotPayoutHonkBytecode,
+	ballotPayoutAbi,
+	ballotPayoutBytecode,
 	codeBlockClass,
 	DEFAULT_RPC_URL,
 	describeError,
@@ -45,7 +45,7 @@ export function meta(_: Route.MetaArgs) {
 		{ title: "Deploy Contract | Vote Insecure Research" },
 		{
 			name: "description",
-			content: "Deploy the BallotPayoutHonk contract to a local anvil node.",
+			content: "Deploy the BallotPayout contract to a local anvil node.",
 		},
 	];
 }
@@ -210,10 +210,10 @@ export default function DeployContractPage() {
 				linkHonkVerifierBytecode(relationsLibAddress, zkTranscriptLibAddress),
 			);
 
-			setStatusMessage("Deploying BallotPayoutHonk…");
+			setStatusMessage("Deploying BallotPayout…");
 			const payoutAddress = await deployContract(
-				ballotPayoutHonkAbi,
-				ballotPayoutHonkBytecode,
+				ballotPayoutAbi,
+				ballotPayoutBytecode,
 				[
 					verifierAddress,
 					PAYOUT_AMOUNT,
@@ -269,8 +269,8 @@ export default function DeployContractPage() {
 					<h1 className="vi-display text-4xl leading-tight">Deploy Contract</h1>
 					<p className="mt-3 text-[13px] leading-relaxed text-muted-foreground">
 						One payout address per candidate. Deploys a fresh{" "}
-						<code>HonkVerifier</code> and a <code>BallotPayoutHonk</code> pinned
-						to the candidate you pick, on a local anvil node. Fund it, hand the
+						<code>HonkVerifier</code> and a <code>BallotPayout</code> pinned to
+						the candidate you pick, on a local anvil node. Fund it, hand the
 						address to your sellers.
 					</p>
 				</div>
@@ -333,7 +333,7 @@ export default function DeployContractPage() {
 							className="w-full"
 						>
 							{deploying && <Loader2 className="mr-2 size-4 animate-spin" />}
-							Deploy BallotPayoutHonk
+							Deploy BallotPayout
 						</Button>
 						{deployedAddress && (
 							<div

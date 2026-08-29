@@ -7,8 +7,8 @@
 //!    signs the real `BulletinData::ser()` blob (VoteSecure v1.4's unified
 //!    bulletin format). `dbb_pubkey` is a *public input*
 //!    (`dbb_pubkey_x`/`_y`), not a circuit constant -- see
-//!    `BallotPayoutHonk.sol`'s docs for why: this circuit and its verifier
-//!    aren't pinned to one election's keys, `BallotPayoutHonk` checks them
+//!    `BallotPayout.sol`'s docs for why: this circuit and its verifier
+//!    aren't pinned to one election's keys, `BallotPayout` checks them
 //!    against its own constructor-pinned values before ever calling the
 //!    verifier. Only the signature (`R`, `s`) is a witness.
 //! 2. `blob[0..BALLOT_CAST_PREFIX.len()] == BALLOT_CAST_PREFIX` -- the signed
@@ -22,7 +22,7 @@
 //!    input (`election_pubkey_x`/`_y`), same reasoning as `dbb_pubkey`
 //!    above -- checked on-chain, not baked into the circuit. `message` is
 //!    the one per-candidate value in this relation: a deployer picks which
-//!    candidate a `BallotPayoutHonk` instance pays for by fixing the
+//!    candidate a `BallotPayout` instance pays for by fixing the
 //!    `message` it requires at deploy time and checking it against this
 //!    public input on-chain -- one compiled circuit and verifying key then
 //!    serves every candidate of every election, not just one fixed bundle.
@@ -30,7 +30,7 @@
 //!    unconstrained -- it doesn't need to be: an UltraHonk proof is only
 //!    valid for the exact public inputs it was generated against, so a
 //!    proof made with one address baked in can't be replayed with another
-//!    address's calldata. `BallotPayoutHonk.claimPayout` pays out to
+//!    address's calldata. `BallotPayout.claimPayout` pays out to
 //!    whatever address is present in the verified public inputs (not
 //!    `msg.sender`), which is what actually binds the payout -- this input
 //!    just carries that address through the proof.

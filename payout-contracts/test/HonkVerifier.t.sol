@@ -31,7 +31,7 @@ contract HonkVerifierTest is Test {
     /// rejected either way; this test just reflects which failure mode this
     /// verifier actually uses.
     /// Tampers `publicInputs[0]` (`message_x[0]`, per `main.nr`'s
-    /// declaration order -- see `BallotPayoutHonk.sol`'s docs); any entry
+    /// declaration order -- see `BallotPayout.sol`'s docs); any entry
     /// would do, this just needs *a* public input the proof doesn't match.
     function test_rejectsProofForTamperedPublicInput() public {
         bytes32[] memory tampered = publicInputs;

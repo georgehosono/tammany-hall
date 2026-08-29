@@ -9,7 +9,7 @@
 //! time (`noir-edwards-bignum`'s `mul` always builds its scalar-mult lookup
 //! table from real in-circuit point operations on `self`, whether `self`
 //! started life as a Noir `global` or a witness; there's no fixed-base
-//! shortcut to lose here). `BallotPayoutHonk.sol` checks it against its own
+//! shortcut to lose here). `BallotPayout.sol` checks it against its own
 //! constructor-pinned value before ever calling the verifier -- see that
 //! contract's docs for why that trade is worth it. `message` was already a
 //! public input even before this change: it's only ever added to a point

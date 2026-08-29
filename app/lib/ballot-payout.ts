@@ -1,6 +1,6 @@
 import type { Address, Hex, PublicClient } from "viem";
 import { generatePrivateKey } from "viem/accounts";
-import ballotPayoutHonkArtifact from "../../payout-contracts/out/BallotPayoutHonk.sol/BallotPayoutHonk.json";
+import ballotPayoutArtifact from "../../payout-contracts/out/BallotPayout.sol/BallotPayout.json";
 import honkVerifierArtifact from "../../payout-contracts/out/HonkVerifier.sol/HonkVerifier.json";
 import relationsLibArtifact from "../../payout-contracts/out/HonkVerifier.sol/RelationsLib.json";
 import zkTranscriptLibArtifact from "../../payout-contracts/out/HonkVerifier.sol/ZKTranscriptLib.json";
@@ -17,9 +17,8 @@ import type { NoirMessageLimbs } from "./noir-prove";
 // its bytecode ships with unlinked placeholder addresses that
 // `linkHonkVerifierBytecode` fills in after those two libraries are
 // deployed.
-export const ballotPayoutHonkAbi = ballotPayoutHonkArtifact.abi;
-export const ballotPayoutHonkBytecode = ballotPayoutHonkArtifact.bytecode
-	.object as Hex;
+export const ballotPayoutAbi = ballotPayoutArtifact.abi;
+export const ballotPayoutBytecode = ballotPayoutArtifact.bytecode.object as Hex;
 export const honkVerifierAbi = honkVerifierArtifact.abi;
 export const relationsLibAbi = relationsLibArtifact.abi;
 export const relationsLibBytecode = relationsLibArtifact.bytecode.object as Hex;
@@ -79,7 +78,7 @@ export type BallotPayoutView = {
 	electionHash: Hex;
 };
 
-/** Reads a deployed `BallotPayoutHonk`'s state needed to prove/claim
+/** Reads a deployed `BallotPayout`'s state needed to prove/claim
  * against it. Named `readContract` calls rather than one array of field
  * names destructured positionally: the two orderings drifting independently
  * (e.g. adding a field to one but not the other) used to be a silent
@@ -91,7 +90,7 @@ export async function readBallotPayoutView(
 	const read = <T>(functionName: string) =>
 		publicClient.readContract({
 			address,
-			abi: ballotPayoutHonkAbi,
+			abi: ballotPayoutAbi,
 			functionName,
 		}) as Promise<T>;
 
@@ -178,7 +177,7 @@ export async function readBallotPayoutView(
 // these are its two 32-byte halves. `NOIR_ELECTION_HASH` is `keccak256` of
 // their concatenation: a deterministic fingerprint of the real value, not
 // the value itself -- informational only either way, see
-// `BallotPayoutHonk.sol`'s docs on `electionHash`.
+// `BallotPayout.sol`'s docs on `electionHash`.
 export const NOIR_ELECTION_HASH_HI: Hex =
 	"0x100d5a1546a59366b480fbe8a5afb977f53398992cf3f385dda7c50dacfbf48e";
 export const NOIR_ELECTION_HASH_LO: Hex =

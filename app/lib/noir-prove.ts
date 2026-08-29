@@ -23,7 +23,7 @@ export type NoirPublicFields = {
 /** The Noir circuit's `message_x`/`message_y` public inputs -- `noir-bignum`'s
  * 3x120-bit limbs, as `0x`-hex strings. Computed by `votesecure-js`'s
  * `candidate_message_point` (deploy-contract) or read straight off a
- * deployed `BallotPayoutHonk`'s `messageX0..2`/`messageY0..2` getters
+ * deployed `BallotPayout`'s `messageX0..2`/`messageY0..2` getters
  * (sell-vote) -- either way, the same shape the circuit expects. */
 export type NoirMessageLimbs = {
 	x: [string, string, string];
@@ -109,7 +109,7 @@ async function loadCircuit() {
  * VoteSecure's binary bulletin format has no JS/TS implementation, see
  * `noir_bridge.rs`) with the caller's own randomizer (never sent anywhere),
  * the candidate this claim is for (`message`), the DBB/election keys this
- * claim's `BallotPayoutHonk` deployment expects (`dbbPubkey`/
+ * claim's `BallotPayout` deployment expects (`dbbPubkey`/
  * `electionPubkey` -- real circuit public inputs now, not compile-time
  * constants, see `main.nr`'s docs), and the wallet address the payout
  * should be bound to (`claimerAddress`) to execute the circuit and generate
@@ -172,7 +172,7 @@ export async function proveBallotCast(
 		// `dbb_pubkey_x[0..3]`, `dbb_pubkey_y[0..3]`,
 		// `election_pubkey_x[0..3]`, `election_pubkey_y[0..3]`), then the
 		// return value (the nullifier) appended last -- not index 0. See
-		// `BallotPayoutHonk.sol`'s docs.
+		// `BallotPayout.sol`'s docs.
 		const nullifier = proofData.publicInputs[proofData.publicInputs.length - 1];
 		return {
 			nullifier: nullifier as Hex,

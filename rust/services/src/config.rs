@@ -31,7 +31,7 @@ struct ConfigFile {
     /// Free to change: `election_pubkey` is a `main.nr` public input, not a
     /// circuit constant (see `relation.nr`'s docs), so no compiled
     /// circuit/verifying key is pinned to any particular value here.
-    /// `BallotPayoutHonk`'s deployer picks up whatever `election_pubkey`
+    /// `BallotPayout`'s deployer picks up whatever `election_pubkey`
     /// this file has at deploy time (via `election_crypto_point_limbs`) and
     /// pins *that* on-chain -- this value only has to be internally
     /// consistent with itself, not match anything baked in elsewhere. (It's

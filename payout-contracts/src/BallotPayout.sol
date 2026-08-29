@@ -52,7 +52,7 @@ import {HonkVerifier} from "./HonkVerifier.sol";
 /// - `electionHash` is *not* checked by the circuit at all -- it lives
 ///   inside the private, unverified blob witness. This getter is purely
 ///   informational; nothing stops a deployer from mislabeling it.
-contract BallotPayoutHonk {
+contract BallotPayout {
     error AlreadyClaimed(uint256 nullifier);
     error InvalidProof();
     error InsufficientBalance();

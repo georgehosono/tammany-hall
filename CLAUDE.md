@@ -55,7 +55,7 @@ The system models a ballot-selling attack: a voter casts a real, signed ballot t
 - **Rust → WebAssembly**: `rust/votesecure-js` compiled via `wasm-pack`, integrated via `vite-plugin-wasm-pack` — the browser-side cryptography (ballot encoding/decoding, ristretto/ed25519 point math, Noir circuit-input shaping)
 - **Rust backend**: `rust/services` (Axum) — an in-process demo digital ballot box + election authority, run locally alongside the frontend by `pnpm dev`
 - **Noir / UltraHonk** (`ballot-circuit/`): the zero-knowledge circuit proving a cast ballot's EdDSA signature and ElGamal ciphertext encode a specific candidate's `message`, without revealing the ballot randomizer. Proved **client-side, in-browser** via `@aztec/bb.js` + `@noir-lang/noir_js` (`app/lib/noir-prove.ts`) — no server-side proving path.
-- **Foundry** (`payout-contracts/`) — Solidity: `HonkVerifier.sol` (generated from the circuit's verification key, transparent setup, no trusted ceremony) and `BallotPayoutHonk.sol` (per-candidate payout contract, checks the proof's public inputs against its constructor-pinned candidate `message`), deployed to a local `anvil` chain
+- **Foundry** (`payout-contracts/`) — Solidity: `HonkVerifier.sol` (generated from the circuit's verification key, transparent setup, no trusted ceremony) and `BallotPayout.sol` (per-candidate payout contract, checks the proof's public inputs against its constructor-pinned candidate `message`), deployed to a local `anvil` chain
 - **viem** — burner-wallet contract deployment/interaction from the frontend (`app/lib/ballot-payout.ts`)
 - **shadcn/ui** (New York style) on Radix UI — component library in `app/components/ui/`
 - **Biome** — linting and formatting (tabs, double quotes for JS/TS)

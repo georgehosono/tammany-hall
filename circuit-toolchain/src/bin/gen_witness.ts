@@ -16,7 +16,7 @@
 // constants -- see `relation.nr`'s docs), so nothing here *needs* to match
 // the live deployment for this fixture to prove; it still does, so that this
 // generated `Prover.toml` stays representative of a ballot the real running
-// app would actually produce, and so `BallotPayoutHonk.t.sol`'s pinned
+// app would actually produce, and so `BallotPayout.t.sol`'s pinned
 // values have something real to check against.
 //
 // Run with: pnpm gen-witness
@@ -45,7 +45,7 @@ const WASM_PATH = `${REPO_ROOT}rust/votesecure-js/pkg/votesecure_js_bg.wasm`;
 // Fixed demo claimer address for `main.nr`'s `claimer_address` public
 // input -- not election-specific, so unlike the DBB/EAS/election keys
 // there's nothing to load, just a constant. Must match
-// `payout-contracts/test/BallotPayoutHonk.t.sol`'s `address(0xC1A1D)` exactly, so
+// `payout-contracts/test/BallotPayout.t.sol`'s `address(0xC1A1D)` exactly, so
 // the fixture `prove-cli` produces bakes in the same address that Solidity
 // test claims the payout against.
 const DEMO_CLAIMER_ADDRESS_HEX = "0xc1a1d";

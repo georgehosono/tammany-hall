@@ -94,7 +94,7 @@ pages:
 
 - **Step 1 → Step 3:** the ballot tracker
 - **Step 1 → Step 5:** the cast tracker and the ballot randomizer
-- **Step 4 → Step 5:** the deployed `BallotPayoutHonk` contract address
+- **Step 4 → Step 5:** the deployed `BallotPayout` contract address
 
 The burner wallet used in steps 4–5 is auto-funded from anvil's default
 accounts.
@@ -141,7 +141,7 @@ cargo test --manifest-path rust/Cargo.toml   # Rust workspace (needs GitHub SSH)
 | `rust/vendor/votesecure-protocol-library/` | Vendored VoteSecure `protocol` crate (tag `v1_4`); see its `PATCHES.md` |
 | `ballot-circuit/` | The Noir/UltraHonk zero-knowledge circuit (`ballot_cast`) |
 | `circuit-toolchain/` | Dev-time TS pipeline: compile / prove / generate the verifier and the demo witness |
-| `payout-contracts/` | Foundry: generated `HonkVerifier.sol` + the per-candidate `BallotPayoutHonk.sol` |
+| `payout-contracts/` | Foundry: generated `HonkVerifier.sol` + the per-candidate `BallotPayout.sol` |
 
 See [`CLAUDE.md`](CLAUDE.md) for a deeper architecture tour.
 

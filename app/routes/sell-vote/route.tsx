@@ -12,7 +12,7 @@ import {
 } from "~/components/ui/card";
 import {
 	type BallotPayoutView,
-	ballotPayoutHonkAbi,
+	ballotPayoutAbi,
 	codeBlockClass,
 	DEFAULT_RPC_URL,
 	describeError,
@@ -40,7 +40,7 @@ export function meta(_: Route.MetaArgs) {
 		{
 			name: "description",
 			content:
-				"Prove a real ballot-cast bulletin entirely in your browser and claim a payout from the on-chain BallotPayoutHonk contract.",
+				"Prove a real ballot-cast bulletin entirely in your browser and claim a payout from the on-chain BallotPayout contract.",
 		},
 	];
 }
@@ -56,7 +56,7 @@ type ViewState = BallotPayoutView & {
 // deliberately not the same key as Deploy Contract's (see
 // `loadOrCreatePrivateKey`'s docs in `lib/ballot-payout.ts`). This page must
 // work for someone who never visited that one: they paste in whatever
-// BallotPayoutHonk address they were given and read its state directly from
+// BallotPayout address they were given and read its state directly from
 // chain, they don't inherit anything from another page's storage.
 const SELL_VOTE_PRIVATE_KEY_STORAGE_KEY = "vote-insecure-sell-vote-key";
 const LAST_ENTERED_CONTRACT_ADDRESS_STORAGE_KEY =
@@ -198,7 +198,7 @@ export default function SellVotePage() {
 			// contract's own state (read in `refreshViewState`), not recomputed
 			// here -- these are the exact values this specific deployment
 			// checks a claim against, whatever they are (see
-			// `BallotPayoutHonk.sol`'s docs for why `dbbPubkey`/
+			// `BallotPayout.sol`'s docs for why `dbbPubkey`/
 			// `electionPubkey` are checks at all now). `account.address` binds
 			// the payout to this page's signer: the proof is only ever valid
 			// for this exact address, and `claimPayout` pays that address
@@ -229,7 +229,7 @@ export default function SellVotePage() {
 			const { request } = await publicClient.simulateContract({
 				account: walletClient.account,
 				address: contractAddress,
-				abi: ballotPayoutHonkAbi,
+				abi: ballotPayoutAbi,
 				functionName: "claimPayout",
 				args: [proof.proof, proof.publicInputs],
 			});
@@ -269,8 +269,8 @@ export default function SellVotePage() {
 					<CardHeader>
 						<CardTitle className="text-base">Contract Address</CardTitle>
 						<CardDescription>
-							Paste the <code>BallotPayoutHonk</code> address you were given.
-							Its state below is read directly from chain.
+							Paste the <code>BallotPayout</code> address you were given. Its
+							state below is read directly from chain.
 						</CardDescription>
 					</CardHeader>
 					<CardContent className="space-y-3">

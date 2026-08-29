@@ -2,7 +2,7 @@ import { ed25519, ristretto255 } from "@noble/curves/ed25519";
 import type { Hex } from "viem";
 import type { NoirMessageLimbs } from "./noir-prove";
 
-// `BallotPayoutHonk` stores each curve point as `noir-bignum`'s 3x120-bit
+// `BallotPayout` stores each curve point as `noir-bignum`'s 3x120-bit
 // limb pair (see `readBallotPayoutView`). That's how the Noir circuit needs
 // it, but it's six long numbers per point -- unreadable, and it doesn't fit
 // a screenshot. The wire form these points actually travel in is a single
@@ -38,7 +38,7 @@ export type PointCurve = "ed25519" | "ristretto255";
 
 /** The 32-byte canonical encoding of a point stored as limbs, as a `0x` hex
  * string. Returns `null` if the limbs don't decode to a valid point (a
- * malformed or non-`BallotPayoutHonk` contract). */
+ * malformed or non-`BallotPayout` contract). */
 export function encodePointLimbs(
 	point: NoirMessageLimbs,
 	curve: PointCurve,

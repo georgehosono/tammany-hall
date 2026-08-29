@@ -134,7 +134,7 @@ impl ElectionPublicKeyHandle {
 /// Matching the live `rust/services` deployment's key here isn't strictly
 /// required anymore (`election_pubkey` is a `main.nr` public input, not a
 /// compile-time circuit constant -- see `relation.nr`'s docs, and
-/// `BallotPayoutHonk.sol`'s for the on-chain check that replaced it), but
+/// `BallotPayout.sol`'s for the on-chain check that replaced it), but
 /// doing so anyway keeps this demo bundle representative of a ballot the
 /// live app would actually produce.
 #[wasm_bindgen]
