@@ -8,7 +8,7 @@ import { ThemeToggle } from "~/components/theme-toggle";
 
 const NAV_LINKS = [
 	{ to: "/", label: "Home", end: true },
-	{ to: "/election", label: "Election", end: false },
+	{ to: "/voting-app", label: "Voting App", end: false },
 	{ to: "/ballot-check", label: "Ballot Check", end: false },
 	{ to: "/bulletins", label: "Bulletins", end: false },
 	{ to: "/deploy-contract", label: "Deploy Contract", end: false },

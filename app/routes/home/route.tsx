@@ -35,7 +35,7 @@ const STEPS = [
 		party: "authority",
 		description:
 			"Authenticate as a voter, pick a candidate, and cast a real, signed ballot through the digital ballot box.",
-		href: "/election",
+		href: "/voting-app",
 	},
 	{
 		title: "2. Bulletins",
@@ -96,7 +96,7 @@ export default function Home() {
 						size="lg"
 						className="h-14 bg-blue-600 px-8 font-bold text-white hover:bg-blue-700"
 					>
-						<Link to="/election">
+						<Link to="/voting-app">
 							Start: Cast a Ballot
 							<ArrowRight className="ml-2 h-5 w-5" />
 						</Link>

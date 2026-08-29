@@ -13,7 +13,7 @@ export const handle = { surface: "official" } satisfies RouteHandle;
 
 export function meta(_: Route.MetaArgs) {
 	return [
-		{ title: "Election | Vote Insecure Research" },
+		{ title: "Voting App | Vote Insecure Research" },
 		{
 			name: "description",
 			content: "Run a digital election to test security protocols.",
@@ -21,7 +21,7 @@ export function meta(_: Route.MetaArgs) {
 	];
 }
 
-export default function ElectionPage() {
+export default function VotingAppPage() {
 	const [election, setElection] = useState<Election | null>(null);
 	const [initError, setInitError] = useState<string | null>(null);
 	const [votingApp, setVotingApp] = useState<VotingApplication | null>(null);

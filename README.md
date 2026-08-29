@@ -16,7 +16,7 @@ The demo is a five-step walkthrough, each step run by a different party:
 
 | Step | Route | Party |
 |------|-------|-------|
-| 1. Cast a ballot | `/election` | Election Authority |
+| 1. Cast a ballot | `/voting-app` | Election Authority |
 | 2. Browse the bulletin board | `/bulletins` | Election Authority |
 | 3. Check a ballot | `/ballot-check` | Independent ballot-check authority |
 | 4. Deploy the payout contract | `/deploy-contract` | Vote buyer |
