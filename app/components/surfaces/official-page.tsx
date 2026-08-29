@@ -18,8 +18,11 @@ export function OfficialPage({
 }) {
 	return (
 		<>
-			<div className="px-6 py-3.5" style={{ background: "var(--vi-masthead)" }}>
-				<div className="container mx-auto flex items-center gap-3">
+			<div
+				className="px-4 py-3.5 sm:px-6"
+				style={{ background: "var(--vi-masthead)" }}
+			>
+				<div className="container mx-auto flex flex-wrap items-center gap-x-3 gap-y-1">
 					<ShieldCheck
 						className="size-5 shrink-0"
 						style={{ color: "var(--vi-masthead-foreground, #fff)" }}
@@ -32,20 +35,20 @@ export function OfficialPage({
 						Real Voting Page
 					</span>
 					<span
-						className="text-md"
+						className="hidden text-md sm:inline"
 						style={{ color: "var(--vi-masthead-muted)" }}
 					>
 						|
 					</span>
 					<span
-						className="text-sm"
+						className="w-full text-sm sm:w-auto"
 						style={{ color: "var(--vi-masthead-muted)" }}
 					>
 						{subtitle}
 					</span>
 				</div>
 			</div>
-			<main className="flex-1 bg-background px-6 py-12">
+			<main className="flex-1 bg-background px-4 py-12 sm:px-6">
 				<div className={cn("mx-auto w-full max-w-2xl", contentClassName)}>
 					{children}
 				</div>

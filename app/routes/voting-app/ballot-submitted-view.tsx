@@ -130,7 +130,7 @@ export function BallotSubmittedView({
 					<CardContent className="space-y-3 pt-4">
 						<div>
 							<p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-								Ballot Randomizer r_s
+								Ballot Randomizer r
 							</p>
 							<ValueBox value={ballotRandomizer} title="Copy randomizer" />
 						</div>

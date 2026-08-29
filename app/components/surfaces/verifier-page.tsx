@@ -17,12 +17,12 @@ export function VerifierPage({
 }) {
 	return (
 		<main
-			className="flex flex-1 justify-center px-6 py-12"
+			className="flex flex-1 justify-center px-3 py-8 sm:px-6 sm:py-12"
 			style={{ background: "var(--vi-desk)", color: "var(--vi-desk-note)" }}
 		>
 			<div className={cn("w-full max-w-2xl", contentClassName)}>
 				<div
-					className="rounded-2xl border p-2 shadow-2xl"
+					className="rounded-2xl border p-1.5 shadow-2xl sm:p-2"
 					style={{
 						background: "var(--vi-frame)",
 						borderColor: "var(--vi-bezel)",
@@ -47,7 +47,7 @@ export function VerifierPage({
 							ballot-checker — companion device
 						</span>
 					</div>
-					<div className="rounded-xl border bg-card p-6 text-card-foreground">
+					<div className="rounded-xl border bg-card p-4 text-card-foreground sm:p-6">
 						{children}
 					</div>
 				</div>

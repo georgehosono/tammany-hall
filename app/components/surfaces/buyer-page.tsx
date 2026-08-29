@@ -17,22 +17,25 @@ export function BuyerPage({
 	return (
 		<>
 			<div
-				className="flex items-center gap-3 border-b-[1.5px] px-6 py-3"
+				className="flex items-center gap-3 border-b-[1.5px] px-4 py-3 sm:px-6"
 				style={{ borderColor: "var(--foreground)" }}
 			>
-				<span className="size-3.5" style={{ background: "var(--vi-stamp)" }} />
+				<span
+					className="size-3.5 shrink-0"
+					style={{ background: "var(--vi-stamp)" }}
+				/>
 				<span className="vi-display text-base tracking-[0.06em]">
 					SELL.VOTE
 				</span>
 				<span className="flex-1" />
 				<span
-					className="text-[11px] uppercase tracking-wide"
+					className="shrink-0 text-[11px] uppercase tracking-wide"
 					style={{ color: "var(--vi-faint)" }}
 				>
 					{caseNote}
 				</span>
 			</div>
-			<main className="flex-1 bg-background px-6 py-11">
+			<main className="flex-1 bg-background px-4 py-11 sm:px-6">
 				<div className={cn("mx-auto w-full max-w-xl", contentClassName)}>
 					{children}
 				</div>

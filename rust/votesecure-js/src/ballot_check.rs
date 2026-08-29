@@ -240,10 +240,7 @@ impl BallotCheck {
         };
         self.ballot = Some(plaintext);
         // Same encoding the VA uses for `ballot_randomizer_b64`.
-        self.ballot_randomizer_b64 = randomizers
-            .randomizers
-            .first()
-            .map(|r| B64.encode(r.ser()));
+        self.ballot_randomizer_b64 = randomizers.randomizers.first().map(|r| B64.encode(r.ser()));
 
         Ok(())
     }

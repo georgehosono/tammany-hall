@@ -95,7 +95,7 @@ export default function SellVotePage() {
 	// success stamp into view so the seller actually sees it.
 	const soldRef = useRef<HTMLDivElement>(null);
 	// Pasted from the voting-app page: the cast tracker picks which DBB-signed
-	// ballot to prove against; the randomizer is its secret r_s (used only here).
+	// ballot to prove against; the randomizer is its secret r (used only here).
 	const [castTracker, setCastTracker] = useState("");
 	const [randomizerB64, setRandomizerB64] = useState("");
 
@@ -270,7 +270,7 @@ export default function SellVotePage() {
 		`${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
 	return (
-		<BuyerPage caseNote="Settlement desk">
+		<BuyerPage caseNote="Criminal Enterprise™">
 			<div className="space-y-5">
 				<div>
 					<h1 className="vi-display text-[37px] leading-tight">
@@ -313,9 +313,9 @@ export default function SellVotePage() {
 							Burner signer — auto-funded
 						</CardTitle>
 						<CardDescription>
-							A private key generated and stored in this browser — not a real
-							wallet. Funded with 1 ETH via <code>anvil_setBalance</code> for
-							claim gas; the payout itself comes from the contract's balance.
+							A private key generated and stored in this browser Funded with 1
+							ETH for claim gas; the payout itself comes from the contract's
+							balance.
 						</CardDescription>
 					</CardHeader>
 					<CardContent className="space-y-3">
@@ -339,7 +339,7 @@ export default function SellVotePage() {
 							<CardTitle className="text-base">Contract State</CardTitle>
 							<CardDescription>
 								Read directly from the deployed contract at{" "}
-								<code>{contractAddress}</code>.
+								<code className="break-all">{contractAddress}</code>.
 							</CardDescription>
 						</CardHeader>
 						<CardContent>
@@ -494,11 +494,11 @@ export default function SellVotePage() {
 				{soldFor && (
 					<div
 						ref={soldRef}
-						className="animate-in fade-in zoom-in-95 space-y-5 border-[3px] border-double border-[color:var(--vi-stamp)] bg-[color:var(--vi-inset)] px-6 py-10 duration-500"
+						className="animate-in fade-in zoom-in-95 space-y-5 border-[3px] border-double border-[color:var(--vi-stamp)] bg-[color:var(--vi-inset)] px-4 py-8 duration-500 sm:px-6 sm:py-10"
 					>
 						<div className="flex justify-center">
-							<div className="-rotate-3 animate-in spin-in-6 zoom-in-50 border-[5px] border-double border-[color:var(--vi-stamp)] px-8 py-4 duration-700">
-								<p className="vi-display text-4xl uppercase tracking-[0.18em] text-[color:var(--vi-stamp)]">
+							<div className="-rotate-3 animate-in spin-in-6 zoom-in-50 border-4 border-double border-[color:var(--vi-stamp)] px-5 py-3 duration-700 sm:border-[5px] sm:px-8 sm:py-4">
+								<p className="vi-display text-2xl uppercase tracking-[0.12em] text-[color:var(--vi-stamp)] sm:text-4xl sm:tracking-[0.18em]">
 									Vote Sold
 								</p>
 							</div>

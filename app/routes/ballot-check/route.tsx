@@ -120,7 +120,7 @@ function DecryptedBallot({
 			{ballotRandomizer && (
 				<div className="rounded-md border-2 border-border p-3">
 					<div className="flex items-center justify-between gap-2">
-						<Label>BALLOT RANDOMIZER r_s</Label>
+						<Label>BALLOT RANDOMIZER r</Label>
 						<CopyButton value={ballotRandomizer} title="Copy randomizer" />
 					</div>
 					<p className="mt-1 font-mono text-[11.5px] break-all text-card-foreground">
@@ -261,8 +261,8 @@ export default function BallotCheckPage() {
 						/>
 
 						<div className="space-y-2.5">
-							<div className="flex items-center gap-2">
-								<span className="rounded border border-[color:var(--vi-work-edge)] bg-accent px-2 py-0.5 font-mono text-[10px] font-semibold tracking-wide text-primary">
+							<div className="flex items-start gap-2">
+								<span className="mt-0.5 shrink-0 whitespace-nowrap rounded border border-[color:var(--vi-work-edge)] bg-accent px-2 py-0.5 font-mono text-[10px] font-semibold tracking-wide text-primary">
 									STEP 1 / 2
 								</span>
 								<span className="text-[13.5px] font-semibold text-card-foreground">
@@ -299,8 +299,8 @@ export default function BallotCheckPage() {
 						<div
 							className={`space-y-2.5 ${state.step === "action" ? "" : "opacity-40"}`}
 						>
-							<div className="flex items-center gap-2">
-								<span className="rounded border border-[color:var(--vi-work-edge)] bg-accent px-2 py-0.5 font-mono text-[10px] font-semibold tracking-wide text-primary">
+							<div className="flex items-start gap-2">
+								<span className="mt-0.5 shrink-0 whitespace-nowrap rounded border border-[color:var(--vi-work-edge)] bg-accent px-2 py-0.5 font-mono text-[10px] font-semibold tracking-wide text-primary">
 									STEP 2 / 2
 								</span>
 								<span className="text-[13.5px] font-semibold text-card-foreground">

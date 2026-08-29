@@ -45,6 +45,27 @@ function pill(kind: string): { label: string; className: string } {
 	return { label: "UNKNOWN", className: "bg-muted text-muted-foreground" };
 }
 
+function Pill({ kind }: { kind: string }) {
+	const p = pill(kind);
+	return (
+		<span
+			className={`inline-flex items-center rounded-[2px] px-2 py-0.5 text-[11px] font-bold tracking-wide ${p.className}`}
+		>
+			{p.label}
+		</span>
+	);
+}
+
+/** A long opaque value shown truncated, with a copy button for the full text. */
+function TruncatedValue({ value }: { value: string }) {
+	return (
+		<span className="flex items-center gap-1">
+			<span className="min-w-0 flex-1 truncate font-mono text-xs">{value}</span>
+			<CopyButton value={value} />
+		</span>
+	);
+}
+
 export default function BulletinsPage() {
 	const [state, setState] = useState<PageState>({ phase: "loading" });
 
@@ -132,35 +153,88 @@ export default function BulletinsPage() {
 							No bulletins posted yet.
 						</div>
 					) : (
-						<div className="overflow-hidden rounded-sm border border-border bg-card">
-							<div className="overflow-x-auto">
-								<table className="w-full text-sm">
-									<thead>
-										<tr
-											className="bg-muted"
-											style={{ borderBottom: "2px solid var(--vi-rule)" }}
-										>
-											<th className="w-12 px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
-												#
-											</th>
-											<th className="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
-												Type
-											</th>
-											<th className="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
-												Tracker
-											</th>
-											<th className="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
-												Voter pseudonym
-											</th>
-											<th className="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
-												Ciphertext
-											</th>
-										</tr>
-									</thead>
-									<tbody>
-										{state.rows.map((row, i) => {
-											const p = pill(row.kind);
-											return (
+						<>
+							{/* Mobile: one card per bulletin -- a wide table of opaque hex
+							    blobs squishes unreadably on a phone. */}
+							<ul className="space-y-3 md:hidden">
+								{state.rows.map((row, i) => (
+									<li
+										// biome-ignore lint/suspicious/noArrayIndexKey: bulletin index is the natural key here
+										key={i}
+										className="rounded-sm border border-border bg-card p-4"
+									>
+										<div className="mb-3 flex items-center gap-2">
+											<span className="font-mono text-xs text-muted-foreground tabular-nums">
+												#{i + 1}
+											</span>
+											<Pill kind={row.kind} />
+										</div>
+										<dl className="space-y-2">
+											<div>
+												<dt className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
+													Tracker
+												</dt>
+												<dd className="mt-0.5">
+													<TruncatedValue value={row.tracker} />
+												</dd>
+											</div>
+											<div>
+												<dt className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
+													Voter pseudonym
+												</dt>
+												<dd className="mt-0.5">
+													{row.voter_pseudonym ? (
+														<TruncatedValue value={row.voter_pseudonym} />
+													) : (
+														<span className="text-muted-foreground">—</span>
+													)}
+												</dd>
+											</div>
+											<div>
+												<dt className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
+													Ciphertext
+												</dt>
+												<dd className="mt-0.5">
+													{row.ciphertext_b64 ? (
+														<TruncatedValue value={row.ciphertext_b64} />
+													) : (
+														<span className="text-muted-foreground">—</span>
+													)}
+												</dd>
+											</div>
+										</dl>
+									</li>
+								))}
+							</ul>
+
+							{/* Desktop: dense table. */}
+							<div className="hidden overflow-hidden rounded-sm border border-border bg-card md:block">
+								<div className="overflow-x-auto">
+									<table className="w-full text-sm">
+										<thead>
+											<tr
+												className="bg-muted"
+												style={{ borderBottom: "2px solid var(--vi-rule)" }}
+											>
+												<th className="w-12 px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+													#
+												</th>
+												<th className="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+													Type
+												</th>
+												<th className="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+													Tracker
+												</th>
+												<th className="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+													Voter pseudonym
+												</th>
+												<th className="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+													Ciphertext
+												</th>
+											</tr>
+										</thead>
+										<tbody>
+											{state.rows.map((row, i) => (
 												<tr
 													// biome-ignore lint/suspicious/noArrayIndexKey: bulletin index is the natural key here
 													key={i}
@@ -170,19 +244,15 @@ export default function BulletinsPage() {
 														{i + 1}
 													</td>
 													<td className="px-4 py-3">
-														<span
-															className={`inline-flex items-center rounded-[2px] px-2 py-0.5 text-[11px] font-bold tracking-wide ${p.className}`}
-														>
-															{p.label}
-														</span>
+														<Pill kind={row.kind} />
 													</td>
-													<td className="max-w-xs px-4 py-3 font-mono text-xs break-all">
+													<td className="px-4 py-3 font-mono text-xs break-all">
 														<span className="flex items-center gap-1">
 															<span>{row.tracker}</span>
 															<CopyButton value={row.tracker} />
 														</span>
 													</td>
-													<td className="max-w-xs px-4 py-3 font-mono text-xs break-all">
+													<td className="px-4 py-3 font-mono text-xs break-all">
 														{row.voter_pseudonym ? (
 															<span className="flex items-center gap-1">
 																<span>{row.voter_pseudonym}</span>
@@ -205,12 +275,12 @@ export default function BulletinsPage() {
 														)}
 													</td>
 												</tr>
-											);
-										})}
-									</tbody>
-								</table>
+											))}
+										</tbody>
+									</table>
+								</div>
 							</div>
-						</div>
+						</>
 					)}
 				</>
 			)}

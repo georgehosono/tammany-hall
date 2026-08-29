@@ -49,8 +49,11 @@ function P({ children }: { children: React.ReactNode }) {
 export default function Home() {
 	return (
 		<>
-			<div className="px-6 py-3.5" style={{ background: "var(--vi-masthead)" }}>
-				<div className="container mx-auto flex items-center gap-3">
+			<div
+				className="px-4 py-3.5 sm:px-6"
+				style={{ background: "var(--vi-masthead)" }}
+			>
+				<div className="container mx-auto flex flex-wrap items-center gap-x-3 gap-y-1">
 					<span
 						className="text-[15px] font-bold"
 						style={{ color: "var(--vi-masthead-foreground, #fff)" }}
@@ -58,7 +61,7 @@ export default function Home() {
 						Tammany Hall
 					</span>
 					<span
-						className="text-md"
+						className="hidden text-md sm:inline"
 						style={{ color: "var(--vi-masthead-muted)" }}
 					>
 						|
@@ -72,7 +75,7 @@ export default function Home() {
 				</div>
 			</div>
 
-			<main className="flex-1 bg-background px-6 py-12">
+			<main className="flex-1 bg-background px-4 py-12 sm:px-6">
 				<div className="mx-auto w-full max-w-3xl">
 					<h1 className="vi-display text-4xl md:text-5xl">Tammany Hall</h1>
 					<p className="mt-4 text-lg leading-relaxed text-foreground">
