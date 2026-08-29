@@ -14,4 +14,21 @@ fs_permissions = [{ access = "read", path = "./test/fixtures" }]
 [profile.default.optimizer_details]
 yul = false
 
+[lint]
+# HonkVerifier.sol is generated (see circuit-toolchain's gen-verifier) -- its
+# lint notes aren't actionable.
+ignore = ["src/HonkVerifier.sol"]
+# screaming-snake-case-immutable: the limb getters read better as camelCase.
+# arbitrary-send-eth / low-level-calls: the payout to the proof's address is
+#   the intended design (see BallotPayout.sol).
+# unsafe-cheatcode / unused-return: expected in Forge tests.
+exclude_lints = [
+    "screaming-snake-case-immutable",
+    "literal-instead-of-constant",
+    "arbitrary-send-eth",
+    "low-level-calls",
+    "unsafe-cheatcode",
+    "unused-return",
+]
+
 # See more config options https://github.com/foundry-rs/foundry/blob/master/crates/config/README.md#all-options
