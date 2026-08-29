@@ -89,7 +89,7 @@ async fn get_election(State(state): State<EasState>) -> Json<Election> {
     let inner = state.0.lock().await;
     Json(Election {
         id: inner.election_id.clone(),
-        title: "Mock Election 2026".into(),
+        title: "General Election 2026".into(),
         description: "An election for public office".into(),
         status: ElectionStatus::Active,
         candidates: vec![
