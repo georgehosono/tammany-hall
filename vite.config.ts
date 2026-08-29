@@ -14,6 +14,11 @@ export default defineConfig({
 	build: {
 		target: "esnext",
 	},
+	resolve: {
+		// Vite's native tsconfig `paths` resolution -- this is what makes the
+		// `~/*` -> `./app/*` alias work in the dev SSR module runner.
+		tsconfigPaths: true,
+	},
 	server: {
 		watch: {
 			// rust/target holds build artifacts, not source. Without this, Vite
