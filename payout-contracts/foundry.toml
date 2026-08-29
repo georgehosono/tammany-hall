@@ -3,10 +3,8 @@ src = "src"
 out = "out"
 libs = ["lib"]
 solc = "0.8.36"
-# Optimizer on, Yul optimizer off -- a conservative combination that keeps
-# the generated `HonkVerifier.sol` (see `gen_verifier.ts`) building well
-# within the EVM's stack limits. Verified correct via `forge test`'s
-# real-proof calldata.
+# Yul optimizer off: the generated HonkVerifier.sol builds within the EVM
+# stack limits this way. Verified by `forge test`'s real-proof calldata.
 optimizer = true
 optimizer_runs = 1
 bytecode_hash = "none"

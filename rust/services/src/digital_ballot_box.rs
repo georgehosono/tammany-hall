@@ -11,11 +11,8 @@
 //!   GET  /bulletin/:tracker        – Fetch a bulletin by its tracker hash
 //!   GET  /bulletins-by-tracker/:tracker – All bulletins for the tracker's voter
 //!
-//! `DbbState` is public so `main.rs` can construct one and hand it to both
-//! this router and the EAS's. As of VoteSecure v1.4 the EAS no longer talks
-//! to the DBB at all -- voter authorization is a token the EAS hands
-//! directly to the VA (see `election_authority.rs`'s `auth_finish`), which
-//! the VA then includes in its own ballot submission and cast requests.
+//! (Since v1.4 the EAS doesn't talk to the DBB -- the VA carries its own
+//! authorization token in each request.)
 
 use axum::{
     Json, Router,
@@ -93,16 +90,9 @@ impl BulletinBoard for SharedBulletinBoard {
     where
         F: Fn(&Self) -> Result<Bulletin, String>,
     {
-        // `build` may call back into `self` (e.g. `get_last_bulletin_hash`,
-        // `has_ciphertext`) to perform its board-dependent checks, and each
-        // of those individually locks `self.inner` -- so `build` must run
-        // *before* (not while holding) the lock taken below, or it would
-        // deadlock against itself (`std::sync::Mutex` isn't reentrant).
-        // This means there's a real build-then-append gap here, but this
-        // demo server already serializes every DBB operation through
-        // `DbbState`'s own outer lock (every handler below takes
-        // `state.0.lock()` before touching `inner.actor`), so there's no
-        // actual concurrent writer for that gap to race against.
+        // `build` locks `self.inner` itself, so it must run before the lock
+        // below (std Mutex isn't reentrant). The resulting build-then-append
+        // gap is safe: `DbbState`'s outer lock serializes every DBB op.
         let bulletin = build(self)?;
         self.inner
             .lock()

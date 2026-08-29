@@ -1,11 +1,6 @@
-//! Mock Authentication Service (AS).
-//!
-//! Simulates a third-party authentication provider. When the EAS initiates an
-//! auth session it calls POST /init-auth; when it wants to confirm the voter
-//! completed authentication it calls POST /query.
-//!
-//! `AsState` is public so the EAS can hold a clone and call `create_session`
-//! / `query_session` directly without going through HTTP.
+//! Mock Authentication Service (AS): stands in for a third-party auth
+//! provider. The EAS holds an `AsState` clone and calls `create_session` /
+//! `query_session` directly (not over HTTP).
 
 use axum::{Json, Router, extract::State, http::StatusCode, routing::post};
 use serde::{Deserialize, Serialize};

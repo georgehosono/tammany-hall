@@ -22,17 +22,9 @@ contract BallotPayoutTest is Test {
         string memory json = vm.readFile("test/fixtures/noir_calldata.json");
         proof = vm.parseJsonBytes(json, ".proof");
         publicInputs = vm.parseJsonBytes32Array(json, ".publicInputs");
-        // `message_x[0..3]`, `message_y[0..3]`, `claimer_address`,
-        // `dbb_pubkey_x[0..3]`, `dbb_pubkey_y[0..3]`,
-        // `election_pubkey_x[0..3]`, `election_pubkey_y[0..3]`, then the
-        // nullifier last -- see `BallotPayout.sol`'s docs. Every
-        // constructor value below is read straight from the fixture (the
-        // demo bundle's real values) rather than hardcoded, so this test
-        // doesn't silently drift from whatever `gen_witness.ts` last
-        // generated -- `dbb_pubkey`/`election_pubkey` especially: unlike the
-        // old compile-time-constant design, there's no single "the circuit's
-        // key" to hardcode here anymore, this deployment's pinned values are
-        // just whatever this fixture's proof happens to have used.
+        // Every constructor value is read from the fixture (public-input order
+        // in `BallotPayout.sol`) rather than hardcoded, so the test can't drift
+        // from what `gen_witness.ts` last generated.
         nullifier = uint256(publicInputs[19]);
         uint256[3] memory messageX = [uint256(publicInputs[0]), uint256(publicInputs[1]), uint256(publicInputs[2])];
         uint256[3] memory messageY = [uint256(publicInputs[3]), uint256(publicInputs[4]), uint256(publicInputs[5])];
@@ -85,13 +77,9 @@ contract BallotPayoutTest is Test {
         vm.deal(address(payout), PAYOUT_AMOUNT);
         assertFalse(payout.seenNullifiers(nullifier));
 
-        // `claimant` is the address baked into the proof's `claimer_address`
-        // public input (must match `gen_witness.ts`'s
-        // DEMO_CLAIMER_ADDRESS_HEX exactly, since that's what generated this
-        // fixture). Submitting from a *different* address (a stand-in for a
-        // relayer, or a front-runner who copied the calldata) and still
-        // seeing the payout land on `claimant` is the actual property this
-        // change adds -- see `BallotPayout.sol`'s docs.
+        // 0xC1A1D is the proof's baked-in claimer_address (gen_witness.ts's
+        // DEMO_CLAIMER_ADDRESS_HEX). Submitting from a different address must
+        // still pay 0xC1A1D.
         address claimant = address(0xC1A1D);
         address submitter = address(0xB0B);
         uint256 balanceBefore = claimant.balance;
@@ -115,8 +103,7 @@ contract BallotPayoutTest is Test {
     }
 
     function test_claimRevertsWhenContractUnderfunded() public {
-        // Contract holds nothing -- InsufficientBalance must fire before
-        // the message check or proof verification are even attempted.
+        // Holds nothing: InsufficientBalance fires before proof verification.
         vm.expectRevert(BallotPayout.InsufficientBalance.selector);
         payout.claimPayout(proof, publicInputs);
     }
@@ -130,10 +117,7 @@ contract BallotPayoutTest is Test {
     }
 
     function test_claimRevertsForWrongClaimerAddress() public {
-        // Tampering the address a valid proof pays out to must invalidate
-        // the proof, not silently redirect the payout -- this is the actual
-        // anti-front-running property: a copied, resubmitted claim can't be
-        // altered to pay someone else.
+        // Tampering claimer_address invalidates the proof, not redirects it.
         vm.deal(address(payout), PAYOUT_AMOUNT);
         bytes32[] memory tampered = publicInputs;
         tampered[6] = bytes32(uint256(uint160(address(0xBAD))));
@@ -142,10 +126,8 @@ contract BallotPayoutTest is Test {
     }
 
     function test_claimRevertsForWrongMessage() public {
-        // A structurally valid proof (real signature, real nullifier) for a
-        // *different* message than this deployment's candidate must be
-        // rejected before ever reaching the verifier -- checked via the
-        // dedicated `WrongMessage` error, not folded into `InvalidProof`.
+        // Valid proof, wrong candidate message: rejected with WrongMessage
+        // before the verifier is called.
         vm.deal(address(payout), PAYOUT_AMOUNT);
         bytes32[] memory tampered = publicInputs;
         tampered[0] = bytes32(uint256(tampered[0]) + 1);
@@ -154,11 +136,7 @@ contract BallotPayoutTest is Test {
     }
 
     function test_claimRevertsForWrongDbbPubkey() public {
-        // A proof built with a *different* DBB key than this deployment
-        // pinned must be rejected before ever reaching the verifier --
-        // exactly the check that stopped being "free" (structurally
-        // guaranteed by the verifying key) once `dbb_pubkey` became a
-        // circuit public input. See `BallotPayout.sol`'s docs.
+        // Wrong DBB key: rejected with WrongDbbPubkey before the verifier.
         vm.deal(address(payout), PAYOUT_AMOUNT);
         bytes32[] memory tampered = publicInputs;
         tampered[7] = bytes32(uint256(tampered[7]) + 1);
@@ -167,8 +145,7 @@ contract BallotPayoutTest is Test {
     }
 
     function test_claimRevertsForWrongElectionPubkey() public {
-        // Same reasoning as test_claimRevertsForWrongDbbPubkey, for
-        // election_pubkey instead.
+        // As above, for election_pubkey.
         vm.deal(address(payout), PAYOUT_AMOUNT);
         bytes32[] memory tampered = publicInputs;
         tampered[13] = bytes32(uint256(tampered[13]) + 1);

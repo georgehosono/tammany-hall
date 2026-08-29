@@ -44,14 +44,8 @@ async fn main() {
         .with(tracing_subscriber::fmt::layer())
         .init();
 
-    // --- Load this deployment's election parameters ---
-    // Fixed (checked into config/election.json, not randomly generated)
-    // purely so restarting `services` doesn't invalidate ballots already
-    // cast or contracts already deployed against its current keys -- a real
-    // deployment would generate and manage these properly instead. Deploy
-    // Contract (`app/routes/deploy-contract/route.tsx`) always reads the
-    // *current* live values from `GET /authority/election` at deploy time,
-    // so nothing else needs to agree with this file in advance.
+    // Election params come from config/election.json (not random) so a
+    // restart doesn't invalidate ballots already cast or contracts deployed.
     let config_path = std::env::var("ELECTION_CONFIG_PATH")
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|_| Path::new(env!("CARGO_MANIFEST_DIR")).join("config/election.json"));

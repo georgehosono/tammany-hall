@@ -1,22 +1,11 @@
-//! Ristretto255 canonical *encode* only (RFC 9496 §4.3.2). No decode: per
-//! CLAUDE.md's gadget notes, the relation always produces the point R = M +
-//! [w]Q forward, so we only ever need to turn a computed curve point into
-//! its canonical 32-byte representative and compare it against bytes
-//! already sitting in the blob -- never the reverse.
+//! Ristretto255 canonical *encode* only (RFC 9496 §4.3.2) -- the relation
+//! only ever computes a point forward and compares its bytes to the blob,
+//! never decodes. Point arithmetic reuses `edwards_bignum::ed25519::Ed25519`
+//! (Ristretto255 is defined directly over edwards25519).
 //!
-//! Ristretto255 is defined directly over edwards25519 (same a=-1, d, same
-//! field, no isogeny), so the point arithmetic needed to compute M + [w]Q
-//! is already covered by `edwards_bignum::ed25519::Ed25519`
-//! (`Curve<ED25519_Fq, Ed25519Params>`) -- this module only adds the
-//! encode-specific formula on top of that existing point type.
-//!
-//! All constants and the algorithm itself are transcribed verbatim from RFC
-//! 9496 (not from memory) and cross-checked against an independent Python
-//! reference translation, including a torsion-invariance check (encoding
-//! two points that differ by a nonzero order-dividing-8 element and
-//! confirming they produce identical bytes) -- that invariant is the entire
-//! reason to use Ristretto instead of raw Edwards compression, so it's the
-//! test that actually matters.
+//! Constants and algorithm are transcribed verbatim from RFC 9496 and
+//! cross-checked against an independent Python reference, including a
+//! torsion-invariance test (the property that motivates Ristretto at all).
 
 use bignum::ED25519_Fq as Fq;
 use bignum::bignum::{BigNum, conditional_select};
@@ -42,17 +31,9 @@ fn invsqrt_a_minus_d() -> Fq {
     ])
 }
 
-/// RFC 9496 §2.2 IS_NEGATIVE: parity of the *canonical* (< p) representative.
-///
-/// `to_le_bytes` serializes the BigNum's current limbs directly with no
-/// implicit reduction (per its doc: distinct from `validate_in_field`,
-/// nothing here guarantees `self < MOD` on its own). Since this bit feeds
-/// directly into which branch `ristretto_encode` takes -- i.e. it's
-/// load-bearing for the canonical-encoding-uniqueness property the whole
-/// design depends on, not a performance detail -- we force canonical form
-/// with `validate_in_field()` first rather than assume it. This mirrors the
-/// same `to_le_bytes()[0] & 1` trick noir-ed25519's `compress()` already
-/// uses for the identical purpose on already-canonical inputs.
+/// RFC 9496 §2.2 IS_NEGATIVE: parity of the canonical (< p) representative.
+/// `validate_in_field()` first because `to_le_bytes` doesn't reduce, and this
+/// bit picks a branch in `ristretto_encode` (canonical-encoding uniqueness).
 fn is_negative(e: Fq) -> bool {
     e.validate_in_field();
     let bytes = e.to_le_bytes();
@@ -63,14 +44,9 @@ fn ct_abs(u: Fq) -> Fq {
     conditional_select(u.neg(), u, is_negative(u))
 }
 
-/// Computes `1/sqrt(v)`, witnessed off-circuit and constrained by squaring
-/// (the pattern CLAUDE.md's gadget notes call for, and the same one
-/// `edwards_bignum`'s `add_internal`/`dbl_internal` already use elsewhere in
-/// this stack). `v` is always `u1 * u2^2` for a valid point going through
-/// `ristretto_encode`, which RFC 9496 §4.3.2 notes is provably always a
-/// nonzero square -- so `__sqrt` always succeeds and the constraint below
-/// always closes. If it didn't, this would fail loudly (unwrap panics /
-/// the equality assert fails) rather than silently producing a wrong point.
+/// `1/sqrt(v)`, witnessed off-circuit and constrained by `r^2 * v == 1`. For
+/// any point through `ristretto_encode`, `v = u1*u2^2` is a nonzero square
+/// (RFC 9496 §4.3.2), so this always closes; a bad `v` fails loudly.
 fn invsqrt(v: Fq) -> Fq {
     // Safety: constrained immediately below via `r^2 * v == 1`.
     let r = unsafe { __invsqrt_witness(v) };
@@ -83,10 +59,8 @@ unconstrained fn __invsqrt_witness(v: Fq) -> Fq {
 }
 
 /// Encode a curve point as its canonical 32-byte Ristretto255 representative.
-///
-/// `point` is given in affine coordinates (z0 = 1, t0 = x0*y0), which is all
-/// `Ed25519`/`Curve` ever stores; RFC 9496's algorithm is stated over
-/// extended coordinates (x0,y0,z0,t0) and specialized here for z0 = 1.
+/// Affine input (z0 = 1); RFC 9496's extended-coordinate algorithm specialized
+/// for z0 = 1.
 pub fn ristretto_encode(point: Ed25519) -> [u8; 32] {
     let x0 = point.x;
     let y0 = point.y;

@@ -1,24 +1,15 @@
-// Shared Noir/UltraHonk proving library: loads a compiled circuit, executes
-// it against a witness, and produces/verifies a real proof via bb.js. The
-// witness data (`Prover.toml`) this module consumes is derived by
-// `bin/gen_witness.ts`, which drives `rust/votesecure-js`'s real WASM
-// bindings for where the real ed25519/ristretto values come from.
-//
-// UltraHonk's "setup" (deriving a verification key from the compiled
-// circuit) is transparent -- no toxic waste, no per-circuit trusted
-// ceremony -- so there's no persisted-proving-key dance to manage;
-// `getVerificationKey` is cheap and deterministic given the compiled
-// circuit alone.
+// Shared Noir/UltraHonk proving helpers over bb.js: load a compiled circuit,
+// execute it against a witness, produce/verify a proof, derive the VK and
+// Solidity verifier. The witness comes from `bin/gen_witness.ts`. UltraHonk's
+// setup is transparent, so `getVerificationKey` is cheap and deterministic.
 
 import { readFileSync } from "node:fs";
 import { Barretenberg, UltraHonkBackend } from "@aztec/bb.js";
 import type { CompiledCircuit, InputMap } from "@noir-lang/noir_js";
 import { Noir } from "@noir-lang/noir_js";
 
-// Always proving for on-chain (Solidity/EVM) verification -- see
-// `@aztec/bb.js`'s `VerifierTarget` docs: this selects the keccak-based
-// transcript the generated Solidity verifier expects, not the
-// Poseidon-based one used for e.g. recursive in-Noir verification.
+// Always target EVM: the keccak transcript the generated Solidity verifier
+// expects (not the Poseidon one used for recursive in-Noir verification).
 const VERIFIER_TARGET = "evm" as const;
 
 export function loadCircuit(path: string): CompiledCircuit {
@@ -28,11 +19,8 @@ export function loadCircuit(path: string): CompiledCircuit {
 export type BallotCastProof = {
 	/** Raw proof bytes, ready to hex-encode as `HonkVerifier.verify`'s `bytes proof` argument. */
 	proof: Uint8Array;
-	/**
-	 * `0x`-prefixed 32-byte hex strings, ready to pass as `bytes32[] publicInputs`.
-	 * Ordered by `main.nr`'s public inputs: `message_x[0..3]`, `message_y[0..3]`,
-	 * then the return value (the nullifier) last, at index `length - 1`.
-	 */
+	/** `0x`-prefixed 32-byte hex strings for `bytes32[] publicInputs`, in
+	 * `main.nr`'s order; nullifier last. */
 	publicInputs: string[];
 };
 

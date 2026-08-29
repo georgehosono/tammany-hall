@@ -9,16 +9,9 @@ import { privateKeyToAccount } from "viem/accounts";
 import { foundry } from "viem/chains";
 import { loadOrCreatePrivateKey } from "./ballot-payout";
 
-/** A browser-local burner signer plus the viem clients built against it,
- * shared by every page that needs its own wallet against a local anvil
- * node. `storageKey` is a required parameter, not a shared default, so
- * that pages keep separate identities on purpose -- e.g. Deploy Contract
- * and Sell Vote must never end up sharing a wallet, since there's no
- * reason a vote-seller should be the same browser identity as whoever
- * deployed the contract they're claiming from (see `loadOrCreatePrivateKey`'s
- * docs in `lib/ballot-payout.ts`). Does *not* auto-fund the account --
- * pages that want that (or a manual "fund" button) still do it themselves,
- * since how/when to fund varies per page. */
+/** A browser-local burner signer + viem clients against a local anvil node.
+ * `storageKey` is per-page so pages keep separate identities. Does not
+ * auto-fund -- pages handle that themselves. */
 export function useBurnerWallet(storageKey: string, rpcUrl: string) {
 	const [account, setAccount] = useState<ReturnType<
 		typeof privateKeyToAccount

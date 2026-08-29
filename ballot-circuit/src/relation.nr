@@ -1,19 +1,7 @@
-//! The Ristretto side of the statement: `v_b = message + [w]election_pubkey`,
-//! where `v_b`'s canonical Ristretto encoding sits at a fixed byte offset in
-//! the signed blob (`cast_blob::V_B_OFFSET` on the Rust side). Ported from
-//! the original nargo_test gate-count spike's `check_ristretto_relation`.
-//!
-//! `election_pubkey` is a `main.nr` public input (`election_pubkey_x`/`_y`,
-//! passed in here already assembled into a point), not a circuit constant --
-//! measured to cost about 1% more constraints than baking it in at compile
-//! time (`noir-edwards-bignum`'s `mul` always builds its scalar-mult lookup
-//! table from real in-circuit point operations on `self`, whether `self`
-//! started life as a Noir `global` or a witness; there's no fixed-base
-//! shortcut to lose here). `BallotPayout.sol` checks it against its own
-//! constructor-pinned value before ever calling the verifier -- see that
-//! contract's docs for why that trade is worth it. `message` was already a
-//! public input even before this change: it's only ever added to a point
-//! here, never scalar-multiplied, so it was always cheap either way.
+//! The Ristretto side of the statement: `v_b = message + [w]*election_pubkey`,
+//! with `v_b`'s Ristretto encoding at a fixed offset in the signed blob.
+//! `election_pubkey` is a `main.nr` public input (~1% more constraints than a
+//! constant); `BallotPayout.sol` binds it on-chain.
 
 use bignum::bignum::BigNum;
 use bignum::ED25519_Fr as Fr;
@@ -24,51 +12,34 @@ use std::static_assert;
 
 use crate::ristretto::ristretto_encode;
 
-/// Checks `v_b = message + [w]election_pubkey` and that `v_b`'s canonical
-/// Ristretto encoding equals `blob[V_B_OFFSET..V_B_OFFSET+32]`, for a fixed
-/// compile-time `V_B_OFFSET`. Also returns `w` reconstructed as a native
-/// `Field` (needed by `main.nr` for the nullifier -- computed once here
-/// rather than a second time by the caller).
+/// Checks `v_b = message + [w]*election_pubkey` and that `v_b`'s Ristretto
+/// encoding equals `blob[V_B_OFFSET..+32]`. Also returns `w` as a `Field`
+/// for `main.nr`'s nullifier.
 ///
-/// `w` is given as raw `ED25519_Fr` limbs and range-checked to `w < ell`:
-/// without this, `w` and `w + ell` produce the same `[w]election_pubkey` --
-/// hence the same `v_b` and the same blob bytes -- but a different reduced
-/// nullifier input, breaking double-spend prevention silently. The curve
-/// equation is satisfied either way, so this has to be enforced here, not
-/// left to the scalar-mult gadget.
-///
-/// `V_B_OFFSET` must be a hard compile-time constant, not prover-supplied:
-/// a prover free to choose it could scan the blob for any of the many
-/// candidate 32-byte windows that happen to decode validly, each yielding a
-/// different valid `w` -- unlimited nullifiers from one blob.
+/// `w < ell` is enforced: `w` and `w + ell` give the same `v_b` but a
+/// different nullifier, silently breaking double-spend prevention.
+/// `V_B_OFFSET` must be compile-time: a prover who could pick it would scan
+/// the blob for any decodable window, yielding unlimited nullifiers per blob.
 pub fn check_ristretto_relation<let BLOB_LEN: u32, let V_B_OFFSET: u32>(
     blob: [u8; BLOB_LEN],
     w: [u128; 3],
     message: Ed25519,
     election_pubkey: Ed25519,
 ) -> (bool, Field) {
-    // V_B_OFFSET is a `let` generic (resolved at compile time), so this
-    // bound is enforced at compile time rather than being a runtime check
-    // on prover-controlled data.
+    // Compile-time bound (V_B_OFFSET is a `let` generic), not a runtime check.
     static_assert(
         V_B_OFFSET + 32 <= BLOB_LEN,
         "V_B_OFFSET + 32 must fit within the blob",
     );
 
-    // election_pubkey must not be the identity, or v_b = message for every w
-    // and w would be entirely unconstrained. `election_pubkey` is a real
-    // witness now (a `main.nr` public input, not a compile-time constant --
-    // see this file's module docs), so this is a genuine in-circuit check,
-    // not just an assertion about values already known at compile time.
+    // Reject the identity: else v_b = message for every w and w is unconstrained.
     assert(!election_pubkey.is_zero());
 
     let w_fr = Fr::from_limbs(w);
     w_fr.validate_in_field(); // w <= ell (canonical range -- see doc above)
 
-    // Reconstruct w as a native Field from its now-validated 120-bit limbs.
-    // ell is < the native SNARK field's modulus, so there's no wraparound
-    // risk in this direct Horner reconstruction (same limbs-to-Field
-    // pattern noir-ed25519's own `reduce_wide` uses).
+    // Reconstruct w as a Field from its validated 120-bit limbs; ell < the
+    // SNARK field modulus, so no wraparound.
     let w_limbs = w_fr.get_limbs();
     let p120: Field = 0x1000000000000000000000000000000; // 2^120
     let w_field =

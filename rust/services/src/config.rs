@@ -1,10 +1,6 @@
-//! Loads this deployment's election parameters -- including private signing
-//! and encryption keys -- from a JSON config file, rather than generating
-//! them randomly at startup. A real deployment configures its own keys
-//! independently; this file is the demo's stand-in for that. This
-//! deployment's *public* keys are exposed over HTTP via
-//! `GET /authority/election` (see `election_authority.rs`), derived here
-//! from the private ones -- nothing reads this file back out directly.
+//! Loads the demo's election parameters (including private keys) from a JSON
+//! config file. The public keys are derived from these and served at
+//! `GET /authority/election`.
 
 use std::path::Path;
 
@@ -23,19 +19,10 @@ struct ConfigFile {
     dbb_signing_key_hex: String,
     /// 32-byte ed25519 seed, hex-encoded.
     eas_signing_key_hex: String,
-    /// The Naor-Yung secret scalar `sk_b` (`pk_b = g^sk_b`), hex-encoded --
-    /// `pk_a` isn't stored: it's re-derived deterministically from
-    /// `election_id` via a random oracle (`pk_context`/`KeyPair::augment`),
-    /// same as everywhere else in this protocol that builds one.
-    ///
-    /// Free to change: `election_pubkey` is a `main.nr` public input, not a
-    /// circuit constant (see `relation.nr`'s docs), so no compiled
-    /// circuit/verifying key is pinned to any particular value here.
-    /// `BallotPayout`'s deployer picks up whatever `election_pubkey`
-    /// this file has at deploy time (via `election_crypto_point_limbs`) and
-    /// pins *that* on-chain -- this value only has to be internally
-    /// consistent with itself, not match anything baked in elsewhere. (It's
-    /// fixed at `3` for this demo purely for reproducibility.)
+    /// The Naor-Yung secret scalar `sk_b` (`pk_b = g^sk_b`), hex-encoded.
+    /// `pk_a` is re-derived from `election_id`. Free to change -- nothing is
+    /// pinned to it; `BallotPayout`'s deployer reads whatever's here. Fixed
+    /// at `3` for the demo, for reproducibility.
     election_secret_scalar_hex: String,
 }
 

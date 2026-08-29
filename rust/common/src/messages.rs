@@ -1,8 +1,5 @@
-//! Shared HTTP wire types used by the backend services and the WASM clients.
-//!
-//! Both the `services` crate (server side) and `votesecure-js` (browser client)
-//! derive both `Serialize` and `Deserialize` on every type so either end can
-//! encode or decode them without needing separate mirror structs.
+//! HTTP wire types shared by `services` and `votesecure-js`. Every type is
+//! both `Serialize` and `Deserialize` so either end can encode or decode.
 
 use base64::{Engine as _, engine::general_purpose::STANDARD as B64};
 use serde::{Deserialize, Serialize};
@@ -105,11 +102,8 @@ pub struct BulletinList {
     pub bulletins: Vec<BulletinResponse>,
 }
 
-/// A whole serialized `Bulletin` (data + signature), base64-encoded. Unlike
-/// the pre-v1.4 library, `Bulletin` is no longer a fixed 3-variant enum --
-/// its concrete content type is embedded in the bytes themselves (as a
-/// type-name prefix) and recovered on deserialization via a
-/// `BulletinTypeRegistry`, so there's nothing left for this wrapper to tag.
+/// A whole serialized `Bulletin` (data + signature), base64-encoded. Its
+/// content type is embedded in the bytes, so this wrapper carries no tag.
 #[derive(Serialize, Deserialize)]
 pub struct BulletinResponse(pub String);
 

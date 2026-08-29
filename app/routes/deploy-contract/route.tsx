@@ -79,10 +79,7 @@ export default function DeployContractPage() {
 	const [deployedAddress, setDeployedAddress] = useState<Hex | null>(null);
 	const [deploying, setDeploying] = useState(false);
 
-	// The real election's candidates, fetched from `services` for the
-	// picker below -- `message` (see `runDeploy`) is a deterministic
-	// function of the election and chosen candidate alone, computed
-	// entirely client-side by `votesecure-js`, no server round-trip needed.
+	// The real election + its candidates, fetched from `services` for the picker.
 	const [electionJson, setElectionJson] = useState<string | null>(null);
 	const [candidates, setCandidates] = useState<Candidate[]>([]);
 	const [selectedCandidateId, setSelectedCandidateId] = useState("");
@@ -148,15 +145,10 @@ export default function DeployContractPage() {
 		setDeploying(true);
 		setDeployedCandidateName(null);
 		try {
-			// The circuit's `message` public input, real and per-candidate --
-			// a deterministic function of the election and chosen candidate
-			// alone (see `votesecure-js`'s `candidate_message_point`), computed
-			// entirely client-side, no server round-trip needed. `dbb_pubkey`/
-			// `election_pubkey` (also real circuit public inputs now, not
-			// compile-time constants -- see `main.nr`'s docs) come from this
-			// same election JSON via `election_crypto_point_limbs`: `services`
-			// already publishes its real `dbb_verifying_key`/
-			// `election_public_key` here, so there's nothing to hardcode.
+			// The circuit's public inputs, all derived client-side from the
+			// election JSON: `message` from the candidate
+			// (`candidate_message_point`), the DBB/election keys via
+			// `election_crypto_point_limbs`.
 			setStatusMessage("Computing the candidate's message point…");
 			const {
 				default: initVotesecure,

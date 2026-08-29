@@ -90,15 +90,9 @@ pub struct VotingApplication {
     pending_check_session_id: Option<u64>,
     /// Base64-encoded first ballot randomizer, stored after successful submission.
     ballot_randomizer_b64: Option<String>,
-    /// Bulletin-board tracker for the final `BallotCast` bulletin (distinct
-    /// from `ballot_tracker`, the earlier `BallotSubmission` bulletin's
-    /// tracker -- see `bulletin_board.rs`'s `append_bulletin`, which hashes
-    /// each bulletin's own serialized content, so the two are unrelated
-    /// keys for two different bulletin-board entries). Set after
-    /// `cast_ballot` succeeds; together with `ballot_randomizer_b64`, this
-    /// is what "sell your vote" needs -- the tracker identifies *which*
-    /// real, DBB-signed ballot to fetch, the randomizer is the secret that
-    /// proves what it decrypts to.
+    /// Tracker for the final `BallotCast` bulletin (distinct from
+    /// `ballot_tracker`, the earlier submission). Set after `cast_ballot`;
+    /// with `ballot_randomizer_b64`, this is what "sell your vote" needs.
     cast_tracker: Option<String>,
     // The wrapped voting application
     va: VotingApplicationActor,
@@ -333,11 +327,9 @@ impl VotingApplication {
         Ok(())
     }
 
-    /// Poll once for a pending ballot-check request from the BCA.
-    ///
-    /// Returns the `InteractionRequired` prompt string if a request arrived,
-    /// or `None` if nothing is pending. After this returns `Some(msg)`, the UI
-    /// should display `msg` and call `approve_check_request(true/false)`.
+    /// Poll once for a pending ballot-check request from the BCA. Returns the
+    /// prompt string, or `None` if nothing is pending; on `Some(msg)`, show it
+    /// and call `approve_check_request(...)`.
     #[wasm_bindgen]
     pub async fn poll_check_request(&mut self) -> Result<Option<String>, JsError> {
         let connection_id = self

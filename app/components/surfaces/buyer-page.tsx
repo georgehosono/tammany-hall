@@ -1,10 +1,8 @@
 import type * as React from "react";
 import { cn } from "~/lib/utils";
 
-/** Page scaffold for the `buyer` surface (the vote buyer). A discreet,
- * competently-run operation: manila stock, hard black form rules, a single
- * stamp-red accent, monospace throughout. Illicit, but orderly and honest
- * about what it does. Always light. Pair with
+/** Page scaffold for the `buyer` surface: a discreet, orderly operation --
+ * manila stock, hard rules, one stamp-red accent, always light. Pair with
  * `export const handle = { surface: "buyer" }`. */
 export function BuyerPage({
 	caseNote,

@@ -1,10 +1,7 @@
-//! Cross-checks for `ristretto_encode` against an independent Python
-//! reference translation of RFC 9496 §4.3.2, and structural tests of
-//! `check_ristretto_relation` against this file's own placeholder
-//! `election_pubkey` (`[3]B`) and placeholder `message` (`[2]B`) -- both
-//! `main.nr` public inputs now, not circuit constants (see `relation.nr`'s
-//! module docs) -- these are NOT the real demo election's values, just
-//! enough to exercise the circuit's logic.
+//! `ristretto_encode` cross-checks against an independent Python reference
+//! (RFC 9496 §4.3.2), and `check_ristretto_relation` tests against placeholder
+//! `message` (`[2]B`) and `election_pubkey` (`[3]B`) -- not the real demo
+//! values, just enough to exercise the logic.
 
 use bignum::bignum::BigNum;
 use bignum::ED25519_Fq as Fq;
@@ -15,9 +12,7 @@ use edwards_bignum::ScalarField;
 use crate::relation::check_ristretto_relation;
 use crate::ristretto::ristretto_encode;
 
-// 7 * B (B = the standard edwards25519 basepoint), computed independently in
-// Python and cross-checked there against `nargo`'s own point arithmetic
-// convention (affine (x, y), 3x120-bit limbs).
+// 7 * B (edwards25519 basepoint), computed independently in Python.
 fn seven_b() -> Ed25519 {
     Ed25519::from((
         Fq::from_limbs([0xe809f3bbf1ce955855981af50e4107, 0x8685fcf4bd4ee9e3ee194b1d810783, 0x1456]),
@@ -25,11 +20,8 @@ fn seven_b() -> Ed25519 {
     ))
 }
 
-// A genuine nonzero order-4 point: T = [L] * P0 for an arbitrary P0 not in
-// the prime-order subgroup, where L is the prime subgroup order. Adding it
-// to any point moves to a different representative of the same Ristretto
-// group element -- encode() must be blind to this, which is the entire
-// reason Ristretto exists instead of raw Edwards compression.
+// A nonzero torsion point: adding it moves to a different representative of
+// the same Ristretto element, which `encode` must be blind to.
 fn torsion_point() -> Ed25519 {
     Ed25519::from((
         Fq::from_limbs([0xbce7f952d01b873b11e4d8b5f15f3d, 0xdb7fb03e20f4d4b2ff66c2042858d0, 0x547c]),
@@ -65,10 +57,8 @@ fn test_encode_is_torsion_invariant() {
     assert(ristretto_encode(p) == ristretto_encode(shifted));
 }
 
-// w such that v_b = message + [w]election_pubkey, for the placeholder
-// constants (message = [2]B, election_pubkey = [3]B) and v_b's
-// independently-computed canonical encoding -- all from the same Python
-// reference used elsewhere in this file.
+// w such that v_b = message + [w]election_pubkey for the placeholders, from
+// the same Python reference.
 fn test_w() -> [u128; 3] {
     [0xa2b3c4d5e6f708192a3b4c5d6e7f80, 0xb3c4d5e6f708192a3b4c5d6e7f8091, 0x1a2]
 }
@@ -84,14 +74,12 @@ fn expected_v_b_encoding() -> [u8; 32] {
     ]
 }
 
-// `[2]B` -- the placeholder `message` these tests check against.
+// `[2]B` -- placeholder `message`.
 fn demo_message() -> Ed25519 {
     Ed25519::one().mul(ScalarField::<64>::from(2))
 }
 
-// `[3]B` -- the placeholder `election_pubkey` these tests check against.
-// `election_pubkey` is a `main.nr` public input, not a circuit constant;
-// see `relation.nr`'s module docs.
+// `[3]B` -- placeholder `election_pubkey`.
 fn demo_election_pubkey() -> Ed25519 {
     Ed25519::one().mul(ScalarField::<64>::from(3))
 }
@@ -116,11 +104,8 @@ fn test_ristretto_relation_rejects_wrong_w() {
 
 #[test(should_fail)]
 fn test_w_must_be_less_than_group_order() {
-    // w and w + ell produce the same [w]election_pubkey (hence the same
-    // v_b), but this must still be rejected outright by the range check
-    // rather than silently accepted with a different reduced value --
-    // otherwise it's a second, distinct valid witness for the same blob,
-    // i.e. a second nullifier for what should be one.
+    // w + ell gives the same v_b but a different nullifier -- the range check
+    // must reject it, or one blob yields two nullifiers.
     let blob: [u8; 32] = expected_v_b_encoding();
     let (_, _) = check_ristretto_relation::<32, 0>(
         blob,

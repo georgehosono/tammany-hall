@@ -54,11 +54,9 @@ export default function VotingAppPage() {
 		})();
 	}, []);
 
-	// Once the voter chooses "Challenge", poll the DBB for incoming ballot-check
-	// requests from the BCA. When one arrives, move to "challenge_prompt", which
-	// takes `status.kind` out of "challenge_waiting" and so (via the dependency
-	// array below) stops this effect from polling further.
-	// The BCA runs on a separate device and communicates only via the server.
+	// After "Challenge", poll the DBB for the BCA's ballot-check request (the
+	// BCA is a separate device, reachable only via the server). Moving to
+	// "challenge_prompt" ends the poll via the dependency array.
 	useEffect(() => {
 		if (!votingApp || !ballotTracker || status.kind !== "challenge_waiting")
 			return;

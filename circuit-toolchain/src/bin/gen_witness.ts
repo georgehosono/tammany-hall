@@ -1,23 +1,11 @@
-// Derives a real demo ballot-cast bundle (real ed25519 signature, real
-// Ristretto ElGamal ciphertext) and writes `ballot-circuit/Prover.toml`
-// (witness), derived from that bundle.
+// Builds a real demo ballot-cast bundle (real ed25519 signature, real
+// Ristretto ElGamal ciphertext) and writes `ballot-circuit/Prover.toml`.
 //
-// This script drives the real library functions directly, exported from
-// `rust/votesecure-js`'s `demo_bindings.rs` (the same crate that shapes
-// Noir inputs for real cast ballots in the browser). Every actual
-// cryptographic/protocol-serialization operation happens in that Rust/WASM
-// module -- this script only decides *which* demo values to use and in what
-// order to call them, then formats the output file.
-//
-// The DBB/EAS signing keys and the election's secret scalar are **not**
-// picked here: they're read from `rust/services/config/election.json`, the
-// same config the live `services` backend loads at startup. `dbb_pubkey`/
-// `election_pubkey` are `main.nr` public inputs (not compile-time circuit
-// constants -- see `relation.nr`'s docs), so nothing here *needs* to match
-// the live deployment for this fixture to prove; it still does, so that this
-// generated `Prover.toml` stays representative of a ballot the real running
-// app would actually produce, and so `BallotPayout.t.sol`'s pinned
-// values have something real to check against.
+// All crypto/serialization happens in `rust/votesecure-js`'s `demo_bindings.rs`
+// (the same crate the browser uses); this script just picks which demo values
+// to use and in what order to call it. Keys and the election secret scalar are
+// read from `rust/services/config/election.json` so the fixture matches the
+// live backend, though the circuit takes them as public inputs so it needn't.
 //
 // Run with: pnpm gen-witness
 
@@ -42,22 +30,14 @@ const CIRCUIT_DIR = `${REPO_ROOT}ballot-circuit`;
 const ELECTION_CONFIG_PATH = `${REPO_ROOT}rust/services/config/election.json`;
 const WASM_PATH = `${REPO_ROOT}rust/votesecure-js/pkg/votesecure_js_bg.wasm`;
 
-// Fixed demo claimer address for `main.nr`'s `claimer_address` public
-// input -- not election-specific, so unlike the DBB/EAS/election keys
-// there's nothing to load, just a constant. Must match
-// `payout-contracts/test/BallotPayout.t.sol`'s `address(0xC1A1D)` exactly, so
-// the fixture `prove-cli` produces bakes in the same address that Solidity
-// test claims the payout against.
+// `main.nr`'s `claimer_address`. Must equal `BallotPayout.t.sol`'s
+// `address(0xC1A1D)` so the fixture and the Solidity test agree.
 const DEMO_CLAIMER_ADDRESS_HEX = "0xc1a1d";
 
-// Fixed demo values with no live-deployment counterpart to match -- unlike
-// the DBB/EAS/election keys above, these only need to be internally
-// consistent, not equal to anything `rust/services` picked. The pseudonym's
-// *length* still matters, though: it's serialized (twice -- once per
-// `VoterAuthorization` copy, in both the ballot and the cast intent) into
-// `blob`, whose total length and internal ciphertext offset are pinned as
-// `main.nr`'s compile-time `BLOB_LEN`/`V_B_OFFSET` globals. `session_<uuid>`
-// is 8 + 36 = 44 chars; keep that length or those globals must change.
+// Demo values with no live counterpart -- only need to be self-consistent.
+// The pseudonym's *length* matters: it goes into `blob`, whose size and
+// ciphertext offset are `main.nr`'s `BLOB_LEN`/`V_B_OFFSET`. `session_<uuid>`
+// is 44 chars; change that and those globals must change.
 const DEMO_VOTER_PSEUDONYM = `session_${crypto.randomUUID()}`;
 const DEMO_BALLOT_STYLE = 1;
 const DEMO_BALLOT_SEED = 1n;
@@ -87,8 +67,7 @@ function main() {
 		readFileSync(ELECTION_CONFIG_PATH, "utf8"),
 	);
 
-	// ---- Assemble the demo bundle, mirroring rust/services' own election
-	// setup for the keys that must match a live deployment exactly. ----
+	// ---- Assemble the demo bundle (mirrors rust/services' election setup). ----
 
 	const electionHash: ElectionHashHandle = vs.election_hash_from_string(
 		electionConfig.election_id,

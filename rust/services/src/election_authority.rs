@@ -1,17 +1,10 @@
-//! Election Administration Service (EAS).
+//! Election Administration Service (EAS). Endpoints (under `/authority`):
+//!   GET  /election       – election metadata (keys, candidates)
+//!   POST /auth/request    – VA sends AuthReqMsg; returns AuthServiceToken
+//!   POST /auth/finish     – VA sends AuthFinishMsg; returns ConfirmAuthorization
 //!
-//! Handles voter authentication across three HTTP endpoints (mounted under
-//! `/authority` by `main.rs`):
-//!   GET  /authority/election       – returns election metadata (keys, candidates, etc.)
-//!   POST /authority/auth/request   – VA sends AuthReqMsg; EAS talks to AS, returns AuthServiceToken
-//!   POST /authority/auth/finish    – VA sends AuthFinishMsg; EAS talks to AS, returns
-//!                                    ConfirmAuthorization (carrying a VoterAuthorization
-//!                                    token the VA retains itself -- the EAS doesn't talk
-//!                                    to the DBB at all, see `digital_ballot_box.rs`'s docs)
-//!
-//! The EASActor is a synchronous state machine. Between its steps we make
-//! in-memory calls to the AS (held as cloned Arc state), releasing the EAS
-//! tokio mutex before each call to avoid lock-ordering issues.
+//! The EASActor is a synchronous state machine; between steps it makes
+//! in-memory calls to the AS, releasing the EAS mutex first.
 
 use axum::{
     Json, Router,
@@ -224,11 +217,8 @@ async fn auth_finish(
         return Err(internal("expected CheckBiographicalInfo from EAS"));
     };
 
-    // For the demo, always approve with ballot_style = 1. Then
-    // CheckBiographicalInfo → ConfirmAuthorization (carrying the voter's new
-    // VoterAuthorization token, which the VA retains and includes in its own
-    // ballot submission and cast requests -- the DBB is never told about it
-    // directly).
+    // Demo: always approve with ballot_style = 1. Yields a ConfirmAuthorization
+    // carrying the voter's new VoterAuthorization token.
     let output = step(
         &state,
         EasInput::SubprotocolInput(
@@ -250,21 +240,9 @@ async fn auth_finish(
         return Err(internal("expected ConfirmAuthorization from EAS"));
     };
 
-    // `VoterAuthorization::validate` (votesecure's own elections.rs, called
-    // both by the VA right after this response arrives and later by the DBB
-    // when the VA submits/casts) rejects a token whose whole-second
-    // Unix timestamp isn't strictly less than the whole-second "now" at
-    // validation time. The token embedded in `confirm_auth` was just minted
-    // with `VoterAuthorizationTimestamp::Now` a moment ago -- on a fast local
-    // round trip, the validator's own clock read can easily land in the same
-    // second as the mint, which fails that check even though the token is
-    // perfectly valid (see rust/vendor/votesecure-protocol-library/PATCHES.md).
-    // Rather than patch that comparison, wait out the worst case here: if the
-    // mint happened at the very start of a wall-clock second, up to ~1s can
-    // still remain in that same second, so sleeping longer than that (with
-    // margin for processing/network jitter) guarantees every validator's
-    // clock read lands in a later second, regardless of where in a second
-    // the mint happened to fall.
+    // `VoterAuthorization::validate` needs the token's whole-second timestamp
+    // to be strictly before "now". On a fast local round trip the mint and the
+    // validation can land in the same second; sleep past it.
     tokio::time::sleep(Duration::from_millis(1100)).await;
 
     Ok(Json(AuthFinishResponse {

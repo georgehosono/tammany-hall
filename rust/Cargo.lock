@@ -383,7 +383,7 @@ dependencies = [
 [[package]]
 name = "cryptography"
 version = "0.2.1"
-source = "git+ssh://git@github.com/FreeAndFair/VoteSecure.git?tag=v1_4#564383443634df8c2a479dd8c3c42fff49994fe0"
+source = "git+https://github.com/FreeAndFair/VoteSecure.git?tag=v1_4#564383443634df8c2a479dd8c3c42fff49994fe0"
 dependencies = [
  "cfg-if",
  "curve25519-dalek",
@@ -433,7 +433,7 @@ dependencies = [
 [[package]]
 name = "custom_warning_macro"
 version = "0.1.0"
-source = "git+ssh://git@github.com/FreeAndFair/VoteSecure.git?tag=v1_4#564383443634df8c2a479dd8c3c42fff49994fe0"
+source = "git+https://github.com/FreeAndFair/VoteSecure.git?tag=v1_4#564383443634df8c2a479dd8c3c42fff49994fe0"
 dependencies = [
  "cfg-if",
  "proc-macro2",
@@ -1707,7 +1707,7 @@ dependencies = [
 [[package]]
 name = "vser_derive"
 version = "0.1.0"
-source = "git+ssh://git@github.com/FreeAndFair/VoteSecure.git?tag=v1_4#564383443634df8c2a479dd8c3c42fff49994fe0"
+source = "git+https://github.com/FreeAndFair/VoteSecure.git?tag=v1_4#564383443634df8c2a479dd8c3c42fff49994fe0"
 dependencies = [
  "proc-macro2",
  "quote",

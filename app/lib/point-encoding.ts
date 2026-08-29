@@ -2,18 +2,10 @@ import { ed25519, ristretto255 } from "@noble/curves/ed25519";
 import type { Hex } from "viem";
 import type { NoirMessageLimbs } from "./noir-prove";
 
-// `BallotPayout` stores each curve point as `noir-bignum`'s 3x120-bit
-// limb pair (see `readBallotPayoutView`). That's how the Noir circuit needs
-// it, but it's six long numbers per point -- unreadable, and it doesn't fit
-// a screenshot. The wire form these points actually travel in is a single
-// 32-byte canonical encoding, which is what we reconstruct and show instead:
-//
-//   message              ristretto255  (the ElGamal plaintext group element)
-//   election public key   ristretto255  (`pk_b`, the Naor-Yung half checked)
-//   DBB verifying key      ed25519       (RFC 8032, an EdDSA verifying key)
-//
-// `@noble/curves` does the re-encoding; we only rebuild the field elements
-// from the limbs. Round-tripped against `curve25519-dalek` fixtures.
+// Rebuilds a point's 32-byte canonical encoding from the 3x120-bit limbs
+// `BallotPayout` stores, for display (six long numbers per point otherwise).
+// `message` and the election key are ristretto255; the DBB key is ed25519.
+// `@noble/curves` does the encoding; round-tripped against curve25519-dalek.
 
 const LIMB_BITS = 120n;
 const LIMB_MASK = (1n << LIMB_BITS) - 1n;

@@ -52,12 +52,8 @@ type ViewState = BallotPayoutView & {
 	candidateName: string | null;
 };
 
-// This page's own signer and "last address I typed in" memory --
-// deliberately not the same key as Deploy Contract's (see
-// `loadOrCreatePrivateKey`'s docs in `lib/ballot-payout.ts`). This page must
-// work for someone who never visited that one: they paste in whatever
-// BallotPayout address they were given and read its state directly from
-// chain, they don't inherit anything from another page's storage.
+// This page's own signer + last-typed-address memory, separate from Deploy
+// Contract's -- a seller pastes an address and reads state from chain.
 const SELL_VOTE_PRIVATE_KEY_STORAGE_KEY = "vote-insecure-sell-vote-key";
 const LAST_ENTERED_CONTRACT_ADDRESS_STORAGE_KEY =
 	"vote-insecure-sell-vote-last-contract";
@@ -92,10 +88,8 @@ export default function SellVotePage() {
 	const [proof, setProof] = useState<NoirClaimData | null>(null);
 	const [proving, setProving] = useState(false);
 	const [claiming, setClaiming] = useState(false);
-	// Pasted from the Election page's "Sell Your Vote" card, shown after
-	// casting a real ballot: the cast tracker identifies *which* real,
-	// DBB-signed ballot to prove against, and the randomizer is that
-	// ballot's secret r_s -- used only locally, in the browser, to prove.
+	// Pasted from the voting-app page: the cast tracker picks which DBB-signed
+	// ballot to prove against; the randomizer is its secret r_s (used only here).
 	const [castTracker, setCastTracker] = useState("");
 	const [randomizerB64, setRandomizerB64] = useState("");
 
@@ -109,10 +103,8 @@ export default function SellVotePage() {
 		? (contractAddressInput as Hex)
 		: null;
 
-	// Best-effort only: tries every real candidate's computed `message`
-	// against the contract's, purely for a friendlier display -- proving
-	// and claiming below never depend on this succeeding, only on
-	// `viewState.message` read directly from the contract.
+	// Best-effort display only: brute-forces the candidate name by trying each
+	// one's `message`. Proving/claiming use `viewState.message` regardless.
 	const lookUpCandidateName = useCallback(async (message: NoirMessageLimbs) => {
 		try {
 			const res = await fetch(`${SERVICES_URL}/authority/election`);
@@ -194,16 +186,9 @@ export default function SellVotePage() {
 			);
 
 			setStatusMessage("Proving in your browser (nothing is sent anywhere)…");
-			// `message`/`dbbPubkey`/`electionPubkey` all come straight from the
-			// contract's own state (read in `refreshViewState`), not recomputed
-			// here -- these are the exact values this specific deployment
-			// checks a claim against, whatever they are (see
-			// `BallotPayout.sol`'s docs for why `dbbPubkey`/
-			// `electionPubkey` are checks at all now). `account.address` binds
-			// the payout to this page's signer: the proof is only ever valid
-			// for this exact address, and `claimPayout` pays that address
-			// regardless of who submits the transaction, so a copied,
-			// resubmitted claim can't be redirected.
+			// message / dbbPubkey / electionPubkey come from the contract's own
+			// state, so they're exactly what this deployment checks against.
+			// `account.address` binds the payout to this page's signer.
 			const claimData = await proveBallotCast(
 				publicFields,
 				randomizerB64,

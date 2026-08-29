@@ -34,14 +34,9 @@ impl BulletinInfo {
     }
 }
 
-/// Parses a single bulletin from its base64-encoded wire body. The bulletin's
-/// concrete kind (`"BallotSubmission"`/`"BallotCast"`) is embedded in the
-/// bytes themselves (see [`votesecure::bulletins::BulletinContents::type_name`])
-/// rather than passed separately -- there's no more `"VoterAuthorization"`
-/// bulletin kind to distinguish since v1.4 (voter authorization is a token
-/// handed directly from the EAS to the VA, never posted to the bulletin board).
-///
-/// `b64` — the base64 string value from the API response
+/// Parses one bulletin from its base64 wire body. Its kind
+/// (`"BallotSubmission"`/`"BallotCast"`) is embedded in the bytes, not passed
+/// separately.
 #[wasm_bindgen]
 pub fn parse_bulletin(b64: &str) -> Result<BulletinInfo, JsError> {
     let bulletin: Bulletin = BulletinResponse(b64.to_string()).try_into()?;

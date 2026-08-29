@@ -1,20 +1,7 @@
-//! Exports the real VoteSecure library primitives needed to assemble a
-//! synthetic-but-real ballot-cast bundle (real ed25519 signatures, a real
-//! Ristretto ElGamal ciphertext) -- standing in for "one real ballot cast
-//! from the live system," since there's no live bulletin board to pull an
-//! actual one from at circuit-build time.
-//!
-//! Deliberately *not* one function that builds "the demo bundle": every
-//! function here wraps exactly one real `votesecure`/`cryptography` library
-//! call (keygen, encryption, signing, struct construction + its real
-//! `.ser()`), returned as an opaque handle where the next step needs the
-//! live value rather than bytes. Which values to use and what order to call
-//! these in is a test-fixture decision, not a library one -- that decision
-//! lives in `circuit-toolchain/src/bin/gen_witness.ts`, the TypeScript caller of
-//! this module.
-//!
-//! No live network/services dependency: this only ever constructs values
-//! in-process, it never talks to `rust/services`.
+//! Dev-only: thin wrappers over the real VoteSecure primitives (keygen,
+//! encryption, signing, serialization), each returning an opaque handle.
+//! `circuit-toolchain/src/bin/gen_witness.ts` calls these in order to build a
+//! synthetic-but-real ballot-cast bundle for the circuit. In-process only.
 
 use ark_ed25519::EdwardsAffine;
 use votesecure::bulletins::{BallotCastContents, BulletinData};
@@ -86,11 +73,7 @@ pub fn generate_signing_keypair() -> SigningKeypairHandle {
 }
 
 /// Rebuilds a keypair from a fixed 32-byte seed -- only for reproducing a
-/// *known* key (e.g. matching `rust/services`' configured
-/// `dbb_signing_key_hex`), never for anything meant to stay secret.
-/// `votesecure::cryptography::SigningKey` is `ed25519_dalek::SigningKey`
-/// exactly (see that type alias's definition), so its own `from_bytes`
-/// constructor is what this calls.
+/// known key (e.g. `rust/services`' configured `dbb_signing_key_hex`).
 #[wasm_bindgen]
 pub fn signing_keypair_from_seed(seed: &[u8]) -> Result<SigningKeypairHandle, JsError> {
     let signing_key = SigningKey::from_bytes(&bytes32(seed, "seed")?);
@@ -116,27 +99,17 @@ pub struct ElectionPublicKeyHandle(pub(crate) ElectionKey);
 
 #[wasm_bindgen]
 impl ElectionPublicKeyHandle {
-    /// `pk_b` -- the half of this Naor-Yung key the `ballot_cast` circuit's
-    /// simple ElGamal relation actually checks (`v_b = message * pk_b^r`,
-    /// read out of the blob at `V_B_OFFSET`; see `main.nr`). `pk_a` only
-    /// matters for the Naor-Yung well-formedness proof, which the circuit
-    /// doesn't check, so it never needs to leave this handle.
+    /// `pk_b` -- the Naor-Yung half the circuit's ElGamal relation checks
+    /// (`v_b = message * pk_b^r`). `pk_a` never leaves the handle.
     #[wasm_bindgen(getter)]
     pub fn pk_b_bytes(&self) -> Vec<u8> {
         self.0.pk_b.ser()
     }
 }
 
-/// Replicates `rust/services/src/config.rs::load()`'s derivation of the
-/// election's public encryption key from its configured Naor-Yung secret
-/// scalar (`sk_b`, `election_secret_scalar_hex` in
-/// `rust/services/config/election.json`) -- **not** a fresh random keypair.
-/// Matching the live `rust/services` deployment's key here isn't strictly
-/// required anymore (`election_pubkey` is a `main.nr` public input, not a
-/// compile-time circuit constant -- see `relation.nr`'s docs, and
-/// `BallotPayout.sol`'s for the on-chain check that replaced it), but
-/// doing so anyway keeps this demo bundle representative of a ballot the
-/// live app would actually produce.
+/// Derives the election public key from the Naor-Yung secret scalar `sk_b`,
+/// mirroring `rust/services/src/config.rs` so the demo bundle matches the
+/// live backend.
 #[wasm_bindgen]
 pub fn derive_election_public_key(
     secret_scalar: &[u8],
@@ -164,11 +137,8 @@ pub fn test_ballot(seed: u64) -> BallotHandle {
     BallotHandle(Ballot::test_ballot(seed))
 }
 
-/// The plaintext `message` group element a ballot encodes to, before
-/// encryption -- the Noir circuit's `message_x`/`message_y` public input.
-/// Wraps `votesecure::cryptography::encode_ballot`, the same function
-/// `candidate_message.rs`'s `candidate_message_point` calls for real
-/// candidate selections.
+/// The plaintext `message` group element a ballot encodes to (the circuit's
+/// `message_x`/`message_y` input). Wraps `encode_ballot`.
 #[wasm_bindgen]
 pub fn encode_ballot_message(ballot: &BallotHandle) -> Result<Vec<u8>, JsError> {
     let elements = encode_ballot(&ballot.0).map_err(|e| JsError::new(&e))?;
@@ -309,11 +279,7 @@ pub fn build_ballot_cast_blob(
     data.ser()
 }
 
-// ---- Noir-shaped point/scalar formatting ---------------------------------
-//
-// Thin exports of the same decode/limb helpers `noir_bridge.rs` and
-// `candidate_message.rs` already use for real cast ballots -- reused here
-// rather than duplicated.
+// ---- Noir-shaped point/scalar formatting (reuses noir_bridge helpers) ----
 
 /// The Noir circuit's 3x120-bit `noir-bignum` limb pair for one curve point.
 #[wasm_bindgen]

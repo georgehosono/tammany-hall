@@ -5,9 +5,9 @@ license = "Apache-2.0"
 edition = "2024"
 
 [dependencies]
-cryptography = { git = "ssh://git@github.com/FreeAndFair/VoteSecure.git", tag = "v1_4", package = "cryptography" }
-vser_derive = { git = "ssh://git@github.com/FreeAndFair/VoteSecure.git", tag = "v1_4", package = "vser_derive" }
-custom_warning_macro = { git = "ssh://git@github.com/FreeAndFair/VoteSecure.git", tag = "v1_4", package = "custom_warning_macro" }
+cryptography = { git = "https://github.com/FreeAndFair/VoteSecure.git", tag = "v1_4", package = "cryptography" }
+vser_derive = { git = "https://github.com/FreeAndFair/VoteSecure.git", tag = "v1_4", package = "vser_derive" }
+custom_warning_macro = { git = "https://github.com/FreeAndFair/VoteSecure.git", tag = "v1_4", package = "custom_warning_macro" }
 sha3 = "0.10"
 hex = "0.4"
 

@@ -6,17 +6,9 @@ import relationsLibArtifact from "../../payout-contracts/out/HonkVerifier.sol/Re
 import zkTranscriptLibArtifact from "../../payout-contracts/out/HonkVerifier.sol/ZKTranscriptLib.json";
 import type { NoirMessageLimbs } from "./noir-prove";
 
-// Noir/UltraHonk path (ballot-circuit/). Exported as plain ABI/bytecode
-// constants, not bundled with any shared "where does the deployed address
-// live" state -- each page that deploys or claims against a contract owns
-// that decision itself (see `loadOrCreatePrivateKey`/`loadAddress`'s docs).
-//
-// `HonkVerifier` calls into two external libraries (`RelationsLib`,
-// `ZKTranscriptLib`, deployed separately per `forge build --sizes` -- this
-// is what keeps `HonkVerifier` itself under the EIP-170 size limit), so
-// its bytecode ships with unlinked placeholder addresses that
-// `linkHonkVerifierBytecode` fills in after those two libraries are
-// deployed.
+// ABI/bytecode for the on-chain payout path. `HonkVerifier` links two external
+// libraries (to stay under EIP-170), so its bytecode ships with unlinked
+// placeholders that `linkHonkVerifierBytecode` fills in post-deploy.
 export const ballotPayoutAbi = ballotPayoutArtifact.abi;
 export const ballotPayoutBytecode = ballotPayoutArtifact.bytecode.object as Hex;
 export const honkVerifierAbi = honkVerifierArtifact.abi;
@@ -26,11 +18,8 @@ export const zkTranscriptLibAbi = zkTranscriptLibArtifact.abi;
 export const zkTranscriptLibBytecode = zkTranscriptLibArtifact.bytecode
 	.object as Hex;
 
-/** Patches `RelationsLib`/`ZKTranscriptLib`'s deployed addresses into
- * `HonkVerifier`'s unlinked creation bytecode, standard Solidity external
- * library linking -- `forge`/`hardhat` do this automatically, but deploying
- * raw bytecode from the browser means doing it by hand using the exact
- * byte offsets solc recorded in `bytecode.linkReferences`. */
+/** Solidity library linking done by hand: patches the two libraries' deployed
+ * addresses into `HonkVerifier`'s bytecode at solc's recorded offsets. */
 export function linkHonkVerifierBytecode(
 	relationsLibAddress: Address,
 	zkTranscriptLibAddress: Address,
@@ -63,9 +52,7 @@ export function linkHonkVerifierBytecode(
 	return `0x${code}` as Hex;
 }
 
-/** `noir-bignum`'s 3x120-bit limb layout, formatted the same
- * `0x`-hex-per-limb way `votesecure-js` produces, from a contract's plain
- * `uint256` view-getter return value. */
+/** A contract `uint256` getter -> the `0x`-hex limb form `votesecure-js` uses. */
 function uint256ToLimb(v: bigint): string {
 	return `0x${v.toString(16)}`;
 }
@@ -78,11 +65,9 @@ export type BallotPayoutView = {
 	electionHash: Hex;
 };
 
-/** Reads a deployed `BallotPayout`'s state needed to prove/claim
- * against it. Named `readContract` calls rather than one array of field
- * names destructured positionally: the two orderings drifting independently
- * (e.g. adding a field to one but not the other) used to be a silent
- * wrong-limb-assigned-to-wrong-coordinate bug rather than a type error. */
+/** Reads a deployed `BallotPayout`'s state for proving/claiming. Named getters,
+ * not a positional array -- a drift between the two orderings would silently
+ * assign the wrong limb to the wrong coordinate. */
 export async function readBallotPayoutView(
 	publicClient: PublicClient,
 	address: Address,
@@ -172,28 +157,20 @@ export async function readBallotPayoutView(
 	};
 }
 
-// `services`' real `election_hash` (`string_to_election_hash("general-2026")`)
-// is 64 bytes (SHA3-512), which doesn't fit a `bytes32` constructor arg --
-// these are its two 32-byte halves. `NOIR_ELECTION_HASH` is `keccak256` of
-// their concatenation: a deterministic fingerprint of the real value, not
-// the value itself -- informational only either way, see
-// `BallotPayout.sol`'s docs on `electionHash`.
+// The real `election_hash` is 64 bytes (SHA3-512); these are its two halves.
+// `keccak256` of their concatenation is the `bytes32` fingerprint the contract
+// records -- informational only (see `BallotPayout.sol`).
 export const NOIR_ELECTION_HASH_HI: Hex =
 	"0x100d5a1546a59366b480fbe8a5afb977f53398992cf3f385dda7c50dacfbf48e";
 export const NOIR_ELECTION_HASH_LO: Hex =
 	"0xa15e0e7fe78c41b2a83d0017198f9cca4c807c21c02ece30ec3eceafbfe2457e";
 
 export const DEFAULT_RPC_URL = "http://127.0.0.1:8545";
-// services/src/main.rs -- VoteSecure's own authority/ballotbox/authentication
-// server.
+// The `services` backend (authority / ballotbox / authentication).
 export const SERVICES_URL = "http://localhost:3001";
 
-/** Loads (or creates and persists) a burner private key under `storageKey`.
- * Deliberately takes the key as a parameter rather than using one fixed
- * constant: each page that needs a signer owns its own storage key, so
- * e.g. Deploy Contract and Sell Vote never share a wallet -- there's no
- * reason a vote-seller should be the same identity as whoever deployed the
- * contract they're claiming from. */
+/** Loads or creates a burner key under `storageKey`. Per-page key so Deploy
+ * Contract and Sell Vote don't share a wallet. */
 export function loadOrCreatePrivateKey(storageKey: string): Hex {
 	const stored = localStorage.getItem(storageKey);
 	if (stored && /^0x[0-9a-fA-F]{64}$/.test(stored)) {
@@ -204,10 +181,7 @@ export function loadOrCreatePrivateKey(storageKey: string): Hex {
 	return key;
 }
 
-/** Loads a previously-saved address under `storageKey`, if any. Like
- * `loadOrCreatePrivateKey`, deliberately generic rather than one shared
- * constant -- a page may remember its own last-used address for
- * convenience, but must never read another page's. */
+/** Loads a previously-saved address under `storageKey`, if any. */
 export function loadAddress(storageKey: string): Hex | null {
 	const stored = localStorage.getItem(storageKey);
 	return stored && /^0x[0-9a-fA-F]{40}$/.test(stored) ? (stored as Hex) : null;
@@ -217,10 +191,8 @@ export function saveAddress(storageKey: string, address: Hex) {
 	localStorage.setItem(storageKey, address);
 }
 
-// viem's `BaseError` decodes reverted custom errors (`AlreadyClaimed`,
-// `InvalidProof`, `InsufficientBalance`, `PayoutFailed`) into a readable
-// `shortMessage` automatically, given the ABI -- surfacing that beats a
-// generic "execution reverted".
+// viem decodes reverted custom errors into a readable `shortMessage` given
+// the ABI; surface that instead of a generic "execution reverted".
 export function describeError(e: unknown): string {
 	if (e && typeof e === "object" && "shortMessage" in e) {
 		return String((e as { shortMessage: unknown }).shortMessage);
@@ -228,8 +200,6 @@ export function describeError(e: unknown): string {
 	return String(e);
 }
 
-/** A block for a verbatim value (address, hash, ciphertext). Token-driven, so
- * it takes on the surrounding surface: `bg-muted` + `--radius` + the surface's
- * `--font-mono` (JetBrains Mono everywhere except the verifier's Plex Mono). */
+/** Token-driven block for a verbatim value (address, hash, ciphertext). */
 export const codeBlockClass =
 	"rounded-md bg-muted p-3 font-mono text-xs break-all text-foreground";

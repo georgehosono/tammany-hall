@@ -1,18 +1,7 @@
-//! Computes a candidate's Ristretto `message` point -- one of the
-//! `ballot-circuit` Noir circuit's public inputs (`message_x`/
-//! `message_y`) -- entirely client-side, from the plain `Election` JSON the
-//! frontend already fetches from `services`' `GET /authority/election` for
-//! candidate display. No live ballot data is needed: `message` is a
-//! deterministic function of the election and the chosen candidate alone,
-//! via `Election::candidate_id_to_ballot` and `encode_ballot`.
-//!
-//! Also exports `election_crypto_point_limbs`, computing the circuit's other
-//! two per-election public inputs (`dbb_pubkey_x`/`_y`,
-//! `election_pubkey_x`/`_y` -- see `main.nr`'s docs for why these are public
-//! inputs, not compile-time constants) from that same JSON, so a deployer
-//! never has to hardcode them: `Election` already carries the real
-//! `dbb_verifying_key`/`election_public_key` this deployment's `services`
-//! backend is actually using.
+//! Computes the circuit's per-election public inputs client-side from the
+//! `Election` JSON (`GET /authority/election`): `message` for a candidate
+//! (`candidate_message_point`), and the DBB/election keys
+//! (`election_crypto_point_limbs`). No live ballot data needed.
 
 use ark_ec::AdditiveGroup;
 use ark_ec::twisted_edwards::TECurveConfig;
@@ -25,12 +14,7 @@ use wasm_bindgen::prelude::*;
 use crate::noir_bridge::{edwards_decode, fq_limbs};
 
 // ---- Ristretto255 native decode -----------------------------------------
-//
-// Depends only on bare `ark-ed25519`/`ark-ff` field arithmetic, like
-// `noir_bridge.rs`'s `edwards_decode` -- no R1CS/circuit-building machinery
-// needed for plain decoding. Validated below (`decodes_real_points_onto_the_curve`)
-// against real `curve25519-dalek` points. `demo_bindings.rs` reuses this
-// (via `pub(crate)`) for the same decode over synthetic demo points.
+// Validated against real curve25519-dalek points in the test below.
 
 fn is_negative(x: Ed25519Fq) -> bool {
     x.into_bigint().is_odd()
@@ -68,7 +52,6 @@ fn invsqrt(x: Ed25519Fq) -> Ed25519Fq {
 }
 
 /// Ristretto255 point decode: canonical 32-byte encoding -> affine `(x, y)`.
-/// `pub(crate)`: also used by `demo_bindings.rs`.
 pub(crate) fn ristretto_decode(bytes: [u8; 32]) -> EdwardsAffine {
     let s = Ed25519Fq::from_le_bytes_mod_order(&bytes);
     let ss = s * s;
@@ -132,10 +115,8 @@ pub fn candidate_message_point(
     })
 }
 
-/// The Noir circuit's `dbb_pubkey_x`/`_y` and `election_pubkey_x`/`_y`
-/// public inputs, as `noir-bignum`'s 3x120-bit limbs -- one pair of getters
-/// per point, `PointLimbs`-shaped (`x()`/`y()`), matching
-/// `demo_bindings.rs`'s `PointLimbs`.
+/// The circuit's `dbb_pubkey_*` and `election_pubkey_*` public inputs, as
+/// noir-bignum 3x120-bit limbs.
 #[wasm_bindgen]
 pub struct ElectionCryptoLimbs {
     dbb_pubkey_x: Vec<String>,
@@ -164,11 +145,8 @@ impl ElectionCryptoLimbs {
     }
 }
 
-/// `election_json` is the raw JSON body of `GET /authority/election` (same
-/// input `candidate_message_point` takes). `dbb_verifying_key` is a real
-/// ed25519 point (Edwards decode); `election_public_key.pk_b` is a real
-/// Ristretto point -- see `demo_bindings.rs`'s `ElectionPublicKeyHandle` for
-/// why `pk_b` specifically is the half the circuit checks.
+/// `dbb_verifying_key` is an ed25519 point; `election_public_key.pk_b` is a
+/// Ristretto point (the Naor-Yung half the circuit checks).
 #[wasm_bindgen]
 pub fn election_crypto_point_limbs(election_json: &str) -> Result<ElectionCryptoLimbs, JsError> {
     let election: Election = serde_json::from_str(election_json)
@@ -205,13 +183,8 @@ mod tests {
     use curve25519_dalek::constants::RISTRETTO_BASEPOINT_POINT;
     use curve25519_dalek::scalar::Scalar;
 
-    /// Checks this file's ported `ristretto_decode` against the one
-    /// property that matters most for a transcription mistake to violate:
-    /// the decoded `(x, y)` genuinely satisfies edwards25519's curve
-    /// equation `-x^2 + y^2 = 1 + d*x^2*y^2`, for real
-    /// `curve25519-dalek`-encoded points (not just points this file made
-    /// up itself, which would validate a self-consistent but wrong
-    /// algorithm just as happily).
+    /// The decoded `(x, y)` must satisfy edwards25519's curve equation, for
+    /// real curve25519-dalek points (not ones this file encoded itself).
     #[test]
     fn decodes_real_points_onto_the_curve() {
         let points = [

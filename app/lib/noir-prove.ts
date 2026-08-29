@@ -1,18 +1,11 @@
-// Client-side Noir/UltraHonk proving -- this is the entire point of the
-// Noir/Barretenberg backend (see ballot-circuit/'s design notes): the
-// browser generates the proof itself, so the one real secret in this
-// relation (the ballot randomizer `w`) never leaves it. `@aztec/bb.js`'s
-// browser build bundles its own WASM inline (no CDN fetch) and falls back
-// to single-threaded execution when cross-origin isolation isn't available,
-// so this works with no special server configuration -- just slower without
-// it. Dynamically imported (not a static top-level import) so these
-// browser-only packages never load during SSR.
+// Client-side Noir/UltraHonk proving: the browser generates the proof, so the
+// ballot randomizer `w` never leaves the page. bb.js's browser build inlines
+// its WASM and runs single-threaded without cross-origin isolation. Everything
+// here is dynamically imported so it never loads during SSR.
 
 import type { Hex } from "viem";
 
-// Everything `Noir.execute` needs except `w` (the ballot randomizer, the
-// one genuinely secret value in this relation -- it never leaves this
-// page). Produced by `fetchAndDecodePublicFields` below.
+// Everything `Noir.execute` needs except `w`. From `fetchAndDecodePublicFields`.
 export type NoirPublicFields = {
 	sig_point_x: [string, string, string];
 	sig_point_y: [string, string, string];
@@ -20,11 +13,8 @@ export type NoirPublicFields = {
 	blob: number[];
 };
 
-/** The Noir circuit's `message_x`/`message_y` public inputs -- `noir-bignum`'s
- * 3x120-bit limbs, as `0x`-hex strings. Computed by `votesecure-js`'s
- * `candidate_message_point` (deploy-contract) or read straight off a
- * deployed `BallotPayout`'s `messageX0..2`/`messageY0..2` getters
- * (sell-vote) -- either way, the same shape the circuit expects. */
+/** A curve point as the circuit's `x`/`y` public inputs: noir-bignum 3x120-bit
+ * limbs, `0x`-hex. */
 export type NoirMessageLimbs = {
 	x: [string, string, string];
 	y: [string, string, string];
@@ -45,15 +35,9 @@ function base64ToBytes(b64: string): Uint8Array {
 	return Uint8Array.from(binary, (c) => c.charCodeAt(0));
 }
 
-/**
- * Fetches a real cast ballot's *public* fields (blob bytes, DBB signature)
- * from `services`' plain, generic bulletin-board read
- * (`GET /ballotbox/bulletin/{tracker}` -- nothing vote-selling-specific
- * about it, `services` never knows this is for selling a vote) and decodes
- * them into the Noir circuit's input shape entirely client-side, via
- * `votesecure-js` (see its `noir_bridge` module) -- no server anywhere does
- * Noir-specific work. Never touches the randomizer.
- */
+/** Fetches a cast ballot's public fields (blob, DBB signature) from the
+ * generic bulletin read `GET /ballotbox/bulletin/{tracker}` and decodes them
+ * into the circuit's input shape client-side via `votesecure-js`. */
 export async function fetchAndDecodePublicFields(
 	servicesUrl: string,
 	castTracker: string,
@@ -65,8 +49,7 @@ export async function fetchAndDecodePublicFields(
 		const body = await res.json().catch(() => ({}));
 		throw new Error(body.error ?? `HTTP ${res.status}`);
 	}
-	// `BulletinResponse` is a serde newtype wrapper around the base64 blob,
-	// so it serializes transparently as a plain JSON string, not an object.
+	// `BulletinResponse` is a serde newtype, so it's a plain JSON string.
 	const b64: string = await res.json();
 
 	const { default: init, decode_ballot_cast_noir_fields } = await import(
@@ -82,9 +65,7 @@ export async function fetchAndDecodePublicFields(
 	};
 }
 
-/// `noir-bignum`'s 3x120-bit little-endian limb layout, computed with plain
-/// `BigInt` arithmetic -- no cryptography, so this is safe (and correct) to
-/// do directly in the browser on the randomizer's raw bytes.
+// noir-bignum 3x120-bit LE limbs via plain BigInt (no cryptography).
 function limbs120(bytesLe: Uint8Array): [string, string, string] {
 	let n = 0n;
 	for (let i = bytesLe.length - 1; i >= 0; i--) {
@@ -95,26 +76,16 @@ function limbs120(bytesLe: Uint8Array): [string, string, string] {
 	return [limb(0n), limb(120n), limb(240n)];
 }
 
-/** Path Vite resolves and code-splits at build time -- `nargo compile` must
- * have been run at least once in `ballot-circuit/` (see the repo README);
- * this is a gitignored build artifact, not source. */
+/** Gitignored build artifact -- run `nargo compile` in `ballot-circuit/` first
+ * (see the README). */
 async function loadCircuit() {
 	const mod = await import("../../ballot-circuit/target/ballot_cast.json");
 	return mod.default as { bytecode: string; abi: unknown };
 }
 
-/**
- * Proves the ballot-cast relation entirely in the browser: combines the
- * cast ballot's public fields (fetched server-side only because decoding
- * VoteSecure's binary bulletin format has no JS/TS implementation, see
- * `noir_bridge.rs`) with the caller's own randomizer (never sent anywhere),
- * the candidate this claim is for (`message`), the DBB/election keys this
- * claim's `BallotPayout` deployment expects (`dbbPubkey`/
- * `electionPubkey` -- real circuit public inputs now, not compile-time
- * constants, see `main.nr`'s docs), and the wallet address the payout
- * should be bound to (`claimerAddress`) to execute the circuit and generate
- * a real UltraHonk proof.
- */
+/** Proves the ballot-cast relation in the browser: the ballot's public fields
+ * + the caller's randomizer + `message` (candidate) + `dbbPubkey`/`electionPubkey`
+ * + `claimerAddress` -> a real UltraHonk proof. */
 export async function proveBallotCast(
 	publicFields: NoirPublicFields,
 	randomizerB64: string,
@@ -140,11 +111,8 @@ export async function proveBallotCast(
 		w,
 		message_x: message.x,
 		message_y: message.y,
-		// A 160-bit Ethereum address fits losslessly in a native `Field`
-		// (BN254, ~254 bits) -- passed straight through as a hex string, the
-		// same way `sig_scalar` already is; no limb-splitting needed. See
-		// `main.nr`'s docs for why this doesn't need to be constrained
-		// inside the circuit to still bind the payout to this address.
+		// A 160-bit address fits in a Field; passed straight through like
+		// `sig_scalar`, no limb-splitting.
 		claimer_address: claimerAddress,
 		dbb_pubkey_x: dbbPubkey.x,
 		dbb_pubkey_y: dbbPubkey.y,
@@ -152,27 +120,19 @@ export async function proveBallotCast(
 		election_pubkey_y: electionPubkey.y,
 	};
 
-	// biome-ignore lint/suspicious/noExplicitAny: `CompiledCircuit`'s `abi` type is deliberately opaque here -- the JSON asset is trusted, not user input.
+	// biome-ignore lint/suspicious/noExplicitAny: trusted JSON asset, opaque abi type.
 	const noir = new Noir(circuit as any);
 	const { witness } = await noir.execute(inputs);
 
-	// `srsSize` must be given explicitly for the browser WASM backend --
-	// unlike Node (which auto-negotiates CRS/SRS size against the circuit
-	// at proving time), the browser backend errors ("trying to get too many
-	// points") against its smaller default. 2^20, matching this circuit's
-	// size (`HonkVerifier.sol`'s own `N` constant).
+	// The browser backend needs an explicit srsSize (Node auto-negotiates).
+	// 2^20 matches this circuit's size (`HonkVerifier.sol`'s `N`).
 	const api = await Barretenberg.new({ srsSize: 1 << 20 });
 	try {
 		const backend = new UltraHonkBackend(circuit.bytecode, api);
 		const proofData = await backend.generateProof(witness, {
 			verifierTarget: "evm",
 		});
-		// `main.nr`'s public inputs are ordered by declaration
-		// (`message_x[0..3]`, `message_y[0..3]`, `claimer_address`,
-		// `dbb_pubkey_x[0..3]`, `dbb_pubkey_y[0..3]`,
-		// `election_pubkey_x[0..3]`, `election_pubkey_y[0..3]`), then the
-		// return value (the nullifier) appended last -- not index 0. See
-		// `BallotPayout.sol`'s docs.
+		// The nullifier is the circuit's return value -- last, not index 0.
 		const nullifier = proofData.publicInputs[proofData.publicInputs.length - 1];
 		return {
 			nullifier: nullifier as Hex,
