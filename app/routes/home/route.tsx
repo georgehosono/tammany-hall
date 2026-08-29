@@ -1,123 +1,262 @@
 import { ArrowRight } from "lucide-react";
 import { Link } from "react-router";
 import { Button } from "~/components/ui/button";
-import {
-	Card,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
+import type { RouteHandle } from "~/lib/surface";
 import type { Route } from "./+types/route";
+
+// Home uses the same `official` surface as the Voting App -- navy masthead,
+// Public Sans, flat cards, hairline rules.
+export const handle = { surface: "official" } satisfies RouteHandle;
 
 export function meta(_: Route.MetaArgs) {
 	return [
 		{ title: "Tammany Hall" },
 		{
 			name: "description",
-			content: "A demonstration of election vulnerabilities",
+			content:
+				"A research demo of a vote-selling attack against VoteSecure, an internet voting platform intended for elections for US government.",
 		},
 	];
 }
 
-// Home has no `handle` -- it uses the default `neutral` surface (the research
-// demo's own layer). Each card is tagged with the party that runs that page,
-// which the pages themselves then look the part of.
-const PARTY_TAG: Record<string, string> = {
-	authority: "text-blue-800",
-	verifier: "text-amber-700",
-	buyer: "text-red-700",
-};
+const VOTESECURE_URL = "https://github.com/FreeAndFair/VoteSecure";
 
-const STEPS = [
-	{
-		title: "1. Voting App",
-		tag: "Election Authority",
-		party: "authority",
-		description:
-			"Authenticate as a voter, pick a candidate, and cast a real, signed ballot through the digital ballot box.",
-		href: "/voting-app",
-	},
-	{
-		title: "2. Bulletins",
-		tag: "Election Authority",
-		party: "authority",
-		description:
-			"Browse every bulletin the digital ballot box has posted -- the public record a real deployment would publish.",
-		href: "/bulletins",
-	},
-	{
-		title: "3. Ballot Check",
-		tag: "Independent · separate device",
-		party: "verifier",
-		description:
-			"Play the ballot-check authority: respond to a voter's challenge and confirm their ballot was recorded honestly.",
-		href: "/ballot-check",
-	},
-	{
-		title: "4. Sell Your Vote",
-		tag: "Vote buyer",
-		party: "buyer",
-		description:
-			"Prove, in zero knowledge and entirely in your browser, that your cast ballot contains a specific candidate's vote -- then claim a payout from the buyer's contract without ever revealing your vote.",
-		href: "/sell-vote",
-	},
-] as const;
+const link =
+	"font-medium text-primary underline underline-offset-2 hover:no-underline";
+
+function Rule() {
+	return (
+		<div className="my-10 h-px" style={{ background: "var(--vi-rule)" }} />
+	);
+}
+
+function H2({ children }: { children: React.ReactNode }) {
+	return <h2 className="vi-display mt-2 mb-3 text-2xl">{children}</h2>;
+}
+
+function H3({ children }: { children: React.ReactNode }) {
+	return <h3 className="vi-display mt-8 mb-2 text-lg">{children}</h3>;
+}
+
+function P({ children }: { children: React.ReactNode }) {
+	return (
+		<p className="mt-3 text-[15px] leading-relaxed text-foreground">
+			{children}
+		</p>
+	);
+}
 
 export default function Home() {
 	return (
-		<main className="flex-1 bg-background">
-			{/* The hero is always dark -- an intentional anchor for the demo. */}
-			<section className="bg-[#020617] py-20 text-white">
-				<div className="container mx-auto max-w-3xl px-6">
-					<h1 className="mb-6 font-mono text-5xl font-extrabold tracking-tight text-blue-400 md:text-6xl">
+		<>
+			<div className="px-6 py-3.5" style={{ background: "var(--vi-masthead)" }}>
+				<div className="container mx-auto flex items-center gap-3">
+					<span
+						className="text-[15px] font-bold"
+						style={{ color: "var(--vi-masthead-foreground, #fff)" }}
+					>
 						Tammany Hall
-					</h1>
-					<p className="mb-10 text-xl leading-relaxed text-slate-300">
-						A research demo a vote selling attack against
-						<a href="https://github.com/FreeAndFair/VoteSecure/">VoteSecure,</a>
-						an internet voting platform intended for use in elections for US
+					</span>
+					<span
+						className="text-md"
+						style={{ color: "var(--vi-masthead-muted)" }}
+					>
+						|
+					</span>
+					<span
+						className="text-sm"
+						style={{ color: "var(--vi-masthead-muted)" }}
+					>
+						the dangers of internet voting
+					</span>
+				</div>
+			</div>
+
+			<main className="flex-1 bg-background px-6 py-12">
+				<div className="mx-auto w-full max-w-3xl">
+					<h1 className="vi-display text-4xl md:text-5xl">Tammany Hall</h1>
+					<p className="mt-4 text-lg leading-relaxed text-foreground">
+						A research demo of a vote-selling attack against{" "}
+						<a
+							className={link}
+							href={VOTESECURE_URL}
+							target="_blank"
+							rel="noreferrer"
+						>
+							VoteSecure
+						</a>
+						, an internet voting platform intended for use in elections for US
 						government. Security researchers have long considered internet
 						voting unfit for high-stakes elections, and this is the clearest
 						demonstration of why.
 					</p>
-					<Button
-						asChild
-						size="lg"
-						className="h-14 bg-blue-600 px-8 font-bold text-white hover:bg-blue-700"
-					>
-						<Link to="/voting-app">
-							Start: Cast a Ballot
-							<ArrowRight className="ml-2 h-5 w-5" />
-						</Link>
-					</Button>
-				</div>
-			</section>
 
-			<section className="container mx-auto px-6 py-24">
-				<h2 className="mb-3 text-center text-3xl font-bold">Walk the flow</h2>
-				<p className="mx-auto mb-10 max-w-xl text-sm text-muted-foreground">
-					Each page is run by a different party -- the tag on each card -- and
-					looks the part. The buyer deploys the payout contract from the CLI (
-					<code>circuit-toolchain</code>'s <code>pnpm deploy-contract</code>).
-				</p>
-				<div className="mx-auto grid max-w-4xl gap-6 md:grid-cols-2">
-					{STEPS.map((step) => (
-						<Link key={step.href} to={step.href}>
-							<Card className="h-full transition-shadow hover:shadow-md">
-								<CardHeader>
-									<span
-										className={`text-[11px] font-bold uppercase tracking-wide ${PARTY_TAG[step.party]}`}
-									>
-										{step.tag}
-									</span>
-									<CardTitle>{step.title}</CardTitle>
-									<CardDescription>{step.description}</CardDescription>
-								</CardHeader>
-							</Card>
+					<div className="mt-6 flex flex-wrap gap-3">
+						<Button asChild className="h-11">
+							<Link to="/voting-app">
+								Open the Voting App
+								<ArrowRight className="ml-2 size-4" />
+							</Link>
+						</Button>
+						<Button asChild variant="outline" className="h-11">
+							<Link to="/sell-vote">Sell Your Vote</Link>
+						</Button>
+					</div>
+
+					<Rule />
+
+					<H2>Voting</H2>
+					<P>
+						This site runs a mock election using the VoteSecure SDK. You can go
+						through the same ballot-casting flow VoteSecure's users would.
+						Here's how it works.
+					</P>
+
+					<H3>Submitting a vote</H3>
+					<P>
+						The Voting Application is your main way of interacting with the
+						election. You can reach it at{" "}
+						<Link className={link} to="/voting-app">
+							/voting-app
 						</Link>
-					))}
+						. The voting app encrypts your choices and lets you submit your
+						ballot. Once you submit your ballot, you will see a{" "}
+						<strong>ballot tracker</strong>.
+					</P>
+					<P>
+						You can <em>submit</em> any number of votes. You can only{" "}
+						<em>cast</em> one vote, and only cast votes get counted in the final
+						tally. You can <em>check</em> a vote after submitting it, and you
+						can cast a vote after checking it.
+					</P>
+					<P>
+						For this demo, anyone is allowed to vote. Every time you load{" "}
+						<Link className={link} to="/voting-app">
+							/voting-app
+						</Link>{" "}
+						you are issued a new pseudonym to vote under. This makes it easy to
+						test multiple different flows. VoteSecure includes a system for
+						authenticating voters, but we ignore it for this demo.
+					</P>
+
+					<H3>Checking your vote (optional)</H3>
+					<P>
+						VoteSecure's checking protocol lets you decrypt your ballot on a
+						second device. Here's how to do it:
+					</P>
+					<ol className="mt-3 space-y-3 text-[15px] leading-relaxed text-foreground">
+						<li className="flex gap-3">
+							<span className="font-semibold text-primary tabular-nums">
+								1.
+							</span>
+							<span>
+								Choose <em>Check Ballot</em> on your Voting App.
+							</span>
+						</li>
+						<li className="flex gap-3">
+							<span className="font-semibold text-primary tabular-nums">
+								2.
+							</span>
+							<span>
+								Open your Ballot Check App by navigating to{" "}
+								<Link className={link} to="/ballot-check">
+									/ballot-check
+								</Link>{" "}
+								on another device. If you don't have another device, just open
+								it in another tab for this demo.
+							</span>
+						</li>
+						<li className="flex gap-3">
+							<span className="font-semibold text-primary tabular-nums">
+								3.
+							</span>
+							<span>
+								Paste your <strong>ballot tracker</strong> from your Voting App
+								into your Ballot Check App.
+							</span>
+						</li>
+						<li className="flex gap-3">
+							<span className="font-semibold text-primary tabular-nums">
+								4.
+							</span>
+							<span>
+								Verify that the BCA public key on the Voting App matches the one
+								on the Ballot Check App.
+								<span className="mt-1.5 block border-l-2 border-[color:var(--vi-rule)] pl-3 text-[13px] text-muted-foreground">
+									The string you see on the Voting App is just what VoteSecure's
+									SDK gives us. It's buggy, and the numbers won't match even
+									when they should. Just click approve.
+								</span>
+							</span>
+						</li>
+						<li className="flex gap-3">
+							<span className="font-semibold text-primary tabular-nums">
+								5.
+							</span>
+							<span>
+								View your ballots on the Ballot Check App. Verify that the
+								ballot shown is the one you submitted. If it is, great! If not,
+								you can't really do anything.
+							</span>
+						</li>
+					</ol>
+
+					<H3>Casting your ballot</H3>
+					<P>
+						You can cast your ballot without checking it. You can also cast a
+						vote that you've already checked. To cast your vote, simply select{" "}
+						<strong>Cast My Ballot</strong> on your Voting App.
+					</P>
+
+					<Rule />
+
+					<H2>Bulletin Board</H2>
+					<P>
+						You can view all the bulletins for the election at{" "}
+						<Link className={link} to="/bulletins">
+							/bulletins
+						</Link>
+						. These include records of every ballot submitted and cast. The
+						bulletin board also includes the ciphertext of every encrypted vote.
+					</P>
+
+					<Rule />
+
+					<H2>Selling your vote</H2>
+					<P>
+						Selling your vote is as easy as casting it! Before casting your
+						vote, navigate to{" "}
+						<Link className={link} to="/sell-vote">
+							/sell-vote
+						</Link>{" "}
+						and see who is buying votes. If you vote for the right person, you
+						can get paid!
+					</P>
+					<P>
+						To sell your vote, submit a ballot for the right candidate. Choose
+						to <em>check</em> the ballot instead of casting it. When you check
+						your ballot, you will see your <strong>ballot randomizer</strong>.
+						This is a secret piece of information that the Voting App and Ballot
+						Check App aren't supposed to show you. But they have this info, so
+						it's possible for them to show it to you. Write down the ballot
+						randomizer.
+					</P>
+					<P>
+						Go back to the Voting App, and <em>cast</em> the ballot you just
+						checked. Write down your <strong>cast ballot tracker</strong>.
+					</P>
+					<P>
+						Go to{" "}
+						<Link className={link} to="/sell-vote">
+							/sell-vote
+						</Link>
+						. Paste your cast ballot tracker and randomizer into the right
+						fields. Click <em>Prove in Browser</em> to generate a zero-knowledge
+						proof of how you voted. This could take up to 5 minutes. Then click{" "}
+						<em>Claim Payout</em> to receive fake Ethereum to a fake wallet.
+					</P>
 				</div>
-			</section>
-		</main>
+			</main>
+		</>
 	);
 }
