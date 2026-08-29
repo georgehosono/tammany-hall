@@ -1,66 +1,20 @@
-## Foundry
+# payout-contracts
 
-**Foundry is a blazing fast, portable and modular toolkit for Ethereum application development written in Rust.**
+Foundry project for the vote-selling demo's on-chain half:
 
-Foundry consists of:
+- **`src/HonkVerifier.sol`** — the UltraHonk verifier, generated from the
+  `ballot-circuit` verification key by `circuit-toolchain`'s `pnpm gen-verifier`.
+  Do not edit by hand.
+- **`src/BallotPayoutHonk.sol`** — a per-candidate payout contract. It pins one
+  candidate's `message` plus the DBB and election public keys at construction,
+  checks a submitted proof's public inputs against them, calls the verifier, and
+  pays a fixed amount to the address carried in the proof — once per nullifier.
 
-- **Forge**: Ethereum testing framework (like Truffle, Hardhat and DappTools).
-- **Cast**: Swiss army knife for interacting with EVM smart contracts, sending transactions and getting chain data.
-- **Anvil**: Local Ethereum node, akin to Ganache, Hardhat Network.
-- **Chisel**: Fast, utilitarian, and verbose solidity REPL.
-
-## Documentation
-
-https://book.getfoundry.sh/
-
-## Usage
-
-### Build
-
-```shell
-$ forge build
+```bash
+forge build
+forge test        # runs against the real proof fixture in test/fixtures/
 ```
 
-### Test
-
-```shell
-$ forge test
-```
-
-### Format
-
-```shell
-$ forge fmt
-```
-
-### Gas Snapshots
-
-```shell
-$ forge snapshot
-```
-
-### Anvil
-
-```shell
-$ anvil
-```
-
-### Deploy
-
-```shell
-$ forge script script/Counter.s.sol:CounterScript --rpc-url <your_rpc_url> --private-key <your_private_key>
-```
-
-### Cast
-
-```shell
-$ cast <subcommand>
-```
-
-### Help
-
-```shell
-$ forge --help
-$ anvil --help
-$ cast --help
-```
+Deployment happens from the browser (`app/lib/ballot-payout.ts` +
+`/deploy-contract`), not from a Forge script. See the repo
+[`README.md`](../README.md).
