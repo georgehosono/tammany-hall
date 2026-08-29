@@ -4,22 +4,21 @@ This is a copy of the `protocol` crate from
 [FreeAndFair/VoteSecure](https://github.com/FreeAndFair/VoteSecure) at tag `v1_4`.
 We have not changed its sibling crates and still pull them directly from git.
 
+We made changes to compile VoteSecure Voting Application and Ballot Check Application
+for WebAssembly. None of these changes are necessary for the actual vote selling protocol.
+
+## Patch file
 We've included our modifications at `./changes.patch`.
 This is a patch file showing the difference between the original VoteSecure repo
 and our modified version.
 You can run `git apply path/to/changes.patch` in the original VoteSecure repo
 to apply these changes.
 
-We have also deleted `src/trustee_protocols/` (key generation, mixnet, and
-threshold decryption — the tallying half of the protocol) and the
-`integration_tests*.rs` files from `src/participants/` and
-`src/trustee_protocols/`. This demo only exercises the Internet-facing
-participants (VA, EAS, DBB, BCA) up to a cast ballot; it never tallies. The
-deletion also drops the `ascent`, `strum`, `enum_dispatch`, `rand`,
-`generic-array`, and `stateright` dependencies, which nothing else in the
-crate used.
+This copy of the repository has also deleted parts of the library we don't use.
+We deleted `src/trustee_protocols` and the integration tests.
+The lets us avoid pulling in several dependencies.
 
-# Platform dependent behavior in ballot_check_context.
+## Platform dependent behavior in ballot_check_context.
 
 The `ballot_check_context` function in `src/cryptography.rs` creates a shared
 context between the Voting Application and Ballot Checking Application,
@@ -34,7 +33,7 @@ even when they had the same key.
 The fix is to use the hex representation of the compressed curve point,
 which is always the same for a given curve point and doesn't depend on the platform. 
 
-# Switch from std::time to web_time
+## Switch from std::time to web_time
 
 The original library uses `std::time::SystemTime::now` to get the current time.
 That function is not implemented in wasm32-unknown-unknown, the target used for

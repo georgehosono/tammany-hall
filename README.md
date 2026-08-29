@@ -1,28 +1,24 @@
-# vote-insecure
+# Tammany Hall
 
-A research demo of a **ballot-selling attack** against digital elections.
+Artifacts from "How to Buy an Election: Vote Selling Attacks Against Internet Voting Systems"
+(submitted to USENIX Security 2027)
 
-A voter casts a real, cryptographically signed ballot through a normal
-digital-ballot-box flow. They then prove — in zero knowledge, without revealing
-which candidate they voted for or any other secret — that their ballot encodes a
-specific candidate's vote. A per-candidate on-chain contract pays out against
-that proof, letting a vote buyer verify compliance without the voter ever
-disclosing their vote directly.
+This code implements an anonymous vote selling attack against
+[FreeAndFair/VoteSecure](https://github.com/FreeAndFair/VoteSecure/),
+an internet voting system.
+VoteSecure has yet to be used in a real election, but its authors explicitly
+designed it for used in elections for US government.
 
-**This system is intentionally insecure.** It exists to demonstrate the attack
-for education and research. Do not use any of it in a real election.
+A voter casts a ballot through their voting application.
+Then they create a zero knowledge proof revealing what candidate they voted for
+without revealing who they are. This lets them claim a payout from a smart contract
+with no risk of getting caught by law enforecement.
 
-The demo is a five-step walkthrough, each step run by a different party:
-
-| Step | Route | Party |
-|------|-------|-------|
-| 1. Cast a ballot | `/voting-app` | Election Authority |
-| 2. Browse the bulletin board | `/bulletins` | Election Authority |
-| 3. Check a ballot | `/ballot-check` | Independent ballot-check authority |
-| 4. Deploy the payout contract | `/deploy-contract` | Vote buyer |
-| 5. Sell your vote | `/sell-vote` | Vote buyer |
-
----
+## ⚠️ Warning ⚠️
+**Nothing here is ready for production.**
+The voting system here is intentionally incomplete,
+and the ZK proofs use hand rolled crypto.
+Please don't use this in a real election.
 
 ## Prerequisites
 
@@ -32,48 +28,19 @@ Install these before building:
 |------|--------------|---------|
 | **Node.js** | 22.x | <https://nodejs.org> |
 | **pnpm** | 11.x | `corepack enable` (or <https://pnpm.io/installation>) |
-| **Rust** | pinned nightly (`rust-toolchain.toml`) | <https://rustup.rs> — `rustup` installs the pinned toolchain automatically on first `cargo` run |
-| **Foundry** (`forge`, `anvil`) | 1.8.0 | `curl -L https://foundry.paradigm.xyz \| bash && foundryup` |
-| **Noir** (`nargo`) | `1.0.0-beta.26` | `curl -L https://raw.githubusercontent.com/noir-lang/noirup/main/install \| bash && noirup --version 1.0.0-beta.26` |
+| **Rust** | pinned nightly (`rust-toolchain.toml`) | <https://rustup.rs> |
+| **Foundry** (`forge`, `anvil`) | 1.8.0 | <https://www.getfoundry.sh/introduction/installation> |
+| **Noir** (`nargo`) | `1.0.0-beta.26` | <https://noir-lang.org/docs/installation> |
 
 `nargo`'s version must match `@noir-lang/noir_js` in
 [`circuit-toolchain/package.json`](circuit-toolchain/package.json) — a mismatch
 produces an incompatible circuit artifact.
 
-`wasm-pack` is **not** a separate install; it ships as a dev dependency and runs
-via `pnpm`.
-
-### Git over SSH to GitHub
-
-The vendored VoteSecure protocol library
-([`rust/vendor/`](rust/vendor/votesecure-protocol-library)) still resolves three
-sibling crates (`cryptography`, `vser_derive`, `custom_warning_macro`) over
-`ssh://git@github.com/FreeAndFair/VoteSecure.git`. `cargo build` needs a working
-SSH key registered with GitHub. (`.cargo/config.toml` already sets
-`git-fetch-with-cli = true`.)
-
----
-
 ## First-time build
 
-`pnpm dev` compiles the Rust→WASM crate for you, but it does **not** run `nargo`
-or `forge`. Two build artifacts are imported by the frontend, are gitignored,
-and must be generated once on a fresh clone:
-
-```bash
-pnpm install
-(cd circuit-toolchain && pnpm install)
-
-# ballot-circuit/target/ballot_cast.json  — the compiled Noir circuit
-(cd ballot-circuit && nargo compile)
-
-# payout-contracts/out/**  — the Solidity ABIs + bytecode
-(cd payout-contracts && forge build)
-```
-
-If you skip these, `pnpm dev`'s Vite build fails on the missing JSON imports.
-
----
+`pnpm build` compiles the Rust and WASM crates,
+runs `nargo` to build the zk-SNARK prover and verifier,
+and runs `forge` to build the smart contract.
 
 ## Run the demo
 
@@ -89,8 +56,7 @@ This starts three processes via `concurrently`:
   Authentication Service + Digital Ballot Box, bundled into one binary for the
   demo)
 
-Then open <http://localhost:5173> and walk the five steps. What you copy between
-pages:
+Then open <http://localhost:5173>.
 
 - **Step 1 → Step 3:** the ballot tracker
 - **Step 1 → Step 5:** the cast tracker and the ballot randomizer
@@ -120,6 +86,17 @@ least once first.
 
 ---
 
+## Routes in the web app
+
+| Step | Route | Party |
+|------|-------|-------|
+| 1. Cast a ballot | `/voting-app` | Election Authority |
+| 2. Browse the bulletin board | `/bulletins` | Election Authority |
+| 3. Check a ballot | `/ballot-check` | Independent ballot-check authority |
+| 4. Deploy the payout contract | `/deploy-contract` | Vote buyer |
+| 5. Sell your vote | `/sell-vote` | Vote buyer |
+
+
 ## Tests
 
 ```bash
@@ -143,7 +120,26 @@ cargo test --manifest-path rust/Cargo.toml   # Rust workspace (needs GitHub SSH)
 | `circuit-toolchain/` | Dev-time TS pipeline: compile / prove / generate the verifier and the demo witness |
 | `payout-contracts/` | Foundry: generated `HonkVerifier.sol` + the per-candidate `BallotPayout.sol` |
 
-See [`CLAUDE.md`](CLAUDE.md) for a deeper architecture tour.
+
+## Agents
+This demo was written with the help of Claude Code.
+See [`CLAUDE.md`](CLAUDE.md) for more information.
+
+## Cite
+Please cite as:
+```bib
+@inproceedings{how_to_buy_an_election_2026,
+  title = {},
+  booktitle = {},
+  author = {},
+  date = {},
+  publisher = {},
+  location = {},
+  url = {},
+  eventtitle = {},
+  langid = {english}
+}
+```
 
 ## License
 
