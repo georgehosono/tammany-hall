@@ -39,7 +39,7 @@ function pill(kind: string): { label: string; className: string } {
 		};
 	if (kind === "BallotCast")
 		return {
-			label: "RECORDED",
+			label: "CAST",
 			className: "bg-[#e7f6e8] text-[#14601f]",
 		};
 	return { label: "UNKNOWN", className: "bg-muted text-muted-foreground" };

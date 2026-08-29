@@ -74,7 +74,7 @@ export function SiteFooter() {
 			<div className="container mx-auto flex flex-col items-center justify-between gap-6 px-6 md:flex-row">
 				<Wordmark />
 				<span className="text-sm text-[color:var(--vi-shell-muted)]">
-					Tammany Hall — an intentionally insecure research demo.
+					Tammany Hall — the dangers of internet voting.
 				</span>
 			</div>
 		</footer>

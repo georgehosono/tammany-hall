@@ -1,9 +1,10 @@
-import { ClipboardCopy } from "lucide-react";
+import { Check, ClipboardCopy } from "lucide-react";
 import { useState } from "react";
 
 /** A small "copy to clipboard" icon button with brief "copied" feedback.
  * Shared by any page that displays a tracker/key/ciphertext value someone
- * would want to copy verbatim. */
+ * would want to copy verbatim. The icon swaps to a check on success -- same
+ * footprint, so the surrounding value box never reflows. */
 export function CopyButton({
 	value,
 	title = "Copy",
@@ -21,11 +22,15 @@ export function CopyButton({
 		<button
 			type="button"
 			onClick={onClick}
-			title={title}
-			className="ml-1 text-muted-foreground transition-colors hover:text-foreground"
+			title={copied ? "Copied" : title}
+			aria-label={copied ? "Copied" : title}
+			className="ml-1 shrink-0 text-muted-foreground transition-colors hover:text-foreground"
 		>
-			<ClipboardCopy className="inline h-3.5 w-3.5" />
-			{copied && <span className="ml-1 text-xs text-primary">copied</span>}
+			{copied ? (
+				<Check className="inline h-3.5 w-3.5 text-primary" />
+			) : (
+				<ClipboardCopy className="inline h-3.5 w-3.5" />
+			)}
 		</button>
 	);
 }

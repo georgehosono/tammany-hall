@@ -33,6 +33,14 @@ even when they had the same key.
 The fix is to use the hex representation of the compressed curve point,
 which is always the same for a given curve point and doesn't depend on the platform. 
 
+## Expose the decrypted randomizers from the Ballot Check Application
+
+`BallotCheckOutput::PlaintextBallot` in
+`src/participants/ballot_check_application/sub_actors/ballot_check.rs` was
+`PlaintextBallot(Ballot)`; it is now `PlaintextBallot(Ballot, RandomizersStruct)`,
+returning the randomizers the BCA already decrypts (to decrypt the ballot).
+This lets the Ballot Check UI show the same `r_s` the Voting Application shows.
+
 ## Switch from std::time to web_time
 
 The original library uses `std::time::SystemTime::now` to get the current time.

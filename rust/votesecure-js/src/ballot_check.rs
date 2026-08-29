@@ -59,6 +59,7 @@ impl BallotCheckBuilder {
             ),
             election,
             ballot: None,
+            ballot_randomizer_b64: None,
             tracker: None,
             public_key_str: None,
             pseudonym: None,
@@ -74,6 +75,9 @@ pub struct BallotCheck {
     bca: BallotCheckApplicationActor,
     /// rank as a string because u128 isn't directly transferable to JS.
     ballot: Option<Ballot>,
+    /// Base64-encoded ballot randomizer `r_s`, recovered by the BCA while
+    /// decrypting the ballot. Same value the Voting Application shows.
+    ballot_randomizer_b64: Option<String>,
     /// Tracker string saved during `start()` for use in `confirm()`.
     tracker: Option<String>,
     public_key_str: Option<String>,
@@ -108,6 +112,14 @@ impl BallotCheck {
     #[wasm_bindgen(getter)]
     pub fn pseudonym(&self) -> Option<String> {
         self.pseudonym.clone()
+    }
+
+    /// Base64-encoded ballot randomizer `r_s` -- available after
+    /// `wait_for_randomizers()`. Same value the Voting Application exposes as
+    /// `ballot_randomizer_b64`.
+    #[wasm_bindgen(getter)]
+    pub fn ballot_randomizer_b64(&self) -> Option<String> {
+        self.ballot_randomizer_b64.clone()
     }
 
     /// Runs the BCA protocol up through decrypting and displaying the ballot.
@@ -215,8 +227,11 @@ impl BallotCheck {
             )))
             .map_err(|e| JsError::new(&e))?;
 
-        let plaintext = match output {
-            Some(SubprotocolOutput::BallotCheck(BallotCheckOutput::PlaintextBallot(b))) => b,
+        let (plaintext, randomizers) = match output {
+            Some(SubprotocolOutput::BallotCheck(BallotCheckOutput::PlaintextBallot(
+                b,
+                randomizers,
+            ))) => (b, randomizers),
             x => {
                 let s = format!("expected PlaintextBallot, got: {x:#?}");
                 error!("{}", &s);
@@ -224,6 +239,11 @@ impl BallotCheck {
             }
         };
         self.ballot = Some(plaintext);
+        // Same encoding the VA uses for `ballot_randomizer_b64`.
+        self.ballot_randomizer_b64 = randomizers
+            .randomizers
+            .first()
+            .map(|r| B64.encode(r.ser()));
 
         Ok(())
     }

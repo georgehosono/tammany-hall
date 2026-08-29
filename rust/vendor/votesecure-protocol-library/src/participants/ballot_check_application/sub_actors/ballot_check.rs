@@ -67,8 +67,11 @@ pub enum BallotCheckOutput {
     /// The BCA only sends messages to the Digital Ballot Box (DBB).
     SendMessage(ProtocolMsg),
 
-    /// Plaintext ballot shown to the user for manual checking.
-    PlaintextBallot(Ballot),
+    /// Plaintext ballot shown to the user for manual checking, plus the
+    /// randomizers the BCA decrypted to recover it. PATCH (Tammany Hall): the
+    /// randomizers were added so the Ballot Check UI can display the same
+    /// `r_s` the Voting Application shows -- see vendor/PATCHES.md.
+    PlaintextBallot(Ballot, RandomizersStruct),
 
     /// The protocol has succeeded.
     Success(),
@@ -262,8 +265,9 @@ impl BallotCheckActor {
 
                 self.state = SubState::CheckBallotCastOrNotStatus;
 
-                // Return decrypted ballot for user verification.
-                BallotCheckOutput::PlaintextBallot(decrypted_ballot)
+                // Return decrypted ballot (and the randomizers used) for
+                // user verification.
+                BallotCheckOutput::PlaintextBallot(decrypted_ballot, decrypted_randomizers)
             }
 
             (

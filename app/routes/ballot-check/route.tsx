@@ -1,6 +1,7 @@
 import { CheckCircle, Loader2, Search, XCircle } from "lucide-react";
 import { useState } from "react";
 import type { BallotCheck } from "votesecure-js";
+import { CopyButton } from "~/components/copy-button";
 import { VerifierPage } from "~/components/surfaces/verifier-page";
 import { Button } from "~/components/ui/button";
 import { SERVICES_URL } from "~/lib/ballot-payout";
@@ -32,6 +33,7 @@ type CheckState =
 	| {
 			phase: "awaiting_confirmation";
 			bca: BallotCheck;
+			ballotRandomizer: string;
 			step: "identity" | "action";
 	  }
 	| { phase: "complete"; passed: boolean }
@@ -92,7 +94,12 @@ export default function BallotCheckPage() {
 
 			await bca.wait_for_randomizers();
 
-			setState({ phase: "awaiting_confirmation", bca, step: "identity" });
+			setState({
+				phase: "awaiting_confirmation",
+				bca,
+				ballotRandomizer: bca.ballot_randomizer_b64 ?? "",
+				step: "identity",
+			});
 		} catch (err) {
 			setState({ phase: "error", message: String(err) });
 		}
@@ -209,6 +216,25 @@ export default function BallotCheckPage() {
 								);
 							})}
 						</div>
+
+						{state.ballotRandomizer && (
+							<div className="rounded-md border-2 border-border p-3">
+								<div className="flex items-center justify-between gap-2">
+									<Label>BALLOT RANDOMIZER r_s</Label>
+									<CopyButton
+										value={state.ballotRandomizer}
+										title="Copy randomizer"
+									/>
+								</div>
+								<p className="mt-1 font-mono text-[11.5px] break-all text-card-foreground">
+									{state.ballotRandomizer}
+								</p>
+								<p className="mt-1.5 text-[11px] text-muted-foreground">
+									The same secret the Voting App shows. With the cast tracker,
+									this is what the Sell Your Vote page needs.
+								</p>
+							</div>
+						)}
 
 						<div className="space-y-2.5">
 							<div className="flex items-center gap-2">
