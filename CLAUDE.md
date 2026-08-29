@@ -56,7 +56,7 @@ The system models a ballot-selling attack: a voter casts a real, signed ballot t
 - **Rust backend**: `rust/services` (Axum) — an in-process demo digital ballot box + election authority, run locally alongside the frontend by `pnpm dev`
 - **Noir / UltraHonk** (`ballot-circuit/`): the zero-knowledge circuit proving a cast ballot's EdDSA signature and ElGamal ciphertext encode a specific candidate's `message`, without revealing the ballot randomizer. Proved **client-side, in-browser** via `@aztec/bb.js` + `@noir-lang/noir_js` (`app/lib/noir-prove.ts`) — no server-side proving path.
 - **Foundry** (`payout-contracts/`) — Solidity: `HonkVerifier.sol` (generated from the circuit's verification key, transparent setup, no trusted ceremony) and `BallotPayout.sol` (per-candidate payout contract, checks the proof's public inputs against its constructor-pinned candidate `message`), deployed to a local `anvil` chain
-- **viem** — burner-wallet contract deployment/interaction from the frontend (`app/lib/ballot-payout.ts`)
+- **viem** — used by `circuit-toolchain`'s `pnpm deploy-contract` CLI (deploys the verifier + payout contract) and by the Sell Your Vote page (`app/lib/ballot-payout.ts` — reads contract state, submits the claim)
 - **shadcn/ui** (New York style) on Radix UI — component library in `app/components/ui/`
 - **Biome** — linting and formatting (tabs, double quotes for JS/TS)
 
@@ -67,12 +67,13 @@ The system models a ballot-selling attack: a voter casts a real, signed ballot t
 1. `gen_witness.ts` derives a real demo ballot-cast bundle (real ed25519 signature, real Ristretto ElGamal ciphertext) and writes `ballot-circuit/Prover.toml` (the witness). It does this by calling `rust/votesecure-js`'s WASM bindings (`demo_bindings.rs`) directly from Node — the same crate that shapes Noir inputs for real cast ballots in the browser — rather than duplicating the VoteSecure protocol's signing/encryption/serialization in TypeScript; `gen_witness.ts` itself only decides *which* demo values to use (reading the DBB/EAS keys and election secret scalar from `rust/services/config/election.json`) and in what order to call them. Run after changing that config. (The circuit takes the election parameters as public inputs, not compile-time constants, so nothing else needs regenerating when the config changes.)
 2. `prove_cli.ts` compiles/executes/proves the circuit against that witness, self-verifies, and writes `payout-contracts/test/fixtures/noir_calldata.json`.
 3. `gen_verifier.ts` regenerates `payout-contracts/src/HonkVerifier.sol` from the circuit's verification key.
+4. `deploy_contract.ts` (`pnpm deploy-contract`) deploys the verifier + a per-candidate `BallotPayout` to a local anvil via viem — the vote buyer's side of the attack, run from the CLI, not the web app.
 
 `votesecure-js`'s production `--target web` build (the one `pnpm dev`/`pnpm build` ship to the browser) includes these demo-only bindings unconditionally — no separate build/feature-gate — so it's slightly larger than the strict browser-facing surface needs, in exchange for one build of the crate.
 
 ### Key Structural Points
 
-**Routes** (`app/routes/`) use React Router's file-based routing defined in `app/routes.ts`: `home`, `election`, `bulletins`, `ballot-check`, `deploy-contract`, `sell-vote`. Each route file exports a default component and a `meta` function. No route uses a `loader` or `action` — every page is a client component that fetches from `services` / the chain in `useEffect` and dynamically imports the browser-only WASM and bb.js/noir_js modules.
+**Routes** (`app/routes/`) use React Router's file-based routing defined in `app/routes.ts`: `home`, `voting-app`, `bulletins`, `ballot-check`, `sell-vote`. Each route file exports a default component and a `meta` function. No route uses a `loader` or `action` — every page is a client component that fetches from `services` / the chain in `useEffect` and dynamically imports the browser-only WASM and bb.js/noir_js modules.
 
 **WASM integration**: `rust/votesecure-js` builds to `rust/votesecure-js/pkg/` and is imported by route components/libs (e.g. `app/lib/noir-prove.ts`, `app/lib/ballot-payout.ts`) for cryptography that must run in the browser (ballot decoding, candidate-message point computation, Noir input formatting).
 

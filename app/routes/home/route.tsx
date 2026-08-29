@@ -11,7 +11,7 @@ import type { Route } from "./+types/route";
 
 export function meta(_: Route.MetaArgs) {
 	return [
-		{ title: "VoteInsecure" },
+		{ title: "Tammany Hall" },
 		{
 			name: "description",
 			content: "A demonstration of election vulnerabilities",
@@ -23,14 +23,14 @@ export function meta(_: Route.MetaArgs) {
 // demo's own layer). Each card is tagged with the party that runs that page,
 // which the pages themselves then look the part of.
 const PARTY_TAG: Record<string, string> = {
-	authority: "text-blue-800 dark:text-blue-300",
-	verifier: "text-amber-700 dark:text-amber-400",
-	buyer: "text-red-700 dark:text-red-400",
+	authority: "text-blue-800",
+	verifier: "text-amber-700",
+	buyer: "text-red-700",
 };
 
 const STEPS = [
 	{
-		title: "1. Election",
+		title: "1. Voting App",
 		tag: "Election Authority",
 		party: "authority",
 		description:
@@ -54,19 +54,11 @@ const STEPS = [
 		href: "/ballot-check",
 	},
 	{
-		title: "4. Deploy Contract",
+		title: "4. Sell Your Vote",
 		tag: "Vote buyer",
 		party: "buyer",
 		description:
-			"Deploy a per-candidate BallotPayout contract to a local anvil chain -- the vote-buyer's side of the attack.",
-		href: "/deploy-contract",
-	},
-	{
-		title: "5. Sell Your Vote",
-		tag: "Vote buyer",
-		party: "buyer",
-		description:
-			"Prove, in zero knowledge and entirely in your browser, that your cast ballot contains a specific candidate's vote -- then claim a payout without ever revealing your vote.",
+			"Prove, in zero knowledge and entirely in your browser, that your cast ballot contains a specific candidate's vote -- then claim a payout from the buyer's contract without ever revealing your vote.",
 		href: "/sell-vote",
 	},
 ] as const;
@@ -78,18 +70,15 @@ export default function Home() {
 			<section className="bg-[#020617] py-20 text-white">
 				<div className="container mx-auto max-w-3xl px-6">
 					<h1 className="mb-6 font-mono text-5xl font-extrabold tracking-tight text-blue-400 md:text-6xl">
-						vote-insecure
+						Tammany Hall
 					</h1>
 					<p className="mb-10 text-xl leading-relaxed text-slate-300">
-						A research demo of a ballot-selling attack against digital
-						elections: a voter casts a real, signed ballot through the normal
-						flow, then proves -- in zero knowledge, without revealing which
-						candidate they voted for or any other secret -- that their ballot
-						contains a specific candidate's vote. A per-candidate on-chain
-						contract pays out against that proof, letting a vote-buyer verify
-						compliance without the voter ever disclosing their vote directly. It
-						is intentionally insecure, built for educational and research
-						purposes.
+						A research demo a vote selling attack against
+						<a href="https://github.com/FreeAndFair/VoteSecure/">VoteSecure,</a>
+						an internet voting platform intended for use in elections for US
+						government. Security researchers have long considered internet
+						voting unfit for high-stakes elections, and this is the clearest
+						demonstration of why.
 					</p>
 					<Button
 						asChild
@@ -106,9 +95,10 @@ export default function Home() {
 
 			<section className="container mx-auto px-6 py-24">
 				<h2 className="mb-3 text-center text-3xl font-bold">Walk the flow</h2>
-				<p className="mx-auto mb-10 max-w-xl text-center text-sm text-muted-foreground">
+				<p className="mx-auto mb-10 max-w-xl text-sm text-muted-foreground">
 					Each page is run by a different party -- the tag on each card -- and
-					looks the part.
+					looks the part. The buyer deploys the payout contract from the CLI (
+					<code>circuit-toolchain</code>'s <code>pnpm deploy-contract</code>).
 				</p>
 				<div className="mx-auto grid max-w-4xl gap-6 md:grid-cols-2">
 					{STEPS.map((step) => (

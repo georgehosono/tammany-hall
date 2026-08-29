@@ -36,7 +36,7 @@ export const handle = { surface: "buyer" } satisfies RouteHandle;
 
 export function meta(_: Route.MetaArgs) {
 	return [
-		{ title: "Sell Your Vote | Vote Insecure Research" },
+		{ title: "Sell Your Vote | Tammany Hall" },
 		{
 			name: "description",
 			content:
@@ -52,11 +52,11 @@ type ViewState = BallotPayoutView & {
 	candidateName: string | null;
 };
 
-// This page's own signer + last-typed-address memory, separate from Deploy
-// Contract's -- a seller pastes an address and reads state from chain.
-const SELL_VOTE_PRIVATE_KEY_STORAGE_KEY = "vote-insecure-sell-vote-key";
+// This page's own signer + last-typed-address memory. A seller pastes the
+// contract address (from `pnpm deploy-contract`) and reads state from chain.
+const SELL_VOTE_PRIVATE_KEY_STORAGE_KEY = "tammany-hall-sell-vote-key";
 const LAST_ENTERED_CONTRACT_ADDRESS_STORAGE_KEY =
-	"vote-insecure-sell-vote-last-contract";
+	"tammany-hall-sell-vote-last-contract";
 
 /** One labelled hex value in the Contract State card. */
 function PointField({ label, value }: { label: string; value: string | null }) {
@@ -159,20 +159,18 @@ export default function SellVotePage() {
 		}
 	};
 
-	const fundAccount = async () => {
+	// Auto-funds the burner signer with 1 ETH via `anvil_setBalance` -- no
+	// button, no user action. This key only exists to pay claim gas on a
+	// local anvil node.
+	useEffect(() => {
 		if (!account) return;
-		setStatusMessage("Funding burner account via anvil_setBalance…");
-		try {
-			await testClient.setBalance({
-				address: account.address,
-				value: parseEther("1"),
-			});
-			await refreshBalance();
-			setStatusMessage("Funded with 1 ETH.");
-		} catch (e) {
-			setStatusMessage(`Funding failed: ${describeError(e)}`);
-		}
-	};
+		testClient
+			.setBalance({ address: account.address, value: parseEther("1") })
+			.then(refreshBalance)
+			.catch((e) =>
+				setStatusMessage(`Auto-funding signer failed: ${describeError(e)}`),
+			);
+	}, [account, testClient, refreshBalance]);
 
 	const runProve = async () => {
 		if (!castTracker || !randomizerB64 || !viewState || !account) return;
@@ -254,8 +252,9 @@ export default function SellVotePage() {
 					<CardHeader>
 						<CardTitle className="text-base">Contract Address</CardTitle>
 						<CardDescription>
-							Paste the <code>BallotPayout</code> address you were given. Its
-							state below is read directly from chain.
+							Paste the <code>BallotPayout</code> address the buyer gave you
+							(from <code>pnpm deploy-contract</code>). Its state below is read
+							directly from chain.
 						</CardDescription>
 					</CardHeader>
 					<CardContent className="space-y-3">
@@ -274,11 +273,13 @@ export default function SellVotePage() {
 
 				<Card>
 					<CardHeader>
-						<CardTitle className="text-base">Burner signer</CardTitle>
+						<CardTitle className="text-base">
+							Burner signer — auto-funded
+						</CardTitle>
 						<CardDescription>
-							A private key generated and stored in this browser — separate from
-							any signer used on other pages. Fund it for gas before claiming;
-							the payout itself comes from the contract's balance.
+							A private key generated and stored in this browser — not a real
+							wallet. Funded with 1 ETH via <code>anvil_setBalance</code> for
+							claim gas; the payout itself comes from the contract's balance.
 						</CardDescription>
 					</CardHeader>
 					<CardContent className="space-y-3">
@@ -289,15 +290,10 @@ export default function SellVotePage() {
 						>
 							Fresh key per session · no identity attached
 						</p>
-						<div className="flex items-center gap-3">
-							<Button variant="outline" onClick={fundAccount}>
-								Fund 1 ETH
-							</Button>
-							<span className="text-sm text-muted-foreground">
-								Balance:{" "}
-								{balanceWei === null ? "…" : `${formatEther(balanceWei)} ETH`}
-							</span>
-						</div>
+						<span className="text-sm text-muted-foreground">
+							Balance:{" "}
+							{balanceWei === null ? "…" : `${formatEther(balanceWei)} ETH`}
+						</span>
 					</CardContent>
 				</Card>
 

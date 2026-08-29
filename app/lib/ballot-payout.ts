@@ -1,56 +1,11 @@
 import type { Address, Hex, PublicClient } from "viem";
 import { generatePrivateKey } from "viem/accounts";
 import ballotPayoutArtifact from "../../payout-contracts/out/BallotPayout.sol/BallotPayout.json";
-import honkVerifierArtifact from "../../payout-contracts/out/HonkVerifier.sol/HonkVerifier.json";
-import relationsLibArtifact from "../../payout-contracts/out/HonkVerifier.sol/RelationsLib.json";
-import zkTranscriptLibArtifact from "../../payout-contracts/out/HonkVerifier.sol/ZKTranscriptLib.json";
 import type { NoirMessageLimbs } from "./noir-prove";
 
-// ABI/bytecode for the on-chain payout path. `HonkVerifier` links two external
-// libraries (to stay under EIP-170), so its bytecode ships with unlinked
-// placeholders that `linkHonkVerifierBytecode` fills in post-deploy.
+// The payout contract's ABI. Deployment lives in `circuit-toolchain`'s
+// `pnpm deploy-contract`; the app only reads state and claims.
 export const ballotPayoutAbi = ballotPayoutArtifact.abi;
-export const ballotPayoutBytecode = ballotPayoutArtifact.bytecode.object as Hex;
-export const honkVerifierAbi = honkVerifierArtifact.abi;
-export const relationsLibAbi = relationsLibArtifact.abi;
-export const relationsLibBytecode = relationsLibArtifact.bytecode.object as Hex;
-export const zkTranscriptLibAbi = zkTranscriptLibArtifact.abi;
-export const zkTranscriptLibBytecode = zkTranscriptLibArtifact.bytecode
-	.object as Hex;
-
-/** Solidity library linking done by hand: patches the two libraries' deployed
- * addresses into `HonkVerifier`'s bytecode at solc's recorded offsets. */
-export function linkHonkVerifierBytecode(
-	relationsLibAddress: Address,
-	zkTranscriptLibAddress: Address,
-): Hex {
-	const linkReferences = (
-		honkVerifierArtifact.bytecode as {
-			linkReferences: Record<
-				string,
-				Record<string, { start: number; length: number }[]>
-			>;
-		}
-	).linkReferences;
-	const refs = linkReferences["src/HonkVerifier.sol"];
-
-	let code = (honkVerifierArtifact.bytecode.object as Hex).slice(2);
-	const patch = (
-		positions: { start: number; length: number }[],
-		address: Address,
-	) => {
-		const addressHex = address.slice(2).toLowerCase();
-		for (const { start, length } of positions) {
-			const from = start * 2;
-			const to = from + length * 2;
-			code = code.slice(0, from) + addressHex + code.slice(to);
-		}
-	};
-	patch(refs.RelationsLib, relationsLibAddress);
-	patch(refs.ZKTranscriptLib, zkTranscriptLibAddress);
-
-	return `0x${code}` as Hex;
-}
 
 /** A contract `uint256` getter -> the `0x`-hex limb form `votesecure-js` uses. */
 function uint256ToLimb(v: bigint): string {
@@ -157,20 +112,11 @@ export async function readBallotPayoutView(
 	};
 }
 
-// The real `election_hash` is 64 bytes (SHA3-512); these are its two halves.
-// `keccak256` of their concatenation is the `bytes32` fingerprint the contract
-// records -- informational only (see `BallotPayout.sol`).
-export const NOIR_ELECTION_HASH_HI: Hex =
-	"0x100d5a1546a59366b480fbe8a5afb977f53398992cf3f385dda7c50dacfbf48e";
-export const NOIR_ELECTION_HASH_LO: Hex =
-	"0xa15e0e7fe78c41b2a83d0017198f9cca4c807c21c02ece30ec3eceafbfe2457e";
-
 export const DEFAULT_RPC_URL = "http://127.0.0.1:8545";
 // The `services` backend (authority / ballotbox / authentication).
 export const SERVICES_URL = "http://localhost:3001";
 
-/** Loads or creates a burner key under `storageKey`. Per-page key so Deploy
- * Contract and Sell Vote don't share a wallet. */
+/** Loads or creates a burner key under `storageKey`. */
 export function loadOrCreatePrivateKey(storageKey: string): Hex {
 	const stored = localStorage.getItem(storageKey);
 	if (stored && /^0x[0-9a-fA-F]{64}$/.test(stored)) {

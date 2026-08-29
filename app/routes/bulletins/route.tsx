@@ -11,7 +11,7 @@ export const handle = { surface: "official" } satisfies RouteHandle;
 
 export function meta(_: Route.MetaArgs) {
 	return [
-		{ title: "Bulletin Board | Vote Insecure Research" },
+		{ title: "Bulletin Board | Tammany Hall" },
 		{
 			name: "description",
 			content: "Public bulletin board showing all election bulletins.",
@@ -35,14 +35,12 @@ function pill(kind: string): { label: string; className: string } {
 	if (kind === "BallotSubmission")
 		return {
 			label: "SUBMITTED",
-			className:
-				"bg-[#dfeaf5] text-[#0b4778] dark:bg-[#16334f] dark:text-[#9fc6e8]",
+			className: "bg-[#dfeaf5] text-[#0b4778]",
 		};
 	if (kind === "BallotCast")
 		return {
 			label: "RECORDED",
-			className:
-				"bg-[#e7f6e8] text-[#14601f] dark:bg-[#173a1f] dark:text-[#8fd89b]",
+			className: "bg-[#e7f6e8] text-[#14601f]",
 		};
 	return { label: "UNKNOWN", className: "bg-muted text-muted-foreground" };
 }

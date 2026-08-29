@@ -12,7 +12,7 @@ export const handle = { surface: "verifier" } satisfies RouteHandle;
 
 export function meta(_: Route.MetaArgs) {
 	return [
-		{ title: "Ballot Check | Vote Insecure Research" },
+		{ title: "Ballot Check | Tammany Hall" },
 		{
 			name: "description",
 			content: "Verify your ballot was correctly recorded using your tracker.",

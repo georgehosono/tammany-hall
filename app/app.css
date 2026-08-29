@@ -2,6 +2,8 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
+/* Dark mode is disabled: nothing ever adds `.dark`, so every `dark:` utility
+   (app code and shadcn) is inert. The app is light-only. */
 @custom-variant dark (&:is(.dark *));
 
 @theme {
@@ -16,10 +18,7 @@
 html,
 body {
 	background: var(--background);
-
-	@media (prefers-color-scheme: dark) {
-		color-scheme: dark;
-	}
+	color-scheme: light;
 }
 
 body {
@@ -76,18 +75,16 @@ body {
    the app wrapper, so the shell + all shadcn components below re-skin purely
    from these custom-property blocks.
 
-   To add a new identity: add a `[data-surface="yourname"]` block here (plus a
-   `.dark [data-surface="yourname"]` block if it should follow the toggle),
+   To add a new identity: add a `[data-surface="yourname"]` block here,
    optionally a scaffold in `app/components/surfaces/`, then set the handle.
 
-   Surfaces in this repo:
+   Surfaces in this repo (all light -- dark mode is disabled):
      neutral   the research demo's own layer (Home). slate + blue.  :root
-     official  Election Authority (Election, Bulletins). Public Sans, navy.
+     official  Election Authority (Voting App, Bulletins). Public Sans, navy.
      verifier  Independent Ballot Checker (Ballot Check). Plex, amber, dark
                "workbench" behind a light instrument.
-     buyer     the vote buyer (Sell Your Vote, Deploy Contract). Manila
-               dossier, JetBrains Mono, stamp red. Always light -- no `.dark`
-               block, so the toggle can't touch it.
+     buyer     the vote buyer (Sell Your Vote). Manila dossier, JetBrains
+               Mono, stamp red.
    ========================================================================= */
 
 /* ---- neutral (default) --------------------------------------------------- */
@@ -136,41 +133,6 @@ body {
 	--vi-shell-muted: #64748b;
 }
 
-.dark {
-	--background: #020617;
-	--foreground: #f8fafc;
-	--card: #0f172a;
-	--card-foreground: #f8fafc;
-	--popover: #0f172a;
-	--popover-foreground: #f8fafc;
-	--primary: #3b82f6;
-	--primary-foreground: #0b1220;
-	--secondary: #1e293b;
-	--secondary-foreground: #f8fafc;
-	--muted: #1e293b;
-	--muted-foreground: #94a3b8;
-	--accent: #1e293b;
-	--accent-foreground: #f8fafc;
-	--destructive: #f87171;
-	--border: #1e293b;
-	--input: #334155;
-	--ring: #3b82f6;
-
-	--sidebar: #0f172a;
-	--sidebar-foreground: #f8fafc;
-	--sidebar-primary: #3b82f6;
-	--sidebar-primary-foreground: #f8fafc;
-	--sidebar-accent: #1e293b;
-	--sidebar-accent-foreground: #f8fafc;
-	--sidebar-border: #1e293b;
-	--sidebar-ring: #3b82f6;
-
-	--vi-shell-bg: #020617;
-	--vi-shell-fg: #f8fafc;
-	--vi-shell-border: #1e293b;
-	--vi-shell-muted: #94a3b8;
-}
-
 /* ---- official: Election Authority ------------------------------------------ */
 [data-surface="official"] {
 	--radius: 0.25rem;
@@ -204,33 +166,6 @@ body {
 	--vi-masthead-muted: #c3ccd9;
 	--vi-ok: #00801b;
 	--vi-select-bg: #e8f0f8;
-}
-
-.dark [data-surface="official"] {
-	--background: #0b1220;
-	--foreground: #e8edf4;
-	--card: #111c2e;
-	--card-foreground: #e8edf4;
-	--popover: #111c2e;
-	--popover-foreground: #e8edf4;
-	--primary: #4a9eda;
-	--primary-foreground: #05121f;
-	--secondary: #16283f;
-	--secondary-foreground: #e8edf4;
-	--muted: #16283f;
-	--muted-foreground: #9fb0c4;
-	--accent: #16283f;
-	--accent-foreground: #e8edf4;
-	--destructive: #ff6b63;
-	--border: #22344c;
-	--input: #33445e;
-	--ring: #4a9eda;
-
-	--vi-rule: #33445e;
-	--vi-masthead: #0d1f38;
-	--vi-masthead-muted: #9fb0c4;
-	--vi-ok: #4ade80;
-	--vi-select-bg: #16283f;
 }
 
 /* ---- verifier: Independent Ballot Checker -------------------------------- */
@@ -275,40 +210,7 @@ body {
 	--vi-desk-note: #b9bec7;
 }
 
-.dark [data-surface="verifier"] {
-	--background: #1a1a1e;
-	--foreground: #e4e4e7;
-	--card: #1a1a1e;
-	--card-foreground: #e4e4e7;
-	--popover: #1a1a1e;
-	--popover-foreground: #e4e4e7;
-	--primary: #f59e0b;
-	--primary-foreground: #1a1204;
-	--secondary: #232329;
-	--secondary-foreground: #e4e4e7;
-	--muted: #232329;
-	--muted-foreground: #a1a1aa;
-	--accent: #2a1e08;
-	--accent-foreground: #f59e0b;
-	--destructive: #f87171;
-	--border: #2e2e33;
-	--input: #2e2e33;
-	--ring: #f59e0b;
-
-	--vi-frame: #17171a;
-	--vi-bezel: #2a2a2e;
-	--vi-edge-strong: #52525b;
-	--vi-faint: #71717a;
-	--vi-work-soft: #2a1e08;
-	--vi-work-edge: #5a3d0c;
-	--vi-pass: #4ade80;
-	--vi-desk: #0c0d0f;
-	--vi-desk-note: #8b8f97;
-}
-
-/* ---- buyer: the vote buyer -- always light ----------------------------------
-   No `.dark [data-surface="buyer"]` block: the theme toggle cannot reach it.
-   ------------------------------------------------------------------------- */
+/* ---- buyer: the vote buyer --------------------------------------------------- */
 [data-surface="buyer"] {
 	--radius: 0.125rem;
 

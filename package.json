@@ -1,5 +1,5 @@
 {
-	"name": "vote-insecure",
+	"name": "tammany-hall",
 	"license": "GPL-3.0-or-later",
 	"private": true,
 	"type": "module",
@@ -30,7 +30,6 @@
 		"radix-ui": "^1.6.7",
 		"react": "^19.2.8",
 		"react-dom": "^19.2.8",
-		"react-hook-form": "^7.86.0",
 		"react-router": "8.2.0",
 		"tailwind-merge": "^3.6.0",
 		"viem": "^2.55.19"

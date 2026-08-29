@@ -56,14 +56,38 @@ This starts three processes via `concurrently`:
   Authentication Service + Digital Ballot Box, bundled into one binary for the
   demo)
 
-Then open <http://localhost:5173>.
+Then open the web app at <http://localhost:5173>.
+The web app has four main routes:
 
-- **Step 1 → Step 3:** the ballot tracker
-- **Step 1 → Step 5:** the cast tracker and the ballot randomizer
-- **Step 4 → Step 5:** the deployed `BallotPayout` contract address
+| Step | Route |
+|------|-------|
+| 1. Cast a ballot | `/voting-app` |
+| 2. Check a ballot | `/ballot-check` |
+| 3. Browse the bulletin board | `/bulletins` |
+| 4. Sell your vote | `/sell-vote` |
 
-The burner wallet used in steps 4–5 is auto-funded from anvil's default
-accounts.
+- **Voting App → Ballot Check:** the ballot tracker
+- **Voting App → Sell Your Vote:** the cast tracker and the ballot randomizer
+- **`deploy-contract` CLI → Sell Your Vote:** the deployed `BallotPayout` address
+
+The Sell Your Vote burner wallet auto-funds itself with 1 ETH from anvil.
+
+---
+
+## Deploy the payout contract
+
+The vote buyer's side of the attack, from the CLI (no web UI). `pnpm dev` must
+be running:
+
+```bash
+cd circuit-toolchain
+pnpm deploy-contract --list                     # the election's candidates
+pnpm deploy-contract --candidate washington     # -> prints the BallotPayout address
+pnpm deploy-contract --candidate washington --fund 1   # ...and funds it
+```
+
+Defaults: anvil account #0, RPC `127.0.0.1:8545`, services `localhost:3001`,
+payout 1 ETH. `pnpm deploy-contract --help` for all options.
 
 ---
 
@@ -86,17 +110,6 @@ least once first.
 
 ---
 
-## Routes in the web app
-
-| Step | Route | Party |
-|------|-------|-------|
-| 1. Cast a ballot | `/voting-app` | Election Authority |
-| 2. Browse the bulletin board | `/bulletins` | Election Authority |
-| 3. Check a ballot | `/ballot-check` | Independent ballot-check authority |
-| 4. Deploy the payout contract | `/deploy-contract` | Vote buyer |
-| 5. Sell your vote | `/sell-vote` | Vote buyer |
-
-
 ## Tests
 
 ```bash
@@ -117,7 +130,7 @@ cargo test --manifest-path rust/Cargo.toml   # Rust workspace (needs GitHub SSH)
 | `rust/common/` | Wire-format types shared by `services` and `votesecure-js` |
 | `rust/vendor/votesecure-protocol-library/` | Vendored VoteSecure `protocol` crate (tag `v1_4`); see its `PATCHES.md` |
 | `ballot-circuit/` | The Noir/UltraHonk zero-knowledge circuit (`ballot_cast`) |
-| `circuit-toolchain/` | Dev-time TS pipeline: compile / prove / generate the verifier and the demo witness |
+| `circuit-toolchain/` | Dev-time TS pipeline: compile / prove / generate the verifier + witness, and `deploy-contract` |
 | `payout-contracts/` | Foundry: generated `HonkVerifier.sol` + the per-candidate `BallotPayout.sol` |
 
 

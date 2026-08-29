@@ -10,8 +10,7 @@ import { foundry } from "viem/chains";
 import { loadOrCreatePrivateKey } from "./ballot-payout";
 
 /** A browser-local burner signer + viem clients against a local anvil node.
- * `storageKey` is per-page so pages keep separate identities. Does not
- * auto-fund -- pages handle that themselves. */
+ * Does not auto-fund -- the page handles that. */
 export function useBurnerWallet(storageKey: string, rpcUrl: string) {
 	const [account, setAccount] = useState<ReturnType<
 		typeof privateKeyToAccount

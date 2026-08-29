@@ -13,7 +13,7 @@ export const handle = { surface: "official" } satisfies RouteHandle;
 
 export function meta(_: Route.MetaArgs) {
 	return [
-		{ title: "Voting App | Vote Insecure Research" },
+		{ title: "Voting App | Tammany Hall" },
 		{
 			name: "description",
 			content: "Run a digital election to test security protocols.",

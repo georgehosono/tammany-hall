@@ -26,11 +26,6 @@ export const links: Route.LinksFunction = () => [
 	},
 ];
 
-// Runs before first paint so a dark-mode reader never sees a light flash.
-// Pairs with `ThemeToggle`, which writes the same key. Surfaces without a
-// `.dark` block in app.css (currently `buyer`) simply ignore the class.
-const THEME_INIT = `try{var t=localStorage.getItem('vi-theme');if(t==='dark'||(!t&&window.matchMedia('(prefers-color-scheme: dark)').matches)){document.documentElement.classList.add('dark')}}catch(e){}`;
-
 export function Layout({ children }: { children: React.ReactNode }) {
 	return (
 		<html lang="en">
@@ -39,8 +34,6 @@ export function Layout({ children }: { children: React.ReactNode }) {
 				<meta name="viewport" content="width=device-width, initial-scale=1" />
 				<Meta />
 				<Links />
-				{/* biome-ignore lint/security/noDangerouslySetInnerHtml: tiny inline theme bootstrap, no user data */}
-				<script dangerouslySetInnerHTML={{ __html: THEME_INIT }} />
 			</head>
 			<body>
 				{children}

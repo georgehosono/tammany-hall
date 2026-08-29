@@ -1,14 +1,7 @@
-import { Controller, useForm } from "react-hook-form";
+import { useState } from "react";
 import type { Election } from "votesecure-js";
 import { Button } from "~/components/ui/button";
-import {
-	FieldError,
-	FieldGroup,
-	FieldLegend,
-	FieldSet,
-} from "~/components/ui/field";
-
-type BallotForm = { candidateId: string };
+import { FieldGroup, FieldLegend, FieldSet } from "~/components/ui/field";
 
 /** The pre-submission view: pick a candidate and submit the ballot. Shown
  * until `votingApp.ballot_tracker` exists, at which point the page switches
@@ -22,13 +15,7 @@ export function CandidatePicker({
 	voterPseudonym: string | null;
 	onSubmit: (candidateId: string) => void | Promise<void>;
 }) {
-	const {
-		control,
-		handleSubmit,
-		watch,
-		formState: { errors },
-	} = useForm<BallotForm>();
-	const selectedId = watch("candidateId");
+	const [selectedId, setSelectedId] = useState("");
 
 	return (
 		<div className="max-w-2xl">
@@ -58,59 +45,50 @@ export function CandidatePicker({
 
 			<form
 				id="ballot-form"
-				onSubmit={handleSubmit((data) => onSubmit(data.candidateId))}
+				onSubmit={(e) => {
+					e.preventDefault();
+					if (selectedId) onSubmit(selectedId);
+				}}
 			>
 				<FieldSet>
 					<FieldLegend className="sr-only">Candidate</FieldLegend>
-					<Controller
-						name="candidateId"
-						control={control}
-						rules={{ required: "Please select a candidate" }}
-						render={({ field }) => (
-							<FieldGroup className="gap-3">
-								{election.candidates.map((candidate) => {
-									const isSelected = candidate.id === field.value;
-									return (
-										<label
-											key={candidate.id}
-											className="flex cursor-pointer gap-3.5 rounded-sm border border-l-4 border-border bg-card p-4 transition-colors has-[:checked]:border-l-primary has-[:checked]:bg-[color:var(--vi-select-bg)] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring"
-										>
-											<input
-												type="radio"
-												className="sr-only"
-												value={candidate.id}
-												checked={isSelected}
-												onChange={() => field.onChange(candidate.id)}
-												onBlur={field.onBlur}
-											/>
-											<span
-												className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border-2 ${
-													isSelected
-														? "border-primary"
-														: "border-muted-foreground"
-												}`}
-											>
-												{isSelected && (
-													<span className="size-2.5 rounded-full bg-primary" />
-												)}
-											</span>
-											<span className="flex flex-col gap-0.5">
-												<span className="text-base font-bold">
-													{candidate.name}
-												</span>
-												<span className="text-sm leading-snug text-muted-foreground">
-													{candidate.description}
-												</span>
-											</span>
-										</label>
-									);
-								})}
-							</FieldGroup>
-						)}
-					/>
-					{errors.candidateId && (
-						<FieldError>{errors.candidateId.message}</FieldError>
-					)}
+					<FieldGroup className="gap-3">
+						{election.candidates.map((candidate) => {
+							const isSelected = candidate.id === selectedId;
+							return (
+								<label
+									key={candidate.id}
+									className="flex cursor-pointer gap-3.5 rounded-sm border border-l-4 border-border bg-card p-4 transition-colors has-[:checked]:border-l-primary has-[:checked]:bg-[color:var(--vi-select-bg)] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring"
+								>
+									<input
+										type="radio"
+										name="candidateId"
+										className="sr-only"
+										value={candidate.id}
+										checked={isSelected}
+										onChange={() => setSelectedId(candidate.id)}
+									/>
+									<span
+										className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border-2 ${
+											isSelected ? "border-primary" : "border-muted-foreground"
+										}`}
+									>
+										{isSelected && (
+											<span className="size-2.5 rounded-full bg-primary" />
+										)}
+									</span>
+									<span className="flex flex-col gap-0.5">
+										<span className="text-base font-bold">
+											{candidate.name}
+										</span>
+										<span className="text-sm leading-snug text-muted-foreground">
+											{candidate.description}
+										</span>
+									</span>
+								</label>
+							);
+						})}
+					</FieldGroup>
 				</FieldSet>
 			</form>
 

@@ -5,6 +5,5 @@ export default [
 	route("voting-app", "routes/voting-app/route.tsx"),
 	route("ballot-check", "routes/ballot-check/route.tsx"),
 	route("bulletins", "routes/bulletins/route.tsx"),
-	route("deploy-contract", "routes/deploy-contract/route.tsx"),
 	route("sell-vote", "routes/sell-vote/route.tsx"),
 ] satisfies RouteConfig;

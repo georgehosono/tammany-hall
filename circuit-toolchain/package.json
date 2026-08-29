@@ -7,12 +7,14 @@
 	"scripts": {
 		"gen-witness": "tsx src/bin/gen_witness.ts",
 		"prove-cli": "tsx src/bin/prove_cli.ts",
-		"gen-verifier": "tsx src/bin/gen_verifier.ts"
+		"gen-verifier": "tsx src/bin/gen_verifier.ts",
+		"deploy-contract": "tsx src/bin/deploy_contract.ts"
 	},
 	"dependencies": {
 		"@aztec/bb.js": "^5.1.0",
 		"@noir-lang/noir_js": "^1.0.0-beta.26",
-		"smol-toml": "^1.7.1"
+		"smol-toml": "^1.7.1",
+		"viem": "^2.55.19"
 	},
 	"devDependencies": {
 		"@types/node": "^22.10.2",

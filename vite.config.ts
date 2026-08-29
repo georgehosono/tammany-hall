@@ -18,6 +18,10 @@ export default defineConfig({
 		// Vite's native tsconfig `paths` resolution -- this is what makes the
 		// `~/*` -> `./app/*` alias work in the dev SSR module runner.
 		tsconfigPaths: true,
+		// Force a single React instance. Without this, a CJS-interop'd dep can
+		// end up with its own React copy under rolldown-vite and every hook it
+		// calls throws "resolveDispatcher() is null".
+		dedupe: ["react", "react-dom"],
 	},
 	server: {
 		watch: {

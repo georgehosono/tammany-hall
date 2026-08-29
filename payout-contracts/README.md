@@ -15,6 +15,6 @@ forge build
 forge test        # runs against the real proof fixture in test/fixtures/
 ```
 
-Deployment happens from the browser (`app/lib/ballot-payout.ts` +
-`/deploy-contract`), not from a Forge script. See the repo
+Deployment is driven by `circuit-toolchain`'s `pnpm deploy-contract` (viem
+against a local anvil node), not a Forge script. See the repo
 [`README.md`](../README.md).
