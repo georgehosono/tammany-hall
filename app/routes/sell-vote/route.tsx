@@ -25,7 +25,6 @@ import {
 	fetchAndDecodePublicFields,
 	type NoirClaimData,
 	type NoirMessageLimbs,
-	proveBallotCast,
 } from "~/lib/noir-prove";
 import { encodePointLimbs } from "~/lib/point-encoding";
 import type { RouteHandle } from "~/lib/surface";
@@ -44,6 +43,11 @@ export function meta(_: Route.MetaArgs) {
 		},
 	];
 }
+
+export const headers: Route.HeadersFunction = () => ({
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Cross-Origin-Embedder-Policy": "require-corp",
+});
 
 type ViewState = BallotPayoutView & {
 	/** Looked up by trying every real candidate's computed `message` against
@@ -211,20 +215,26 @@ export default function SellVotePage() {
 			// message / dbbPubkey / electionPubkey come from the contract's own
 			// state, so they're exactly what this deployment checks against.
 			// `account.address` binds the payout to this page's signer.
-			const claimData = await proveBallotCast(
+			const worker = new Worker("/app/lib/prover-worker.ts", {type: "module"});
+			worker.postMessage({
 				publicFields,
 				randomizerB64,
-				viewState.message,
-				viewState.dbbPubkey,
-				viewState.electionPubkey,
-				account.address,
-			);
-			setProof(claimData);
-			setStatusMessage("Proof generated. Ready to claim.");
+				message: viewState.message,
+				dbbPubkey: viewState.dbbPubkey,
+				electionPubkey: viewState.electionPubkey,
+				claimerAddress: account.address,
+			});
+			worker.onmessage = (e: MessageEvent<NoirClaimData>)=> {
+				setProof(e.data);
+				setStatusMessage("Proof generated. Ready to claim.");
+				setProving(false);
+			}
+			worker.onerror = (e: ErrorEvent) => {
+				setStatusMessage(`Proving failed: ${describeError(e.error)}`);
+				setProving(false);
+			}
 		} catch (e) {
 			setStatusMessage(`Proving failed: ${describeError(e)}`);
-		} finally {
-			setProving(false);
 		}
 	};
 

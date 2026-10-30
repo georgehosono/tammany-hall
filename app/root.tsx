@@ -22,6 +22,8 @@ export const links: Route.LinksFunction = () => [
 	},
 	{
 		rel: "stylesheet",
+		// CORS mode, so it passes the `require-corp` COEP set in entry.server.tsx.
+		crossOrigin: "anonymous",
 		href: "https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&family=Public+Sans:wght@400;600;700;900&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700;800&display=swap",
 	},
 ];

@@ -1,6 +1,6 @@
 // Client-side Noir/UltraHonk proving: the browser generates the proof, so the
 // ballot randomizer `w` never leaves the page. bb.js's browser build inlines
-// its WASM and runs single-threaded without cross-origin isolation. Everything
+// its WASM and runs multi-threaded with cross-origin isolation. Everything
 // here is dynamically imported so it never loads during SSR.
 
 import type { Hex } from "viem";
@@ -83,17 +83,28 @@ async function loadCircuit() {
 	return mod.default as { bytecode: string; abi: unknown };
 }
 
-/** Proves the ballot-cast relation in the browser: the ballot's public fields
- * + the caller's randomizer + `message` (candidate) + `dbbPubkey`/`electionPubkey`
- * + `claimerAddress` -> a real UltraHonk proof. */
-export async function proveBallotCast(
+export interface ProveCastData {
 	publicFields: NoirPublicFields,
 	randomizerB64: string,
 	message: NoirMessageLimbs,
 	dbbPubkey: NoirMessageLimbs,
 	electionPubkey: NoirMessageLimbs,
 	claimerAddress: Hex,
+}
+
+/** Proves the ballot-cast relation in the browser: the ballot's public fields
+ * + the caller's randomizer + `message` (candidate) + `dbbPubkey`/`electionPubkey`
+ * + `claimerAddress` -> a real UltraHonk proof. */
+export async function proveBallotCast({
+	publicFields,
+	randomizerB64,
+	message,
+	dbbPubkey,
+	electionPubkey,
+	claimerAddress,
+	}: ProveCastData
 ): Promise<NoirClaimData> {
+	console.time("the whole function")
 	const [{ Noir }, { Barretenberg, UltraHonkBackend }, circuit] =
 		await Promise.all([
 			import("@noir-lang/noir_js"),
@@ -122,16 +133,20 @@ export async function proveBallotCast(
 
 	// biome-ignore lint/suspicious/noExplicitAny: trusted JSON asset, opaque abi type.
 	const noir = new Noir(circuit as any);
+	console.time("witnessing")
 	const { witness } = await noir.execute(inputs);
+	console.timeEnd("witnessing")
 
 	// The browser backend needs an explicit srsSize (Node auto-negotiates).
 	// 2^20 matches this circuit's size (`HonkVerifier.sol`'s `N`).
 	const api = await Barretenberg.new({ srsSize: 1 << 20 });
 	try {
 		const backend = new UltraHonkBackend(circuit.bytecode, api);
+		console.time("proving");
 		const proofData = await backend.generateProof(witness, {
 			verifierTarget: "evm",
 		});
+		console.timeEnd("proving");
 		// The nullifier is the circuit's return value -- last, not index 0.
 		const nullifier = proofData.publicInputs[proofData.publicInputs.length - 1];
 		return {
@@ -140,6 +155,7 @@ export async function proveBallotCast(
 			publicInputs: proofData.publicInputs as Hex[],
 		};
 	} finally {
+		console.timeEnd("the whole function")
 		await api.destroy();
 	}
 }
