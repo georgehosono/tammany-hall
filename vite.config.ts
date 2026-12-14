@@ -44,6 +44,12 @@ export default defineConfig({
 		],
 	},
 	server: {
+		// Pages are cross-origin isolated to enable multithreading.
+		// See `headers` in app/root.tsx.
+		headers: {
+			"Cross-Origin-Opener-Policy": "same-origin",
+			"Cross-Origin-Embedder-Policy": "require-corp",
+		},
 		// Transform the client entry + route modules at startup so the first
 		// request is served with a settled dependency graph.
 		warmup: {

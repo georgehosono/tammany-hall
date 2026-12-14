@@ -27,6 +27,7 @@ import {
 	type NoirMessageLimbs,
 } from "~/lib/noir-prove";
 import { encodePointLimbs } from "~/lib/point-encoding";
+import type { ProverWorkerResult } from "~/lib/prover-worker";
 import type { RouteHandle } from "~/lib/surface";
 import { useBurnerWallet } from "~/lib/use-burner-wallet";
 import type { Route } from "./+types/route";
@@ -43,11 +44,6 @@ export function meta(_: Route.MetaArgs) {
 		},
 	];
 }
-
-export const headers: Route.HeadersFunction = () => ({
-    "Cross-Origin-Opener-Policy": "same-origin",
-    "Cross-Origin-Embedder-Policy": "require-corp",
-});
 
 type ViewState = BallotPayoutView & {
 	/** Looked up by trying every real candidate's computed `message` against
@@ -215,7 +211,31 @@ export default function SellVotePage() {
 			// message / dbbPubkey / electionPubkey come from the contract's own
 			// state, so they're exactly what this deployment checks against.
 			// `account.address` binds the payout to this page's signer.
-			const worker = new Worker("/app/lib/prover-worker.ts", {type: "module"});
+			// `new URL(..., import.meta.url)` lets Vite bundle the worker for
+			// production builds.
+			const worker = new Worker(
+				new URL("../../lib/prover-worker.ts", import.meta.url),
+				{ type: "module" },
+			);
+			const finish = (message: string) => {
+				setStatusMessage(message);
+				setProving(false);
+				worker.terminate();
+			};
+			worker.onmessage = (e: MessageEvent<ProverWorkerResult>) => {
+				if ("error" in e.data) {
+					finish(`Proving failed: ${e.data.error}`);
+					return;
+				}
+				setProof(e.data.claim);
+				finish("Proof generated. Ready to claim.");
+			};
+			// Fires when the worker script can't load at all (no error object).
+			worker.onerror = (e: ErrorEvent) => {
+				finish(
+					`Proving failed: ${e.message || "could not start the prover worker"}`,
+				);
+			};
 			worker.postMessage({
 				publicFields,
 				randomizerB64,
@@ -224,17 +244,9 @@ export default function SellVotePage() {
 				electionPubkey: viewState.electionPubkey,
 				claimerAddress: account.address,
 			});
-			worker.onmessage = (e: MessageEvent<NoirClaimData>)=> {
-				setProof(e.data);
-				setStatusMessage("Proof generated. Ready to claim.");
-				setProving(false);
-			}
-			worker.onerror = (e: ErrorEvent) => {
-				setStatusMessage(`Proving failed: ${describeError(e.error)}`);
-				setProving(false);
-			}
 		} catch (e) {
 			setStatusMessage(`Proving failed: ${describeError(e)}`);
+			setProving(false);
 		}
 	};
 
