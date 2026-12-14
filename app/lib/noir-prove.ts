@@ -84,12 +84,12 @@ async function loadCircuit() {
 }
 
 export interface ProveCastData {
-	publicFields: NoirPublicFields,
-	randomizerB64: string,
-	message: NoirMessageLimbs,
-	dbbPubkey: NoirMessageLimbs,
-	electionPubkey: NoirMessageLimbs,
-	claimerAddress: Hex,
+	publicFields: NoirPublicFields;
+	randomizerB64: string;
+	message: NoirMessageLimbs;
+	dbbPubkey: NoirMessageLimbs;
+	electionPubkey: NoirMessageLimbs;
+	claimerAddress: Hex;
 }
 
 /** Proves the ballot-cast relation in the browser: the ballot's public fields
@@ -102,9 +102,8 @@ export async function proveBallotCast({
 	dbbPubkey,
 	electionPubkey,
 	claimerAddress,
-	}: ProveCastData
-): Promise<NoirClaimData> {
-	console.time("the whole function")
+}: ProveCastData): Promise<NoirClaimData> {
+	console.time("the whole function");
 	const [{ Noir }, { Barretenberg, UltraHonkBackend }, circuit] =
 		await Promise.all([
 			import("@noir-lang/noir_js"),
@@ -133,9 +132,9 @@ export async function proveBallotCast({
 
 	// biome-ignore lint/suspicious/noExplicitAny: trusted JSON asset, opaque abi type.
 	const noir = new Noir(circuit as any);
-	console.time("witnessing")
+	console.time("witnessing");
 	const { witness } = await noir.execute(inputs);
-	console.timeEnd("witnessing")
+	console.timeEnd("witnessing");
 
 	// The browser backend needs an explicit srsSize (Node auto-negotiates).
 	// 2^20 matches this circuit's size (`HonkVerifier.sol`'s `N`).
@@ -155,7 +154,7 @@ export async function proveBallotCast({
 			publicInputs: proofData.publicInputs as Hex[],
 		};
 	} finally {
-		console.timeEnd("the whole function")
+		console.timeEnd("the whole function");
 		await api.destroy();
 	}
 }

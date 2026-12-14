@@ -15,6 +15,7 @@ without revealing who they are. This lets them claim a payout from a smart contr
 with no risk of getting caught by law enforecement.
 
 ## ⚠️ Warning ⚠️
+
 **Nothing here is ready for production.**
 The voting system here is intentionally incomplete,
 and the ZK proofs use hand rolled crypto.
@@ -24,13 +25,13 @@ Please don't use this in a real election.
 
 Install these before building:
 
-| Tool | Version used | Install |
-|------|--------------|---------|
-| **Node.js** | 22.x | <https://nodejs.org> |
-| **pnpm** | 11.x | `corepack enable` (or <https://pnpm.io/installation>) |
-| **Rust** | pinned nightly (`rust-toolchain.toml`) | <https://rustup.rs> |
-| **Foundry** (`forge`, `anvil`) | 1.x | <https://www.getfoundry.sh/introduction/installation> |
-| **Noir** (`nargo`) | `1.0.0` | <https://noir-lang.org/docs/installation> |
+| Tool                           | Version used                           | Install                                               |
+| ------------------------------ | -------------------------------------- | ----------------------------------------------------- |
+| **Node.js**                    | 22.x                                   | <https://nodejs.org>                                  |
+| **pnpm**                       | 11.x                                   | `corepack enable` (or <https://pnpm.io/installation>) |
+| **Rust**                       | pinned nightly (`rust-toolchain.toml`) | <https://rustup.rs>                                   |
+| **Foundry** (`forge`, `anvil`) | 1.x                                    | <https://www.getfoundry.sh/introduction/installation> |
+| **Noir** (`nargo`)             | `1.0.0`                                | <https://noir-lang.org/docs/installation>             |
 
 `nargo`'s version must match `@noir-lang/noir_js` in
 [`circuit-toolchain/package.json`](circuit-toolchain/package.json) — a mismatch
@@ -61,12 +62,12 @@ This starts four processes via `concurrently`:
 Then open the web app at <http://localhost:5173>.
 The web app has four main routes:
 
-| Step | Route |
-|------|-------|
-| 1. Cast a ballot | `/voting-app` |
-| 2. Check a ballot | `/ballot-check` |
-| 3. Browse the bulletin board | `/bulletins` |
-| 4. Sell your vote | `/sell-vote` |
+| Step                         | Route           |
+| ---------------------------- | --------------- |
+| 1. Cast a ballot             | `/voting-app`   |
+| 2. Check a ballot            | `/ballot-check` |
+| 3. Browse the bulletin board | `/bulletins`    |
+| 4. Sell your vote            | `/sell-vote`    |
 
 - **Voting App → Ballot Check:** the ballot tracker
 - **Voting App → Sell Your Vote:** the cast tracker and the ballot randomizer
@@ -119,24 +120,26 @@ cd payout-contracts && forge test            # Solidity verifier + payout contra
 
 ## Layout
 
-| Path | What |
-|------|------|
-| `app/` | React Router 7 (SSR) frontend — the five-step walkthrough |
-| `rust/votesecure-js/` | Rust→WASM: browser-side crypto (ballot decode, point math, Noir input shaping) + demo-only bindings |
-| `rust/services/` | Axum backend: Election Authority + Authentication Service + Digital Ballot Box |
-| `rust/common/` | Wire-format types shared by `services` and `votesecure-js` |
-| `rust/vendor/votesecure-protocol-library/` | Vendored VoteSecure `protocol` crate (tag `v1_4`); see its `PATCHES.md` |
-| `ballot-circuit/` | The Noir/UltraHonk zero-knowledge circuit (`ballot_cast`) |
-| `circuit-toolchain/` | Dev-time TS pipeline: compile / prove / generate the verifier + witness, and `deploy-contract` |
-| `payout-contracts/` | Foundry: generated `HonkVerifier.sol` + the per-candidate `BallotPayout.sol` |
-
+| Path                                       | What                                                                                                |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| `app/`                                     | React Router 7 (SSR) frontend — the five-step walkthrough                                           |
+| `rust/votesecure-js/`                      | Rust→WASM: browser-side crypto (ballot decode, point math, Noir input shaping) + demo-only bindings |
+| `rust/services/`                           | Axum backend: Election Authority + Authentication Service + Digital Ballot Box                      |
+| `rust/common/`                             | Wire-format types shared by `services` and `votesecure-js`                                          |
+| `rust/vendor/votesecure-protocol-library/` | Vendored VoteSecure `protocol` crate (tag `v1_4`); see its `PATCHES.md`                             |
+| `ballot-circuit/`                          | The Noir/UltraHonk zero-knowledge circuit (`ballot_cast`)                                           |
+| `circuit-toolchain/`                       | Dev-time TS pipeline: compile / prove / generate the verifier + witness, and `deploy-contract`      |
+| `payout-contracts/`                        | Foundry: generated `HonkVerifier.sol` + the per-candidate `BallotPayout.sol`                        |
 
 ## Agents
+
 This demo was written with the help of Claude Code.
 See [`CLAUDE.md`](CLAUDE.md) for more information.
 
 ## Cite
+
 Please cite as:
+
 ```bib
 @inproceedings{how_to_buy_an_election_2026,
   title = {},

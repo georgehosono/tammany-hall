@@ -8,6 +8,7 @@ We made changes to compile VoteSecure Voting Application and Ballot Check Applic
 for WebAssembly. None of these changes are necessary for the actual vote selling protocol.
 
 ## Patch file
+
 We've included our modifications at `./changes.patch`.
 This is a patch file showing the difference between the original VoteSecure repo
 and our modified version.
@@ -31,7 +32,7 @@ This caused the VA and BCA to use different context strings
 even when they had the same key.
 
 The fix is to use the hex representation of the compressed curve point,
-which is always the same for a given curve point and doesn't depend on the platform. 
+which is always the same for a given curve point and doesn't depend on the platform.
 
 ## Expose the decrypted randomizers from the Ballot Check Application
 
