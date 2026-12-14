@@ -5,25 +5,3 @@ allowBuilds:
   msw: true
   utf-8-validate: true
   wasm-pack: true
-
-minimumReleaseAgeExclude:
-  - '@react-router/dev@8.0.0'
-  - '@react-router/express@8.0.0'
-  - '@react-router/node@8.0.0'
-  - '@react-router/serve@8.0.0'
-  - react-router@8.0.0
-
-onlyBuiltDependencies:
-  - esbuild
-  - msgpackr-extract
-  - wasm-pack
-
-overrides:
-  axios@<0.30.0: '>=0.30.0'
-  axios@<=0.30.2: '>=0.30.3'
-  axios@>=0.8.1 <0.28.0: '>=0.28.0'
-  minimatch@<10.2.1: '>=10.2.1'
-  tar@<7.5.7: '>=7.5.7'
-  tar@<7.5.8: '>=7.5.8'
-  tar@<=7.5.2: '>=7.5.3'
-  tar@<=7.5.3: '>=7.5.4'

@@ -29,8 +29,8 @@ Install these before building:
 | **Node.js** | 22.x | <https://nodejs.org> |
 | **pnpm** | 11.x | `corepack enable` (or <https://pnpm.io/installation>) |
 | **Rust** | pinned nightly (`rust-toolchain.toml`) | <https://rustup.rs> |
-| **Foundry** (`forge`, `anvil`) | 1.8.0 | <https://www.getfoundry.sh/introduction/installation> |
-| **Noir** (`nargo`) | `1.0.0-beta.26` | <https://noir-lang.org/docs/installation> |
+| **Foundry** (`forge`, `anvil`) | 1.x | <https://www.getfoundry.sh/introduction/installation> |
+| **Noir** (`nargo`) | `1.0.0` | <https://noir-lang.org/docs/installation> |
 
 `nargo`'s version must match `@noir-lang/noir_js` in
 [`circuit-toolchain/package.json`](circuit-toolchain/package.json) — a mismatch

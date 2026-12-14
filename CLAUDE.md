@@ -11,9 +11,6 @@ pnpm dev
 # Production build (builds WASM, then react-router build)
 pnpm build
 
-# Start production server
-pnpm start
-
 # Type checking
 pnpm typecheck
 
